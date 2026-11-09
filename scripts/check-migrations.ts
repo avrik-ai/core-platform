@@ -1,0 +1,230 @@
+/**
+ * Keeps platform migrations safe to upgrade through (FR-029, FR-030, research R13). It fails when:
+ *
+ * 1. The table definitions changed without a migration (drizzle-kit would generate one).
+ * 2. A migration that's on main was changed or removed, or main's journal isn't a prefix of this one.
+ * 3. A new migration removes, renames or tightens something, unless the pending changeset is major. A statement that
+ *    only looks destructive, such as replacing a check constraint to allow a new value, can be marked with a
+ *    `-- additive: <reason>` comment line directly above it.
+ * 4. The first migration lost its `CREATE SCHEMA IF NOT EXISTS` (research R6).
+ *
+ * History comes from CORE_PLATFORM_GIT_DIR when it's set, because `pnpm ci:local` checks a copy with no history.
+ *
+ * Usage: node scripts/check-migrations.ts
+ */
+
+import { pendingBump } from "./check-public-api.ts";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "..");
+const MIGRATIONS = "src/db/migrations";
+const BASE_REF = "main";
+
+export type Migration = { tag: string; sql: string };
+export type Journal = { entries: { tag: string; when: number }[] };
+export type Finding = { tag: string; statement: string; reason: string };
+
+const DESTRUCTIVE: { pattern: RegExp; reason: string }[] = [
+  { pattern: /\bDROP\s+(TABLE|SCHEMA|VIEW|TYPE|COLUMN)\b/i, reason: "removes something" },
+  { pattern: /\bDROP\s+CONSTRAINT\b/i, reason: "removes or replaces a constraint" },
+  { pattern: /\bRENAME\b/i, reason: "renames something" },
+  { pattern: /\bALTER\s+COLUMN\s+\S+\s+(SET\s+DATA\s+)?TYPE\b/i, reason: "changes a column's type" },
+  { pattern: /\bSET\s+NOT\s+NULL\b/i, reason: "makes an existing column required" },
+  { pattern: /\bADD\s+CONSTRAINT\b/i, reason: "adds a requirement to an existing table" },
+  { pattern: /\bCREATE\s+UNIQUE\s+INDEX\b/i, reason: "adds a uniqueness requirement to an existing table" },
+];
+
+function statements(sql: string): string[] {
+  return sql
+    .split("--> statement-breakpoint")
+    .map((statement) => statement.trim())
+    .filter(Boolean);
+}
+
+function tablesCreated(migrations: Migration[]): Set<string> {
+  const created = new Set<string>();
+  for (const migration of migrations) {
+    for (const match of migration.sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?("[^"]+"\."[^"]+")/gi)) {
+      created.add(match[1] as string);
+    }
+  }
+  return created;
+}
+
+function targetTable(statement: string): string | undefined {
+  return statement.match(/(?:ALTER TABLE|\bON)\s+(?:ONLY\s+)?("[^"]+"\."[^"]+")/i)?.[1];
+}
+
+/** Statements in new migrations that would break readers or writers on the previous minor version. */
+export function destructiveStatements(newMigrations: Migration[]): Finding[] {
+  const created = tablesCreated(newMigrations);
+  const findings: Finding[] = [];
+  for (const migration of newMigrations) {
+    for (const statement of statements(migration.sql)) {
+      if (/^--\s*additive:\s*\S/m.test(statement)) continue;
+      const code = statement.replace(/^--.*$/gm, "");
+      const table = targetTable(code);
+      // Constraints and indexes on a table created in the same change are part of creating it.
+      if (table && created.has(table) && !/\bDROP\s+(TABLE|COLUMN)\b|\bRENAME\b/i.test(code)) continue;
+      for (const { pattern, reason } of DESTRUCTIVE) {
+        if (pattern.test(code)) {
+          findings.push({ tag: migration.tag, statement: code.trim().split("\n")[0] ?? "", reason });
+          break;
+        }
+      }
+      if (/\bADD\s+COLUMN\b[^;]*\bNOT\s+NULL\b/i.test(code) && !/\bDEFAULT\b/i.test(code)) {
+        findings.push({ tag: migration.tag, statement: code.trim(), reason: "adds a required column with no default" });
+      }
+    }
+  }
+  return findings;
+}
+
+/** Problems with migrations that already shipped on the base branch. */
+export function changedShippedMigrations(
+  base: { journal: Journal; files: Map<string, string> },
+  current: {
+    journal: Journal;
+    files: Map<string, string>;
+  },
+): string[] {
+  const problems: string[] = [];
+  base.journal.entries.forEach((entry, index) => {
+    const now = current.journal.entries[index];
+    if (!now || now.tag !== entry.tag || now.when !== entry.when) {
+      problems.push(`the journal no longer starts with ${entry.tag} from ${BASE_REF}`);
+    }
+  });
+  for (const [tag, sql] of base.files) {
+    const now = current.files.get(tag);
+    if (now === undefined) problems.push(`${tag} is on ${BASE_REF} and was removed`);
+    else if (now !== sql) problems.push(`${tag} is on ${BASE_REF} and was changed. Write a new migration instead`);
+  }
+  return problems;
+}
+
+export function firstMigrationProblem(journal: Journal, files: Map<string, string>): string | undefined {
+  const first = journal.entries[0];
+  if (!first) return undefined;
+  const sql = files.get(first.tag) ?? "";
+  return /^CREATE SCHEMA IF NOT EXISTS "core_platform";/.test(sql.trimStart())
+    ? undefined
+    : `${first.tag} must start with CREATE SCHEMA IF NOT EXISTS "core_platform"; (research R6)`;
+}
+
+function git(args: string[]) {
+  const gitDir = process.env.CORE_PLATFORM_GIT_DIR;
+  const result = spawnSync("git", gitDir ? ["--git-dir", gitDir, ...args] : args, { cwd: root, encoding: "utf8" });
+  return { ok: result.status === 0, out: result.stdout };
+}
+
+function readCurrent(): { journal: Journal; files: Map<string, string> } {
+  const folder = join(root, MIGRATIONS);
+  const journal = JSON.parse(readFileSync(join(folder, "meta/_journal.json"), "utf8")) as Journal;
+  const files = new Map(
+    journal.entries.map((entry) => [entry.tag, readFileSync(join(folder, `${entry.tag}.sql`), "utf8")]),
+  );
+  return { journal, files };
+}
+
+/** Migrations on the base branch, or an error when there's no history to compare with. */
+export function readBase(): { journal: Journal; files: Map<string, string> } | { error: string } {
+  if (!git(["rev-parse", "--verify", "--quiet", `${BASE_REF}^{commit}`]).ok) {
+    return {
+      error:
+        `There is no ${BASE_REF} branch to compare migrations with. In a copy without history, set ` +
+        "CORE_PLATFORM_GIT_DIR to the repository's .git directory.",
+    };
+  }
+  const journalFile = git(["show", `${BASE_REF}:${MIGRATIONS}/meta/_journal.json`]);
+  if (!journalFile.ok) return { journal: { entries: [] }, files: new Map() };
+  const journal = JSON.parse(journalFile.out) as Journal;
+  const files = new Map<string, string>();
+  for (const entry of journal.entries) {
+    const file = git(["show", `${BASE_REF}:${MIGRATIONS}/${entry.tag}.sql`]);
+    if (file.ok) files.set(entry.tag, file.out);
+  }
+  return { journal, files };
+}
+
+/**
+ * Runs drizzle-kit against a copy of the migrations, and returns the files it would add. drizzle-kit needs paths
+ * relative to its working directory, and can print an error and still exit 0, so its output is checked too.
+ */
+function ungeneratedMigrations(): string[] {
+  const cache = join(root, "node_modules/.cache");
+  mkdirSync(cache, { recursive: true });
+  const work = mkdtempSync(join(cache, "check-migrations-"));
+  try {
+    const out = join(work, "migrations");
+    cpSync(join(root, MIGRATIONS), out, { recursive: true });
+    const before = new Set(readdirSync(out));
+    const config = join(work, "drizzle.config.ts");
+    writeFileSync(
+      config,
+      `export default ${JSON.stringify({
+        dialect: "postgresql",
+        schema: "./src/db/schema/index.ts",
+        out: `./${relative(root, out)}`,
+        schemaFilter: ["core_platform"],
+      })};\n`,
+    );
+    const result = spawnSync(join(root, "node_modules/.bin/drizzle-kit"), ["generate", "--config", config], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    const output = `${result.stdout}${result.stderr}`;
+    const added = readdirSync(out).filter((name) => !before.has(name));
+    if (result.status !== 0 || (added.length === 0 && !output.includes("No schema changes"))) {
+      throw new Error(`drizzle-kit generate didn't run cleanly:\n${output}`);
+    }
+    return added;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function main() {
+  const problems: string[] = [];
+  const current = readCurrent();
+
+  const added = ungeneratedMigrations();
+  if (added.length > 0) {
+    problems.push(`The table definitions changed without a migration. Run: pnpm db:generate (${added.join(", ")})`);
+  }
+
+  const base = readBase();
+  if ("error" in base) {
+    console.error(`check-migrations: ${base.error}`);
+    process.exit(1);
+  }
+  problems.push(...changedShippedMigrations(base, current));
+
+  const firstProblem = firstMigrationProblem(current.journal, current.files);
+  if (firstProblem) problems.push(firstProblem);
+
+  const shipped = new Set(base.journal.entries.map((entry) => entry.tag));
+  const newMigrations = current.journal.entries
+    .filter((entry) => !shipped.has(entry.tag))
+    .map((entry) => ({ tag: entry.tag, sql: current.files.get(entry.tag) ?? "" }));
+  const destructive = destructiveStatements(newMigrations);
+  if (destructive.length > 0 && pendingBump() !== "major") {
+    problems.push(
+      "These statements need a major changeset and migration notes (docs/database.md, section 6):",
+      ...destructive.map((finding) => `  ${finding.tag}: ${finding.reason}: ${finding.statement}`),
+    );
+  }
+
+  if (problems.length > 0) {
+    console.error("check-migrations:");
+    for (const problem of problems) console.error(`  - ${problem}`);
+    process.exit(1);
+  }
+  console.log(
+    `check-migrations: ${current.journal.entries.length} migrations, ${newMigrations.length} not yet on ${BASE_REF}, all safe`,
+  );
+}
+
+if (import.meta.main) main();

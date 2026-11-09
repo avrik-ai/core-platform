@@ -17,8 +17,8 @@ pnpm ci:local
 ```
 
 It needs Docker and pnpm, takes about 10 minutes, and tests a copy of what git would commit. Run part of it with
-`--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `consumer`, `e2e`, `visual` and
-`clean-checkout`.
+`--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `db` (database tests on Postgres 16
+and 18), `consumer`, `e2e`, `visual` and `clean-checkout`.
 
 ## Playground
 
@@ -28,7 +28,9 @@ The playground shows every component, widget and planned platform screen, with m
 docker compose up
 ```
 
-Then open <http://localhost:3000>. It needs no database, account or network service.
+Then open <http://localhost:3000>. The playground uses mock data only. The same command also starts Postgres on
+localhost:5432, migrated and seeded with a demo org (`demo`), App (`demo-app`) and admin user (`admin@example.com`), for
+features that use the database. It needs ports 3000 and 5432 free; set `CORE_PLATFORM_DB_PORT` to move Postgres.
 
 To work on it directly, run `corepack enable && pnpm install && pnpm dev`.
 
@@ -93,6 +95,27 @@ import { Button, Card, CardContent, CardHeader, CardTitle } from "@avrik/core-pl
 ```
 
 Minimum browsers: Safari 16.4, Chrome 111 and Firefox 128.
+
+## Database
+
+The platform's data lives in the Postgres schema `core_platform`, defined and migrated by `@avrik/core-platform/db`.
+Products keep their own data in their own schema and reference platform records with foreign keys. Install the
+optional peers to use it:
+
+```bash
+pnpm add drizzle-orm pg
+```
+
+Run platform migrations as a deployment step, before your product's own, never on application startup:
+
+```bash
+DATABASE_URL=postgres://... pnpm exec core-platform migrate
+```
+
+Database tests run against real Postgres in a container with `pnpm test:db`, and need Docker.
+
+[docs/database.md](docs/database.md) covers a product's drizzle-kit setup, foreign keys, deploy order, read-only access
+for Go and Python services, AWS Lambda, and how the schema changes between versions.
 
 ## Brand setup
 

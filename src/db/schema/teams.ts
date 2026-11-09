@@ -1,0 +1,52 @@
+/** Teams and team memberships (data-model.md). */
+import { sql } from "drizzle-orm";
+import { foreignKey, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+
+import { corePlatform, createdAt, id, maxLengthCheck, nameCheck, removedAt, updatedAt } from "./columns";
+import { orgMembers, orgs } from "./identity";
+
+export const teams = corePlatform.table(
+  "teams",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id),
+    name: text("name").notNull(),
+    description: text("description"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    removedAt: removedAt(),
+  },
+  (t) => [
+    nameCheck("teams_name_valid", t.name),
+    maxLengthCheck("teams_description_length", t.description, 1000),
+    uniqueIndex("teams_org_name_unique").on(t.orgId, sql`lower(${t.name})`).where(sql`${t.removedAt} is null`),
+    unique("teams_id_org_unique").on(t.id, t.orgId),
+  ],
+);
+
+export const teamMembers = corePlatform.table(
+  "team_members",
+  {
+    id: id(),
+    teamId: uuid("team_id").notNull(),
+    orgId: uuid("org_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "team_members_team_same_org_fk",
+      columns: [t.teamId, t.orgId],
+      foreignColumns: [teams.id, teams.orgId],
+    }),
+    // Requires the user to be a member of the team's org (FR-009), and leaves with that membership (FR-010).
+    foreignKey({
+      name: "team_members_org_member_fk",
+      columns: [t.orgId, t.userId],
+      foreignColumns: [orgMembers.orgId, orgMembers.userId],
+    }).onDelete("cascade"),
+    unique("team_members_team_user_unique").on(t.teamId, t.userId),
+  ],
+);

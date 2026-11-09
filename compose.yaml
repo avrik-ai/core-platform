@@ -1,8 +1,56 @@
-# `docker compose up` runs the playground on http://localhost:3000 with no other setup. Later features add Postgres
-# and seed data here (constitution Principle VII).
+# `docker compose up` runs, with no other setup (constitution Principle VII):
+# - Postgres with the platform's schema, migrated and seeded with a demo org, App and admin user, as one-off tasks.
+#   Seed data is for development only; nothing else sets CORE_PLATFORM_ALLOW_SEED.
+# - The playground on http://localhost:3000. It uses mock data only and doesn't connect to the database.
+# Postgres listens on localhost:5432; set CORE_PLATFORM_DB_PORT to use another port.
+
+# One image, built once by the playground service and reused by the one-off tasks. Building it from several services
+# at once makes the builds collide on the tag.
+x-app: &app
+  image: core-platform-dev:local
+  pull_policy: never
+
 services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: core_platform
+    ports:
+      - "127.0.0.1:${CORE_PLATFORM_DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-U", "postgres", "-d", "core_platform" ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    <<: *app
+    command: [ "pnpm", "core-platform", "migrate" ]
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/core_platform
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  seed:
+    <<: *app
+    command: [ "pnpm", "core-platform", "seed" ]
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/core_platform
+      CORE_PLATFORM_ALLOW_SEED: "true"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   playground:
     build: .
+    image: core-platform-dev:local
     ports:
       - "3000:3000"
     healthcheck:
@@ -11,3 +59,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
+
+volumes:
+  db-data:

@@ -47,6 +47,22 @@ describe("entry point boundaries", () => {
     );
   });
 
+  it("./db uses extensionless relative imports, which products' tsconfig accepts", () => {
+    for (const file of sources("src/db")) {
+      for (const spec of importsOf(readFileSync(file, "utf8"))) {
+        if (spec.startsWith(".")) expect(spec, file).not.toMatch(/\.tsx?$/);
+      }
+    }
+  });
+
+  it("./db imports nothing from the UI", () => {
+    for (const file of sources("src/db")) {
+      for (const spec of importsOf(readFileSync(file, "utf8"))) {
+        expect(spec, file).not.toMatch(/(^|\/)ui(\/|$)|@avrik\/core-platform\/ui/);
+      }
+    }
+  });
+
   it("./server imports server-only in every module", () => {
     for (const file of sources("src/server")) {
       expect(importsOf(readFileSync(file, "utf8")), file).toContain("server-only");

@@ -42,6 +42,7 @@
       "!out",
       "!src/ui/components",
       "!src/ui/styles/vendor",
+      "!src/db/migrations",
       "!.specify",
       "!.claude",
       "!.agents",

@@ -4,6 +4,2467 @@
 
 ```ts
 
+import type { NodePgClient } from 'drizzle-orm/node-postgres';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { PgColumn } from 'drizzle-orm/pg-core';
+import { PgSchema } from 'drizzle-orm/pg-core';
+import { PgTableWithColumns } from 'drizzle-orm/pg-core';
+import { SQL } from 'drizzle-orm';
+
+// @public (undocumented)
+export type ApiKey = typeof apiKeys.$inferSelect;
+
+// @public (undocumented)
+export const apiKeys: PgTableWithColumns<    {
+name: "api_keys";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "api_keys";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "api_keys";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+serviceAccountId: PgColumn<    {
+name: "service_account_id";
+tableName: "api_keys";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+appId: PgColumn<    {
+name: "app_id";
+tableName: "api_keys";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+name: PgColumn<    {
+name: "name";
+tableName: "api_keys";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+keyPrefix: PgColumn<    {
+name: "key_prefix";
+tableName: "api_keys";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+keyHash: PgColumn<    {
+name: "key_hash";
+tableName: "api_keys";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+expiresAt: PgColumn<    {
+name: "expires_at";
+tableName: "api_keys";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+lastUsedAt: PgColumn<    {
+name: "last_used_at";
+tableName: "api_keys";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+revokedAt: PgColumn<    {
+name: "revoked_at";
+tableName: "api_keys";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "api_keys";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "api_keys";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export type App = typeof apps.$inferSelect;
+
+// @public (undocumented)
+export const apps: PgTableWithColumns<    {
+name: "apps";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "apps";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "apps";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+name: PgColumn<    {
+name: "name";
+tableName: "apps";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+slug: PgColumn<    {
+name: "slug";
+tableName: "apps";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+description: PgColumn<    {
+name: "description";
+tableName: "apps";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+enabledModules: PgColumn<    {
+name: "enabled_modules";
+tableName: "apps";
+dataType: "json";
+columnType: "PgJsonb";
+data: string[];
+driverParam: unknown;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {
+$type: string[];
+}>;
+moduleConfig: PgColumn<    {
+name: "module_config";
+tableName: "apps";
+dataType: "json";
+columnType: "PgJsonb";
+data: Record<string, unknown>;
+driverParam: unknown;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {
+$type: Record<string, unknown>;
+}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "apps";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "apps";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+removedAt: PgColumn<    {
+name: "removed_at";
+tableName: "apps";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export const AUDIT_ACTOR_TYPES: readonly ["user", "service_account", "system"];
+
+// @public (undocumented)
+export const AUDIT_DECISIONS: readonly ["allow", "deny"];
+
+// @public (undocumented)
+export const AUDIT_KINDS: readonly ["authorization", "admin_change"];
+
+// @public (undocumented)
+export const auditLog: PgTableWithColumns<    {
+name: "audit_log";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+at: PgColumn<    {
+name: "at";
+tableName: "audit_log";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+appId: PgColumn<    {
+name: "app_id";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+kind: PgColumn<    {
+name: "kind";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgText";
+data: "authorization" | "admin_change";
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["authorization", "admin_change"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+actorType: PgColumn<    {
+name: "actor_type";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgText";
+data: "system" | "user" | "service_account";
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["user", "service_account", "system"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+actorId: PgColumn<    {
+name: "actor_id";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+actorLabel: PgColumn<    {
+name: "actor_label";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+action: PgColumn<    {
+name: "action";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+resourceType: PgColumn<    {
+name: "resource_type";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+resourceId: PgColumn<    {
+name: "resource_id";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+decision: PgColumn<    {
+name: "decision";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgText";
+data: "allow" | "deny";
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["allow", "deny"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+determiningPolicies: PgColumn<    {
+name: "determining_policies";
+tableName: "audit_log";
+dataType: "json";
+columnType: "PgJsonb";
+data: string[];
+driverParam: unknown;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {
+$type: string[];
+}>;
+source: PgColumn<    {
+name: "source";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+details: PgColumn<    {
+name: "details";
+tableName: "audit_log";
+dataType: "json";
+columnType: "PgJsonb";
+data: Record<string, unknown>;
+driverParam: unknown;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {
+$type: Record<string, unknown>;
+}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export type AuditRecord = typeof auditLog.$inferSelect;
+
+// @public (undocumented)
+export const CLOUD_ACCOUNT_STATUSES: readonly ["pending", "connected", "error", "disconnected"];
+
+// @public (undocumented)
+export const CLOUD_PROVIDERS: readonly ["aws", "azure", "gcp"];
+
+// @public (undocumented)
+export type CloudAccount = typeof cloudAccounts.$inferSelect;
+
+// @public (undocumented)
+export const cloudAccounts: PgTableWithColumns<    {
+name: "cloud_accounts";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "cloud_accounts";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "cloud_accounts";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+appId: PgColumn<    {
+name: "app_id";
+tableName: "cloud_accounts";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+provider: PgColumn<    {
+name: "provider";
+tableName: "cloud_accounts";
+dataType: "string";
+columnType: "PgText";
+data: "azure" | "aws" | "gcp";
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["aws", "azure", "gcp"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+externalId: PgColumn<    {
+name: "external_id";
+tableName: "cloud_accounts";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+name: PgColumn<    {
+name: "name";
+tableName: "cloud_accounts";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+credentialRef: PgColumn<    {
+name: "credential_ref";
+tableName: "cloud_accounts";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+status: PgColumn<    {
+name: "status";
+tableName: "cloud_accounts";
+dataType: "string";
+columnType: "PgText";
+data: "error" | "pending" | "connected" | "disconnected";
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["pending", "connected", "error", "disconnected"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "cloud_accounts";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "cloud_accounts";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export const CORE_PLATFORM_MIGRATIONS_TABLE = "__core_platform_migrations";
+
+// @public
+export const CORE_PLATFORM_SCHEMA = "core_platform";
+
+// @public (undocumented)
+export const corePlatform: PgSchema<"core_platform">;
+
+// @public
+export type CorePlatformDatabase = NodePgDatabase<Record<string, unknown>> & {
+    $client: NodePgClient;
+};
+
+// @public (undocumented)
+export class CorePlatformMigrationError extends Error {
+    constructor(code: MigrationErrorCode, message: string, options?: {
+        migration?: string;
+        cause?: unknown;
+    });
+    // (undocumented)
+    readonly code: MigrationErrorCode;
+    readonly migration?: string;
+}
+
+// @public (undocumented)
+export type Entitlement = typeof entitlements.$inferSelect;
+
+// @public (undocumented)
+export const entitlements: PgTableWithColumns<    {
+name: "entitlements";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "entitlements";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "entitlements";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+moduleId: PgColumn<    {
+name: "module_id";
+tableName: "entitlements";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+limits: PgColumn<    {
+name: "limits";
+tableName: "entitlements";
+dataType: "json";
+columnType: "PgJsonb";
+data: Record<string, unknown>;
+driverParam: unknown;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {
+$type: Record<string, unknown>;
+}>;
+expiresAt: PgColumn<    {
+name: "expires_at";
+tableName: "entitlements";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "entitlements";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "entitlements";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public
+export function migrateCorePlatform(db: CorePlatformDatabase, options?: MigrateCorePlatformOptions): Promise<MigrateCorePlatformResult>;
+
+// @public (undocumented)
+export type MigrateCorePlatformOptions = {
+    migrationsFolder?: string;
+    lockTimeoutMs?: number;
+};
+
+// @public (undocumented)
+export type MigrateCorePlatformResult = {
+    status: "up-to-date";
+} | {
+    status: "migrated";
+    applied: string[];
+};
+
+// @public (undocumented)
+export type MigrationErrorCode = "DATABASE_NEWER" | "LOCK_TIMEOUT" | "MIGRATION_FAILED";
+
+// @public (undocumented)
+export const moduleRegistry: PgTableWithColumns<    {
+name: "module_registry";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "module_registry";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+moduleId: PgColumn<    {
+name: "module_id";
+tableName: "module_registry";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+version: PgColumn<    {
+name: "version";
+tableName: "module_registry";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+actions: PgColumn<    {
+name: "actions";
+tableName: "module_registry";
+dataType: "json";
+columnType: "PgJsonb";
+data: unknown[];
+driverParam: unknown;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {
+$type: unknown[];
+}>;
+resourceTypes: PgColumn<    {
+name: "resource_types";
+tableName: "module_registry";
+dataType: "json";
+columnType: "PgJsonb";
+data: unknown[];
+driverParam: unknown;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {
+$type: unknown[];
+}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "module_registry";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "module_registry";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export type ModuleRegistryEntry = typeof moduleRegistry.$inferSelect;
+
+// @public (undocumented)
+export type NewApiKey = typeof apiKeys.$inferInsert;
+
+// @public (undocumented)
+export type NewApp = typeof apps.$inferInsert;
+
+// @public (undocumented)
+export type NewAuditRecord = typeof auditLog.$inferInsert;
+
+// @public (undocumented)
+export type NewCloudAccount = typeof cloudAccounts.$inferInsert;
+
+// @public (undocumented)
+export type NewEntitlement = typeof entitlements.$inferInsert;
+
+// @public
+export function newId(): string;
+
+// @public (undocumented)
+export type NewModuleRegistryEntry = typeof moduleRegistry.$inferInsert;
+
+// @public (undocumented)
+export type NewOrg = typeof orgs.$inferInsert;
+
+// @public (undocumented)
+export type NewOrgMember = typeof orgMembers.$inferInsert;
+
+// @public (undocumented)
+export type NewPolicy = typeof policies.$inferInsert;
+
+// @public (undocumented)
+export type NewRole = typeof roles.$inferInsert;
+
+// @public (undocumented)
+export type NewRoleAssignment = typeof roleAssignments.$inferInsert;
+
+// @public (undocumented)
+export type NewServiceAccount = typeof serviceAccounts.$inferInsert;
+
+// @public (undocumented)
+export type NewTeam = typeof teams.$inferInsert;
+
+// @public (undocumented)
+export type NewTeamMember = typeof teamMembers.$inferInsert;
+
+// @public (undocumented)
+export type NewUser = typeof users.$inferInsert;
+
+// @public
+export function notRemoved(table: RemovableTable): SQL;
+
+// @public (undocumented)
+export type Org = typeof orgs.$inferSelect;
+
+// @public (undocumented)
+export const ORG_EDITIONS: readonly ["oss", "pro", "enterprise"];
+
+// @public (undocumented)
+export const ORG_MEMBER_STATUSES: readonly ["invited", "active", "suspended"];
+
+// @public (undocumented)
+export type OrgMember = typeof orgMembers.$inferSelect;
+
+// @public (undocumented)
+export const orgMembers: PgTableWithColumns<    {
+name: "org_members";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "org_members";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "org_members";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+userId: PgColumn<    {
+name: "user_id";
+tableName: "org_members";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+status: PgColumn<    {
+name: "status";
+tableName: "org_members";
+dataType: "string";
+columnType: "PgText";
+data: "active" | "suspended" | "invited";
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["invited", "active", "suspended"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "org_members";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "org_members";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export const orgs: PgTableWithColumns<    {
+name: "orgs";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "orgs";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+name: PgColumn<    {
+name: "name";
+tableName: "orgs";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+slug: PgColumn<    {
+name: "slug";
+tableName: "orgs";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+edition: PgColumn<    {
+name: "edition";
+tableName: "orgs";
+dataType: "string";
+columnType: "PgText";
+data: "oss" | "pro" | "enterprise";
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["oss", "pro", "enterprise"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "orgs";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "orgs";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+removedAt: PgColumn<    {
+name: "removed_at";
+tableName: "orgs";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export const policies: PgTableWithColumns<    {
+name: "policies";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "policies";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "policies";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+kind: PgColumn<    {
+name: "kind";
+tableName: "policies";
+dataType: "string";
+columnType: "PgText";
+data: "template" | "static";
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["static", "template"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+cedarText: PgColumn<    {
+name: "cedar_text";
+tableName: "policies";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+description: PgColumn<    {
+name: "description";
+tableName: "policies";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "policies";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "policies";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export type Policy = typeof policies.$inferSelect;
+
+// @public (undocumented)
+export const POLICY_KINDS: readonly ["static", "template"];
+
+// @public (undocumented)
+export const PRINCIPAL_TYPES: readonly ["user", "team", "service_account"];
+
+// @public (undocumented)
+export type RemovableTable = typeof users | typeof orgs | typeof apps | typeof teams | typeof serviceAccounts;
+
+// @public (undocumented)
+export type Role = typeof roles.$inferSelect;
+
+// @public (undocumented)
+export const ROLE_SCOPES: readonly ["org", "app"];
+
+// @public (undocumented)
+export type RoleAssignment = typeof roleAssignments.$inferSelect;
+
+// @public (undocumented)
+export const roleAssignments: PgTableWithColumns<    {
+name: "role_assignments";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "role_assignments";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "role_assignments";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+roleId: PgColumn<    {
+name: "role_id";
+tableName: "role_assignments";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+principalType: PgColumn<    {
+name: "principal_type";
+tableName: "role_assignments";
+dataType: "string";
+columnType: "PgText";
+data: "user" | "team" | "service_account";
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["user", "team", "service_account"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+userId: PgColumn<    {
+name: "user_id";
+tableName: "role_assignments";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+teamId: PgColumn<    {
+name: "team_id";
+tableName: "role_assignments";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+serviceAccountId: PgColumn<    {
+name: "service_account_id";
+tableName: "role_assignments";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+appId: PgColumn<    {
+name: "app_id";
+tableName: "role_assignments";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "role_assignments";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export const roles: PgTableWithColumns<    {
+name: "roles";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "roles";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "roles";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+name: PgColumn<    {
+name: "name";
+tableName: "roles";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+description: PgColumn<    {
+name: "description";
+tableName: "roles";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+scope: PgColumn<    {
+name: "scope";
+tableName: "roles";
+dataType: "string";
+columnType: "PgText";
+data: "org" | "app";
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["org", "app"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+templateId: PgColumn<    {
+name: "template_id";
+tableName: "roles";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "roles";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "roles";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export const SERVICE_ACCOUNT_STATUSES: readonly ["active", "disabled"];
+
+// @public (undocumented)
+export type ServiceAccount = typeof serviceAccounts.$inferSelect;
+
+// @public (undocumented)
+export const serviceAccounts: PgTableWithColumns<    {
+name: "service_accounts";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "service_accounts";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "service_accounts";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+name: PgColumn<    {
+name: "name";
+tableName: "service_accounts";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+description: PgColumn<    {
+name: "description";
+tableName: "service_accounts";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+status: PgColumn<    {
+name: "status";
+tableName: "service_accounts";
+dataType: "string";
+columnType: "PgText";
+data: "disabled" | "active";
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["active", "disabled"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "service_accounts";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "service_accounts";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+removedAt: PgColumn<    {
+name: "removed_at";
+tableName: "service_accounts";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export type Team = typeof teams.$inferSelect;
+
+// @public (undocumented)
+export type TeamMember = typeof teamMembers.$inferSelect;
+
+// @public (undocumented)
+export const teamMembers: PgTableWithColumns<    {
+name: "team_members";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "team_members";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+teamId: PgColumn<    {
+name: "team_id";
+tableName: "team_members";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "team_members";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+userId: PgColumn<    {
+name: "user_id";
+tableName: "team_members";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "team_members";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export const teams: PgTableWithColumns<    {
+name: "teams";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "teams";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+orgId: PgColumn<    {
+name: "org_id";
+tableName: "teams";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+name: PgColumn<    {
+name: "name";
+tableName: "teams";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+description: PgColumn<    {
+name: "description";
+tableName: "teams";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "teams";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "teams";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+removedAt: PgColumn<    {
+name: "removed_at";
+tableName: "teams";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
+// @public (undocumented)
+export type User = typeof users.$inferSelect;
+
+// @public (undocumented)
+export const USER_STATUSES: readonly ["active", "suspended"];
+
+// @public (undocumented)
+export const users: PgTableWithColumns<    {
+name: "users";
+schema: "core_platform";
+columns: {
+id: PgColumn<    {
+name: "id";
+tableName: "users";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: true;
+isAutoincrement: false;
+hasRuntimeDefault: true;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+email: PgColumn<    {
+name: "email";
+tableName: "users";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+name: PgColumn<    {
+name: "name";
+tableName: "users";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: true;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+status: PgColumn<    {
+name: "status";
+tableName: "users";
+dataType: "string";
+columnType: "PgText";
+data: "active" | "suspended";
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["active", "suspended"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+createdAt: PgColumn<    {
+name: "created_at";
+tableName: "users";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+updatedAt: PgColumn<    {
+name: "updated_at";
+tableName: "users";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+removedAt: PgColumn<    {
+name: "removed_at";
+tableName: "users";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+};
+dialect: "pg";
+}>;
+
 // (No @packageDocumentation comment for this package)
 
 ```

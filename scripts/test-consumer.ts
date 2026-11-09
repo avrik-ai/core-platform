@@ -16,9 +16,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
+const DEV_DEPENDENCIES = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).devDependencies as Record<
+  string,
+  string
+>;
 const bin = (name: string) => join(root, "node_modules/.bin", name);
 const NOT_COPIED =
-  /(?:^|\/)(?:node_modules|\.next|e2e|brands|playwright\.config\.ts|assert-package\.ts|verdaccio\.yaml)$/;
+  /(?:^|\/)(?:node_modules|\.next|e2e|brands|db|playwright\.config\.ts|assert-package\.ts|verdaccio\.yaml)$/;
 
 function run(command: string, args: string[], cwd: string, env: Record<string, string> = {}) {
   console.log(`\n$ ${command} ${args.join(" ")}`);
@@ -231,6 +235,25 @@ async function main() {
     installBrand(app, "alpha");
     buildAndCheck(app);
     console.log("\nUpgraded from 1.0.0 to 1.1.0 with no code changes");
+
+    // Every build above ran without drizzle-orm or pg, the optional peers that only ./db needs (research R18).
+    // A server module using ./db type-checks with drizzle-orm alone, and a deploy script runs through tsx (FR-022).
+    mkdirSync(join(app, "lib"), { recursive: true });
+    cpSync(join(root, "tests/consumer/db/platform-db.ts"), join(app, "lib/platform-db.ts"));
+    run("pnpm", ["add", `drizzle-orm@${DEV_DEPENDENCIES["drizzle-orm"]}`], app);
+    run("pnpm", ["exec", "tsc", "--noEmit", "--noUncheckedIndexedAccess", "--exactOptionalPropertyTypes"], app);
+    console.log("\nA server module using ./db type-checks with drizzle-orm installed and pg missing");
+    cpSync(join(root, "tests/consumer/db/deploy.ts"), join(app, "deploy.ts"));
+    run("pnpm", ["add", `pg@${DEV_DEPENDENCIES.pg}`, `tsx@${DEV_DEPENDENCIES.tsx}`], app);
+    const deploy = spawnSync(join(app, "node_modules/.bin/tsx"), ["deploy.ts"], {
+      cwd: app,
+      encoding: "utf8",
+      env: { ...process.env, DATABASE_URL: "postgres://consumer@127.0.0.1:9/none" },
+    });
+    if (deploy.status !== 0 || !deploy.stdout.includes("deploy: connection refused")) {
+      throw new Error(`The deploy script didn't load the package through tsx:\n${deploy.stdout}${deploy.stderr}`);
+    }
+    console.log("A deploy script loads migrateCorePlatform through tsx");
 
     console.log("\ntest-consumer: passed");
   } finally {
