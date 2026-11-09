@@ -1,0 +1,119 @@
+name: release
+
+# Any failing step stops the workflow, so a version that fails a check is never published (FR-026, FR-029, FR-030).
+# Public publishing also needs the PUBLISH_ENABLED repository variable, which a maintainer sets after confirming
+# control of the @avrik npm scope and reviewing public names.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm check:package
+
+  e2e:
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.65.0-noble
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:e2e
+        env:
+          VISUAL: "1"
+
+  consumer:
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.65.0-noble
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:consumer
+
+  clean-checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --detach --wait --wait-timeout 300
+      - run: curl --fail --silent --show-error http://localhost:3000/components/button > /dev/null
+      - if: always()
+        run: docker compose down
+
+  publish:
+    needs: [checks, e2e, consumer, clean-checkout]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+
+      # Without pending changesets there's nothing new to version, and the current version is already published.
+      - name: Look for pending changesets
+        id: pending
+        run: |
+          if ls .changeset/*.md > /dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Apply pending changesets
+        if: ${{ steps.pending.outputs.found == 'true' }}
+        run: pnpm changeset version
+
+      - name: Check that the version and changelog were produced
+        if: ${{ steps.pending.outputs.found == 'true' }}
+        run: |
+          test -f CHANGELOG.md
+          node --print "require('./package.json').version"
+
+      - name: Publish to a local registry
+        if: ${{ steps.pending.outputs.found == 'true' }}
+        run: pnpm test:consumer
+
+      - name: Publish to npm
+        if: ${{ steps.pending.outputs.found == 'true' && vars.PUBLISH_ENABLED == 'true' }}
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # Commits the consumed changesets and new version, so the next release doesn't apply them again.
+      - name: Commit and tag the release
+        if: ${{ steps.pending.outputs.found == 'true' && vars.PUBLISH_ENABLED == 'true' }}
+        run: |
+          version="$(node --print "require('./package.json').version")"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json CHANGELOG.md .changeset
+          git commit --message "chore: release ${version}"
+          git tag "v${version}"
+          git push origin HEAD --tags

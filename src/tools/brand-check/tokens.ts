@@ -1,0 +1,76 @@
+/**
+ * Token names and required contrast pairs from contracts/theme-tokens.md. Token names are public contract
+ * (FR-016), so tests/unit/default-theme-contrast.test.ts keeps this list, the stylesheet and the contract equal.
+ */
+export const TOKEN_NAMES = [
+  "--background",
+  "--foreground",
+  "--card",
+  "--card-foreground",
+  "--popover",
+  "--popover-foreground",
+  "--muted",
+  "--muted-foreground",
+  "--border",
+  "--input",
+  "--ring",
+  "--primary",
+  "--primary-foreground",
+  "--secondary",
+  "--secondary-foreground",
+  "--accent",
+  "--accent-foreground",
+  "--destructive",
+  "--success",
+  "--success-foreground",
+  "--warning",
+  "--warning-foreground",
+  "--overlay",
+  "--chart-1",
+  "--chart-2",
+  "--chart-3",
+  "--chart-4",
+  "--chart-5",
+  "--sidebar",
+  "--sidebar-foreground",
+  "--sidebar-primary",
+  "--sidebar-primary-foreground",
+  "--sidebar-accent",
+  "--sidebar-accent-foreground",
+  "--sidebar-border",
+  "--sidebar-ring",
+  "--radius",
+  "--spacing",
+  "--font-sans",
+  "--font-mono",
+] as const;
+
+export type ContrastPair = { foreground: string; background: string; minimum: number };
+
+const text = (foreground: string, background: string): ContrastPair => ({ foreground, background, minimum: 4.5 });
+const graphic = (foreground: string, background: string): ContrastPair => ({ foreground, background, minimum: 3 });
+
+export const CONTRAST_PAIRS: ContrastPair[] = [
+  text("foreground", "background"),
+  text("card-foreground", "card"),
+  text("popover-foreground", "popover"),
+  text("primary-foreground", "primary"),
+  text("secondary-foreground", "secondary"),
+  text("accent-foreground", "accent"),
+  text("muted-foreground", "background"),
+  text("muted-foreground", "card"),
+  text("muted-foreground", "muted"),
+  text("destructive", "background"),
+  text("success-foreground", "success"),
+  text("warning-foreground", "warning"),
+  text("sidebar-foreground", "sidebar"),
+  text("sidebar-primary-foreground", "sidebar-primary"),
+  text("sidebar-accent-foreground", "sidebar-accent"),
+  graphic("input", "background"),
+  graphic("ring", "background"),
+  graphic("chart-1", "card"),
+  graphic("chart-2", "card"),
+  graphic("chart-3", "card"),
+  graphic("chart-4", "card"),
+  graphic("chart-5", "card"),
+];

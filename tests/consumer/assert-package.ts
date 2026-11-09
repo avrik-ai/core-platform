@@ -1,0 +1,51 @@
+/**
+ * Checks a packed tarball and a built consumer (FR-003, FR-004, FR-033, FR-035, research R5).
+ *
+ * Usage: node tests/consumer/assert-package.ts <tarball> [built-consumer-directory]
+ */
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const FORBIDDEN_PATHS = [
+  /^package\/app\//,
+  /^package\/tests\//,
+  /^package\/src\/tools\//,
+  /^package\/src\/ui\/catalog\//,
+];
+const ALLOWED_EXPORTS = ["./ui", "./ui/styles.css", "./platform", "./server", "./db", "./package.json"];
+
+export function assertTarball(tarball: string) {
+  const files = execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" }).trim().split("\n");
+  const forbidden = files.filter((file) => FORBIDDEN_PATHS.some((pattern) => pattern.test(file)));
+  if (forbidden.length > 0) throw new Error(`Tarball contains files it shouldn't:\n${forbidden.join("\n")}`);
+
+  for (const required of ["package/LICENSE", "package/THIRD_PARTY_NOTICES.md", "package/src/ui/index.ts"]) {
+    if (!files.includes(required)) throw new Error(`Tarball is missing ${required}`);
+  }
+
+  const manifest = JSON.parse(execFileSync("tar", ["-xzOf", tarball, "package/package.json"], { encoding: "utf8" }));
+  const unexpected = Object.keys(manifest.exports).filter((subpath) => !ALLOWED_EXPORTS.includes(subpath));
+  if (unexpected.length > 0) throw new Error(`Unexpected exports, which could expose reference screens: ${unexpected}`);
+
+  const mentionsScreens = files.filter((file) => /screens?\//.test(file));
+  if (mentionsScreens.length > 0) throw new Error(`Tarball contains screens: ${mentionsScreens.join(", ")}`);
+  console.log(`assert-package: tarball has ${files.length} files and only the allowed contents`);
+}
+
+export function assertTreeShaking(consumer: string) {
+  const manifest = (page: string) =>
+    readFileSync(join(consumer, ".next/server/app", page, "page_client-reference-manifest.js"), "utf8");
+  const onlyButton = manifest("only-button");
+  for (const unrelated of ["components/dialog", "components/chart", "recharts"]) {
+    if (onlyButton.includes(unrelated)) throw new Error(`The only-button page's client manifest includes ${unrelated}`);
+  }
+  console.log("assert-package: a page using only Button has no dialog or recharts in its client manifest");
+}
+
+if (import.meta.main) {
+  const [tarball, consumer] = process.argv.slice(2);
+  if (!tarball) throw new Error("Usage: assert-package.ts <tarball> [built-consumer-directory]");
+  assertTarball(tarball);
+  if (consumer) assertTreeShaking(consumer);
+}

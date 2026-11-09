@@ -1,0 +1,27 @@
+allowBuilds:
+  esbuild: true
+  sharp: true
+minimumReleaseAgeExclude:
+  - "@verdaccio/api@9.0.0-next-9.44"
+  - "@verdaccio/auth@9.0.0-next-9.44"
+  - "@verdaccio/cli@9.0.0-next-9.44"
+  - "@verdaccio/config@9.0.0-next-9.44"
+  - "@verdaccio/hooks@9.0.0-next-9.44"
+  - "@verdaccio/loaders@9.0.0-next-9.44"
+  - "@verdaccio/local-storage@14.0.0-next-9.44"
+  - "@verdaccio/logger@9.0.0-next-9.44"
+  - "@verdaccio/middleware@9.0.0-next-9.44"
+  - "@verdaccio/node-api@9.0.0-next-9.44"
+  - "@verdaccio/package-filter@14.0.0-next-9.68"
+  - "@verdaccio/proxy@9.0.0-next-9.44"
+  - "@verdaccio/search@9.0.0-next-9.44"
+  - "@verdaccio/server@9.0.0-next-9.44"
+  - "@verdaccio/signature@9.0.0-next-9.44"
+  - "@verdaccio/store@9.0.0-next-9.44"
+  - "@verdaccio/tarball@14.0.0-next-9.44"
+  - "@verdaccio/ui-theme@9.0.0-next-9.44"
+  - "@verdaccio/url@14.0.0-next-9.44"
+  - "@verdaccio/web@9.0.0-next-9.44"
+  - verdaccio-audit@14.0.0-next-9.44
+  - verdaccio-htpasswd@14.0.0-next-9.44
+  - verdaccio@7.1.0
