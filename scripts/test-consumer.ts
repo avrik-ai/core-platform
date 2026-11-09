@@ -83,8 +83,9 @@ class Registry {
     mkdirSync(dir, { recursive: true });
     const configPath = join(dir, "verdaccio.yaml");
     cpSync(join(root, "tests/consumer/verdaccio.yaml"), configPath);
-    this.url = `http://localhost:${port}`;
-    this.process = spawn(bin("verdaccio"), ["--config", configPath, "--listen", String(port)], {
+    // An explicit address, because `localhost` resolves to IPv4 or IPv6 first depending on the machine.
+    this.url = `http://127.0.0.1:${port}`;
+    this.process = spawn(bin("verdaccio"), ["--config", configPath, "--listen", `127.0.0.1:${port}`], {
       stdio: "ignore",
       cwd: dir,
     });
@@ -98,7 +99,7 @@ class Registry {
     if (!response.ok) throw new Error(`Could not create a registry user: ${response.status}`);
     const { token } = (await response.json()) as { token: string };
     this.npmrc = join(dir, ".npmrc");
-    writeFileSync(this.npmrc, `@avrik:registry=${this.url}/\n//localhost:${port}/:_authToken=${token}\n`);
+    writeFileSync(this.npmrc, `@avrik:registry=${this.url}/\n//127.0.0.1:${port}/:_authToken=${token}\n`);
     console.log(`\nLocal registry at ${this.url}`);
   }
 
