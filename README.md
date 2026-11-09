@@ -8,6 +8,18 @@ The shared platform layer for Avrik products: Studio, CloudOps, Compliance, Insi
 This project is open source with closed contribution. External pull requests are not accepted. Bug reports
 and requests are welcome through [issues](https://github.com/avrik-ai/core-platform/issues).
 
+## Testing
+
+This project doesn't use hosted CI. Run everything locally, and pass it before merging:
+
+```bash
+pnpm ci:local
+```
+
+It needs Docker and pnpm, takes about 10 minutes, and tests a copy of what git would commit. Run part of it with
+`--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `consumer`, `e2e`, `visual` and
+`clean-checkout`.
+
 ## Playground
 
 The playground shows every component, widget and planned platform screen, with mock data only.
@@ -154,15 +166,25 @@ This package follows [semantic versioning](https://semver.org), and [CHANGELOG.m
 
 Maintainers:
 
-1. Add a changeset to any change under `src/` or `bin/` with `pnpm changeset`. CI fails without one.
+1. Add a changeset to any change under `src/` or `bin/` with `pnpm changeset`. `pnpm ci:local` fails without one.
 2. `pnpm check:api` compares the public API and token names with the committed copies in `api/`. A removed or
    changed line fails unless the changeset is major. It can't see behavior changes, so reviewers check those.
 3. After an intended API change, run `pnpm api:update` and commit the result.
 4. Breaking changes need migration notes in the changeset.
 
-The release workflow runs every check, then versions the package and proves it against a local registry. It
-publishes to npm only when the `PUBLISH_ENABLED` repository variable is `true`. Before setting it for the first
-time, a maintainer confirms control of the `@avrik` npm scope and reviews the public names in `COMPONENTS.md` and
+To release, a maintainer runs these from an up-to-date `main`:
+
+```bash
+pnpm ci:local
+pnpm changeset version
+git add package.json CHANGELOG.md .changeset
+git commit --message "chore: release <version>"
+git tag v<version>
+npm publish --access public
+git push origin HEAD --tags
+```
+
+Before the first release, confirm control of the `@avrik` npm scope and review the public names in `COMPONENTS.md` and
 `api/`, because those become hard to change once published.
 
 ## License

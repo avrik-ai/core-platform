@@ -44,6 +44,7 @@
     "test:e2e": "playwright test",
     "test:contrast": "vitest run tests/unit/default-theme-contrast.test.ts",
     "test:consumer": "node scripts/test-consumer.ts",
+    "ci:local": "node scripts/ci-local.ts",
     "prepack": "node scripts/prepack.ts",
     "changeset": "changeset"
   },
