@@ -1,0 +1,192 @@
+# core-platform
+
+The shared platform layer for Avrik products: Studio, CloudOps, Compliance, Insights and Forecast. This package,
+`@avrik/core-platform`, provides the design system, theme tokens and data widgets those products build on.
+
+## Contributing
+
+This project is open source with closed contribution. External pull requests are not accepted. Bug reports
+and requests are welcome through [issues](https://github.com/avrik-ai/core-platform/issues).
+
+## Testing
+
+This project doesn't use hosted CI. Run everything locally, and pass it before merging:
+
+```bash
+pnpm ci:local
+```
+
+It needs Docker and pnpm, takes about 10 minutes, and tests a copy of what git would commit. Run part of it with
+`--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `consumer`, `e2e`, `visual` and
+`clean-checkout`.
+
+## Playground
+
+The playground shows every component, widget and planned platform screen, with mock data only.
+
+```bash
+docker compose up
+```
+
+Then open <http://localhost:3000>. It needs no database, account or network service.
+
+To work on it directly, run `corepack enable && pnpm install && pnpm dev`.
+
+## Install
+
+Products use Next.js 16, React 19 and Tailwind CSS 4. The package ships TypeScript source, so Next.js compiles it
+with your app.
+
+```bash
+pnpm add @avrik/core-platform
+```
+
+```ts
+// next.config.ts
+const nextConfig = {
+  transpilePackages: ["@avrik/core-platform"],
+  experimental: { optimizePackageImports: ["@avrik/core-platform"] },
+};
+
+export default nextConfig;
+```
+
+`optimizePackageImports` keeps unused components out of each page's JavaScript. Your `tsconfig.json` needs
+`"moduleResolution": "bundler"`.
+
+```css
+/* app/globals.css: the order matters */
+@import "tailwindcss";
+@import "@avrik/core-platform/ui/styles.css";
+```
+
+Mount the providers once in your root layout. `suppressHydrationWarning` is required for theme switching.
+`Tooltip` and sidebar tooltips need `TooltipProvider`, and toasts need `Toaster`.
+
+```tsx
+// app/layout.tsx
+import { ThemeProvider, Toaster, TooltipProvider } from "@avrik/core-platform/ui";
+
+import "./globals.css";
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body>
+        <ThemeProvider>
+          <TooltipProvider>
+            {children}
+            <Toaster />
+          </TooltipProvider>
+        </ThemeProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+Then import components from `@avrik/core-platform/ui`. [COMPONENTS.md](COMPONENTS.md) documents all of them, with
+examples.
+
+```tsx
+import { Button, Card, CardContent, CardHeader, CardTitle } from "@avrik/core-platform/ui";
+```
+
+Minimum browsers: Safari 16.4, Chrome 111 and Firefox 128.
+
+## Brand setup
+
+Keep your brand in one folder. You never need to change package files or fork.
+
+```text
+brand/
+├── brand.ts      # name and logos
+└── theme.css     # optional color overrides
+```
+
+```ts
+// brand/brand.ts
+import { defineBrand } from "@avrik/core-platform/ui";
+
+export const brand = defineBrand({
+  name: "Example Product",
+  logo: { light: "/brand/logo.svg", dark: "/brand/logo-dark.svg", mark: "/brand/mark.svg" },
+});
+```
+
+```css
+/* brand/theme.css */
+:root {
+  --primary: oklch(0.51 0.23 277);
+  --primary-foreground: oklch(0.98 0 0);
+}
+
+.dark {
+  --primary: oklch(0.68 0.16 277);
+  --primary-foreground: oklch(0.2 0.03 277);
+}
+```
+
+Import the CSS after the package stylesheet, and wrap your app in the provider:
+
+```css
+@import "tailwindcss";
+@import "@avrik/core-platform/ui/styles.css";
+@import "../brand/theme.css";
+```
+
+```tsx
+<BrandProvider brand={brand}>{children}</BrandProvider>
+```
+
+Use `<BrandLogo />` and `useBrand()` to show the brand. Without a logo, `BrandLogo` shows the name as text. Without
+a dark logo, it uses the light one.
+
+- **Tokens you don't set** keep their platform defaults.
+- **A value in `:root` also applies in dark mode** unless `.dark` sets its own, so set colors in both.
+- **A [tweakcn](https://tweakcn.com) export** works as `theme.css` without changes. Its colors and radius apply;
+  shadows, tracking and serif fonts aren't applied yet.
+
+Check a brand file for unknown tokens and failing WCAG 2.2 AA contrast:
+
+```bash
+pnpm core-platform brand check brand/theme.css
+```
+
+It exits 1 on a contrast failure, or 0 with `--allow-contrast-failures`. Unknown tokens and `--spacing` only warn.
+Brands are responsible for their own contrast: the package still renders colors that fail.
+
+## Releases
+
+This package follows [semantic versioning](https://semver.org), and [CHANGELOG.md](CHANGELOG.md) records every version.
+
+- **Minor**: new exports, new optional props, and new tokens with defaults. Upgrading needs no code changes.
+- **Major**: removing or renaming an export, prop, token or subpath, or changing a default in a way that breaks
+  existing use. These ship with migration notes in the changelog.
+
+Maintainers:
+
+1. Add a changeset to any change under `src/` or `bin/` with `pnpm changeset`. `pnpm ci:local` fails without one.
+2. `pnpm check:api` compares the public API and token names with the committed copies in `api/`. A removed or
+   changed line fails unless the changeset is major. It can't see behavior changes, so reviewers check those.
+3. After an intended API change, run `pnpm api:update` and commit the result.
+4. Breaking changes need migration notes in the changeset.
+
+To release, a maintainer runs these from an up-to-date `main`:
+
+```bash
+pnpm ci:local
+pnpm changeset version
+git add package.json CHANGELOG.md .changeset
+git commit --message "chore: release <version>"
+git tag v<version>
+npm publish --access public
+git push origin HEAD --tags
+```
+
+Before the first release, confirm control of the `@avrik` npm scope and review the public names in `COMPONENTS.md` and
+`api/`, because those become hard to change once published.
+
+## License
+
+[Apache-2.0](LICENSE). Third-party code is credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

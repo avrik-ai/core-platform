@@ -1,0 +1,10 @@
+@import "tailwindcss";
+@import "../src/ui/styles/globals.css";
+@import "./_brands/soft-pop.css";
+@import "./_brands/tangerine.css";
+
+/* The playground loads Geist locally, so it never downloads fonts during a build. */
+body {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}

@@ -1,0 +1,27 @@
+# dependencies
+node_modules/
+
+# build output
+.next/
+dist/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# tests
+coverage/
+test-results/
+playwright-report/
+blob-report/
+
+# local env files
+.env*.local
+
+# misc
+.DS_Store
+*.log
+
+# Upstream template tracking: kept in the private platform-ops repo
+UPSTREAM.md
+upstream/
+upstream.diff

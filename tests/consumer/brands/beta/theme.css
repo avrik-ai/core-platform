@@ -1,0 +1,10 @@
+:root {
+  --primary: #15803d;
+  --primary-foreground: #ffffff;
+  --chart-1: #16a34a;
+}
+
+.dark {
+  --primary: #86efac;
+  --primary-foreground: #052e16;
+}

@@ -1,0 +1,250 @@
+/**
+ * Runs every test and check locally. This project doesn't use hosted CI, so this is what a change must pass before
+ * it merges (constitution: Development Workflow and Quality Gates).
+ *
+ * It tests a copy of what git would commit, so a file git doesn't know about, or a generated file that wasn't
+ * regenerated, still fails. Browser tests run in the pinned Playwright container for consistent rendering.
+ *
+ * Requires Docker and pnpm (`corepack enable`).
+ *
+ * Usage: node scripts/ci-local.ts [--only=check,changeset,consumer,e2e,visual,clean-checkout]
+ */
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  closeSync,
+  cpSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+
+export const JOB_NAMES = ["check", "changeset", "consumer", "e2e", "visual", "clean-checkout"] as const;
+export type JobName = (typeof JOB_NAMES)[number];
+export type JobResult = { job: JobName; passed: boolean; seconds: number; note?: string };
+
+const root = resolve(import.meta.dirname, "..");
+const COMPOSE_PROJECT = "core-platform-ci";
+const RESULT_MARKER = "::result::";
+
+/** Commands for jobs that run in the Playwright container. Other jobs run on this machine. */
+const CONTAINER_JOBS: Partial<Record<JobName, string>> = {
+  consumer: "pnpm test:consumer",
+  e2e: "pnpm test:e2e --pass-with-no-tests",
+  visual: "VISUAL=1 pnpm test:e2e --project=chromium tests/e2e/visual.spec.ts",
+};
+
+export function selectJobs(args: string[]): JobName[] {
+  const only = args.find((arg) => arg.startsWith("--only="));
+  if (!only) return [...JOB_NAMES];
+  const names = only.slice("--only=".length).split(",").filter(Boolean);
+  for (const name of names) {
+    if (!JOB_NAMES.includes(name as JobName)) {
+      throw new Error(`Unknown job "${name}". Jobs: ${JOB_NAMES.join(", ")}`);
+    }
+  }
+  return JOB_NAMES.filter((name) => names.includes(name));
+}
+
+/** Reads the `::result::<job> <exit code> <seconds>` lines that the container script prints. */
+export function parseContainerResults(log: string): Map<string, { code: number; seconds: number }> {
+  const results = new Map<string, { code: number; seconds: number }>();
+  for (const match of log.matchAll(new RegExp(`^${RESULT_MARKER}(\\S+) (\\d+) (\\d+)$`, "gm"))) {
+    results.set(match[1] as string, { code: Number(match[2]), seconds: Number(match[3]) });
+  }
+  return results;
+}
+
+export function changesAffectPackage(changedFiles: string[]): boolean {
+  return changedFiles.some((file) => /^(?:src|bin)\//.test(file));
+}
+
+/** Copies tracked and new files, leaving out anything git ignores, as a fresh checkout would have them. */
+function snapshot(destination: string) {
+  const listed = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  for (const file of listed.split("\0").filter(Boolean)) {
+    const source = join(root, file);
+    // Files deleted but not yet committed are still listed.
+    const stats = lstatSync(source, { throwIfNoEntry: false });
+    if (!stats) continue;
+    const target = join(destination, file);
+    mkdirSync(dirname(target), { recursive: true });
+    if (stats.isSymbolicLink()) symlinkSync(readlinkSync(source), target);
+    else cpSync(source, target);
+  }
+  // Biome reads .gitignore through git.
+  execFileSync("git", ["init", "--quiet"], { cwd: destination });
+}
+
+function runLogged(command: string, args: string[], cwd: string, logPath: string, env: Record<string, string> = {}) {
+  const log = openSync(logPath, "a");
+  writeFileSync(log, `\n$ ${command} ${args.join(" ")}\n`);
+  const result = spawnSync(command, args, {
+    cwd,
+    stdio: ["ignore", log, log],
+    env: { ...process.env, CI: "true", NEXT_TELEMETRY_DISABLED: "1", ...env },
+  });
+  closeSync(log);
+  return result.status ?? 1;
+}
+
+function runCheckJob(copy: string, logPath: string) {
+  for (const args of [["install", "--frozen-lockfile"], ["check"], ["test"], ["check:package"]]) {
+    if (runLogged("pnpm", args, copy, logPath) !== 0) return { passed: false, note: `pnpm ${args[0]} failed` };
+  }
+  return { passed: true };
+}
+
+function runChangesetJob(logPath: string) {
+  const diff = (args: string[]) => {
+    const result = spawnSync("git", ["diff", "--name-only", ...args], { cwd: root, encoding: "utf8" });
+    return result.status === 0 ? result.stdout.split("\n").filter(Boolean) : [];
+  };
+  const changed = [...diff(["main...HEAD"]), ...diff(["HEAD"])];
+  if (!changesAffectPackage(changed)) return { passed: true, note: "no changes under src/ or bin/" };
+  const status = runLogged(join(root, "node_modules/.bin/changeset"), ["status", "--since=main"], root, logPath);
+  return status === 0 ? { passed: true } : { passed: false, note: "add one with: pnpm changeset" };
+}
+
+/** Node comes from nodejs.org because the image has no corepack, and a volume keeps it between runs. */
+function containerScript(jobs: JobName[]) {
+  const steps = jobs.map(
+    (job) =>
+      `start=$(date +%s); ${CONTAINER_JOBS[job]}; code=$?; echo "${RESULT_MARKER}${job} $code $(( $(date +%s) - start ))"`,
+  );
+  return `
+set -u
+if [ ! -x /opt/node/bin/node ]; then
+  node -e '(async () => {
+    const base = "https://nodejs.org/dist/latest-v24.x/";
+    const name = (await (await fetch(base)).text()).match(/node-v24[0-9.]+-linux-x64\\.tar\\.gz/)[0];
+    require("fs").writeFileSync("/tmp/node.tar.gz", Buffer.from(await (await fetch(base + name)).arrayBuffer()));
+  })()' && tar -xzf /tmp/node.tar.gz -C /opt/node --strip-components=1
+fi
+export PATH=/opt/node/bin:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+corepack enable
+cp -r /src /work && cd /work
+git config --global --add safe.directory '*'
+pnpm install --frozen-lockfile
+${steps.join("\n")}
+`;
+}
+
+function runContainerJobs(jobs: JobName[], copy: string, logPath: string): JobResult[] {
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const image = `mcr.microsoft.com/playwright:v${manifest.devDependencies["@playwright/test"]}-noble`;
+  runLogged(
+    "docker",
+    [
+      "run",
+      "--rm",
+      "--ipc=host",
+      "--env",
+      "CI=true",
+      "--env",
+      "NEXT_TELEMETRY_DISABLED=1",
+      "--volume",
+      `${copy}:/src:ro`,
+      "--volume",
+      "core-platform-ci-node:/opt/node",
+      "--volume",
+      "core-platform-ci-pnpm:/root/.local/share/pnpm",
+      image,
+      "bash",
+      "-c",
+      containerScript(jobs),
+    ],
+    root,
+    logPath,
+  );
+  const results = parseContainerResults(readFileSync(logPath, "utf8"));
+  return jobs.map((job) => {
+    const result = results.get(job);
+    if (!result) return { job, passed: false, seconds: 0, note: "the job didn't run; see the log" };
+    return { job, passed: result.code === 0, seconds: result.seconds };
+  });
+}
+
+async function runCleanCheckoutJob(copy: string, logPath: string) {
+  const compose = (args: string[]) => runLogged("docker", ["compose", "-p", COMPOSE_PROJECT, ...args], copy, logPath);
+  try {
+    if (compose(["up", "--build", "--detach", "--wait", "--wait-timeout", "300"]) !== 0) {
+      return { passed: false, note: "docker compose up failed; is port 3000 free?" };
+    }
+    const response = await fetch("http://localhost:3000/components/button");
+    return response.ok ? { passed: true } : { passed: false, note: `the playground returned ${response.status}` };
+  } finally {
+    compose(["down", "--rmi", "local", "--volumes"]);
+  }
+}
+
+async function main() {
+  const jobs = selectJobs(process.argv.slice(2));
+  const work = mkdtempSync(join(tmpdir(), "core-platform-ci-"));
+  const logs = join(tmpdir(), `core-platform-ci-logs-${process.pid}`);
+  mkdirSync(logs, { recursive: true });
+  const copy = join(work, "copy");
+  const results: JobResult[] = [];
+  const timed = async (
+    job: JobName,
+    action: () => Promise<{ passed: boolean; note?: string }> | { passed: boolean; note?: string },
+  ) => {
+    console.log(`\n▶ ${job}`);
+    const start = Date.now();
+    const outcome = await action();
+    const result: JobResult = { job, seconds: Math.round((Date.now() - start) / 1000), ...outcome };
+    results.push(result);
+    console.log(
+      `  ${result.passed ? "passed" : "FAILED"} in ${result.seconds}s${result.note ? ` (${result.note})` : ""}`,
+    );
+  };
+
+  try {
+    mkdirSync(copy);
+    snapshot(copy);
+
+    if (jobs.includes("changeset")) await timed("changeset", () => runChangesetJob(join(logs, "changeset.log")));
+    // Runs on a separate copy, because pnpm install here writes this machine's node_modules.
+    if (jobs.includes("check")) {
+      const checkCopy = join(work, "check");
+      mkdirSync(checkCopy);
+      snapshot(checkCopy);
+      await timed("check", () => runCheckJob(checkCopy, join(logs, "check.log")));
+    }
+    const inContainer = jobs.filter((job) => CONTAINER_JOBS[job]);
+    if (inContainer.length > 0) {
+      console.log(`\n▶ ${inContainer.join(", ")} (in the Playwright container)`);
+      for (const result of runContainerJobs(inContainer, copy, join(logs, "container.log"))) {
+        results.push(result);
+        console.log(
+          `  ${result.job}: ${result.passed ? "passed" : "FAILED"} in ${result.seconds}s${result.note ? ` (${result.note})` : ""}`,
+        );
+      }
+    }
+    if (jobs.includes("clean-checkout")) {
+      await timed("clean-checkout", () => runCleanCheckoutJob(copy, join(logs, "clean-checkout.log")));
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+
+  const failed = results.filter((result) => !result.passed);
+  console.log(`\n${results.length - failed.length} of ${results.length} jobs passed. Logs: ${logs}`);
+  if (failed.length > 0) {
+    console.error(`Failed: ${failed.map((result) => result.job).join(", ")}`);
+    process.exit(1);
+  }
+}
+
+if (import.meta.main) await main();

@@ -1,0 +1,13 @@
+# `docker compose up` runs the playground on http://localhost:3000 with no other setup. Later features add Postgres
+# and seed data here (constitution Principle VII).
+services:
+  playground:
+    build: .
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test:
+        [ "CMD", "node", "-e", "fetch('http://localhost:3000').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))" ]
+      interval: 5s
+      timeout: 5s
+      retries: 30

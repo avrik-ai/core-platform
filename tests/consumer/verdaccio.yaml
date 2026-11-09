@@ -1,0 +1,16 @@
+# Local test registry for scripts/test-consumer.ts. It serves only @avrik packages published during the test;
+# everything else installs from the public registry. `storage` is passed in through a generated copy.
+storage: ./storage
+auth:
+  htpasswd:
+    file: ./htpasswd
+    max_users: 1
+packages:
+  "@avrik/*":
+    access: $all
+    publish: $authenticated
+    unpublish: $authenticated
+log:
+  type: stdout
+  format: pretty
+  level: warn
