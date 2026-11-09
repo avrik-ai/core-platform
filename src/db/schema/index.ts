@@ -1,0 +1,57 @@
+/** Every platform table and its row types. drizzle-kit reads this file (drizzle.config.ts). */
+import { apiKeys, policies, roleAssignments, roles, serviceAccounts } from "./access";
+import { apps, cloudAccounts, entitlements } from "./apps";
+import { auditLog } from "./audit";
+import { orgMembers, orgs, users } from "./identity";
+import { moduleRegistry } from "./modules";
+import { teamMembers, teams } from "./teams";
+
+export { corePlatform } from "./columns";
+export {
+  apiKeys,
+  apps,
+  auditLog,
+  cloudAccounts,
+  entitlements,
+  moduleRegistry,
+  orgMembers,
+  orgs,
+  policies,
+  roleAssignments,
+  roles,
+  serviceAccounts,
+  teamMembers,
+  teams,
+  users,
+};
+
+export type User = typeof users.$inferSelect;
+export type NewUser = typeof users.$inferInsert;
+export type Org = typeof orgs.$inferSelect;
+export type NewOrg = typeof orgs.$inferInsert;
+export type OrgMember = typeof orgMembers.$inferSelect;
+export type NewOrgMember = typeof orgMembers.$inferInsert;
+export type Team = typeof teams.$inferSelect;
+export type NewTeam = typeof teams.$inferInsert;
+export type TeamMember = typeof teamMembers.$inferSelect;
+export type NewTeamMember = typeof teamMembers.$inferInsert;
+export type App = typeof apps.$inferSelect;
+export type NewApp = typeof apps.$inferInsert;
+export type Entitlement = typeof entitlements.$inferSelect;
+export type NewEntitlement = typeof entitlements.$inferInsert;
+export type CloudAccount = typeof cloudAccounts.$inferSelect;
+export type NewCloudAccount = typeof cloudAccounts.$inferInsert;
+export type Role = typeof roles.$inferSelect;
+export type NewRole = typeof roles.$inferInsert;
+export type Policy = typeof policies.$inferSelect;
+export type NewPolicy = typeof policies.$inferInsert;
+export type ServiceAccount = typeof serviceAccounts.$inferSelect;
+export type NewServiceAccount = typeof serviceAccounts.$inferInsert;
+export type RoleAssignment = typeof roleAssignments.$inferSelect;
+export type NewRoleAssignment = typeof roleAssignments.$inferInsert;
+export type ApiKey = typeof apiKeys.$inferSelect;
+export type NewApiKey = typeof apiKeys.$inferInsert;
+export type AuditRecord = typeof auditLog.$inferSelect;
+export type NewAuditRecord = typeof auditLog.$inferInsert;
+export type ModuleRegistryEntry = typeof moduleRegistry.$inferSelect;
+export type NewModuleRegistryEntry = typeof moduleRegistry.$inferInsert;

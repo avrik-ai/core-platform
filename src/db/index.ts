@@ -1,2 +1,80 @@
-// Reserved for feature 002: the core_platform schema and migrations. Must have no React dependency.
-export {};
+/**
+ * `@avrik/core-platform/db`: the platform's data model and migrations
+ * (specs/002-database-schema-migrations/contracts/db-exports.md). For server code only. It must have no React
+ * dependency, and uses named exports only.
+ */
+
+export { newId } from "./ids";
+export {
+  type CorePlatformDatabase,
+  CorePlatformMigrationError,
+  type MigrateCorePlatformOptions,
+  type MigrateCorePlatformResult,
+  type MigrationErrorCode,
+  migrateCorePlatform,
+} from "./migrate";
+export { notRemoved, type RemovableTable } from "./removal";
+export {
+  AUDIT_ACTOR_TYPES,
+  AUDIT_DECISIONS,
+  AUDIT_KINDS,
+  CLOUD_ACCOUNT_STATUSES,
+  CLOUD_PROVIDERS,
+  CORE_PLATFORM_MIGRATIONS_TABLE,
+  CORE_PLATFORM_SCHEMA,
+  ORG_EDITIONS,
+  ORG_MEMBER_STATUSES,
+  POLICY_KINDS,
+  PRINCIPAL_TYPES,
+  ROLE_SCOPES,
+  SERVICE_ACCOUNT_STATUSES,
+  USER_STATUSES,
+} from "./schema/constants";
+export {
+  type ApiKey,
+  type App,
+  type AuditRecord,
+  apiKeys,
+  apps,
+  auditLog,
+  type CloudAccount,
+  cloudAccounts,
+  corePlatform,
+  type Entitlement,
+  entitlements,
+  type ModuleRegistryEntry,
+  moduleRegistry,
+  type NewApiKey,
+  type NewApp,
+  type NewAuditRecord,
+  type NewCloudAccount,
+  type NewEntitlement,
+  type NewModuleRegistryEntry,
+  type NewOrg,
+  type NewOrgMember,
+  type NewPolicy,
+  type NewRole,
+  type NewRoleAssignment,
+  type NewServiceAccount,
+  type NewTeam,
+  type NewTeamMember,
+  type NewUser,
+  type Org,
+  type OrgMember,
+  orgMembers,
+  orgs,
+  type Policy,
+  policies,
+  type Role,
+  type RoleAssignment,
+  roleAssignments,
+  roles,
+  type ServiceAccount,
+  serviceAccounts,
+  type Team,
+  type TeamMember,
+  teamMembers,
+  teams,
+  type User,
+  users,
+} from "./schema/index";

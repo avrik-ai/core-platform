@@ -144,7 +144,7 @@ function writeBaseline({ reports, tokens }: ApiSnapshot) {
 }
 
 /** Reads the highest bump in the pending changesets. */
-function pendingBump(): VersionBump {
+export function pendingBump(): VersionBump {
   const directory = join(root, ".changeset");
   if (!existsSync(directory)) return "none";
   let bump: VersionBump = "none";

@@ -1,6 +1,8 @@
 /**
  * Compiles bin/cli.ts to dist/cli.mjs for the published package. Node won't strip TypeScript types under
- * node_modules, and installed packages have no postcss or culori of their own, so both are bundled in.
+ * node_modules, and installed packages have no postcss or culori of their own, so both are bundled in. So are
+ * drizzle-orm, pg and uuid, which `./db` only lists as optional peers, so `npx core-platform migrate` needs nothing
+ * else installed (research R18). Migrations aren't bundled: the CLI reads them from <package root>/src/db/migrations.
  */
 
 import { build } from "esbuild";

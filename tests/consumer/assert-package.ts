@@ -24,6 +24,17 @@ export function assertTarball(tarball: string) {
     if (!files.includes(required)) throw new Error(`Tarball is missing ${required}`);
   }
 
+  // The CLI reads migrations from the package, so the journal and every migration it lists must ship (research R7).
+  const journal = JSON.parse(
+    execFileSync("tar", ["-xzOf", tarball, "package/src/db/migrations/meta/_journal.json"], { encoding: "utf8" }),
+  ) as { entries: { tag: string }[] };
+  for (const required of [
+    "package/dist/cli.mjs",
+    ...journal.entries.map((entry) => `package/src/db/migrations/${entry.tag}.sql`),
+  ]) {
+    if (!files.includes(required)) throw new Error(`Tarball is missing ${required}`);
+  }
+
   const manifest = JSON.parse(execFileSync("tar", ["-xzOf", tarball, "package/package.json"], { encoding: "utf8" }));
   const unexpected = Object.keys(manifest.exports).filter((subpath) => !ALLOWED_EXPORTS.includes(subpath));
   if (unexpected.length > 0) throw new Error(`Unexpected exports, which could expose reference screens: ${unexpected}`);

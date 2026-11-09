@@ -1,0 +1,131 @@
+/**
+ * The CLI's database commands: `migrate`, `migrate status` and `seed`
+ * (specs/002-database-schema-migrations/contracts/cli.md). Exit codes are public contract.
+ */
+import { drizzle } from "drizzle-orm/node-postgres";
+import pg from "pg";
+
+import {
+  type CorePlatformDatabase,
+  CorePlatformMigrationError,
+  corePlatformMigrationStatus,
+  migrateCorePlatform,
+} from "../db/migrate.ts";
+import { DEMO, SeedRefusedError, seedDemoData } from "../db/seed.ts";
+import { EXIT_CODES } from "./db-usage.ts";
+
+export { DB_USAGE, EXIT_CODES } from "./db-usage.ts";
+
+export type DbCommand = {
+  command: "migrate" | "migrate-status" | "seed";
+  databaseUrl: string;
+  lockTimeoutMs: number;
+};
+
+export function parseDbArgs(args: string[], env: Record<string, string | undefined>): DbCommand | { error: string } {
+  const [first, ...rest] = args;
+  let command: DbCommand["command"];
+  let options = rest;
+  if (first === "seed") command = "seed";
+  else if (first === "migrate" && rest[0] === "status") {
+    command = "migrate-status";
+    options = rest.slice(1);
+  } else if (first === "migrate") command = "migrate";
+  else return { error: `Unknown command: ${args.join(" ")}` };
+
+  let databaseUrl = env.DATABASE_URL;
+  let lockTimeoutMs = 60_000;
+  for (let index = 0; index < options.length; index++) {
+    const option = options[index];
+    const value = options[index + 1];
+    if (option === "--database-url") {
+      if (!value) return { error: "--database-url needs a connection string" };
+      databaseUrl = value;
+      index++;
+    } else if (option === "--lock-timeout") {
+      const seconds = Number(value);
+      if (!value || !Number.isFinite(seconds) || seconds < 0)
+        return { error: "--lock-timeout needs a number of seconds" };
+      lockTimeoutMs = seconds * 1000;
+      index++;
+    } else {
+      return { error: `Unknown option or argument: ${option}` };
+    }
+  }
+  if (!databaseUrl) return { error: "No database: pass --database-url or set DATABASE_URL" };
+  return { command, databaseUrl, lockTimeoutMs };
+}
+
+export function exitCodeForError(error: unknown): number {
+  if (error instanceof CorePlatformMigrationError) {
+    if (error.code === "DATABASE_NEWER") return EXIT_CODES.databaseNewer;
+    if (error.code === "LOCK_TIMEOUT") return EXIT_CODES.lockTimeout;
+  }
+  return EXIT_CODES.failed;
+}
+
+export type DbCliContext = {
+  migrationsFolder: string;
+  env: Record<string, string | undefined>;
+  log: (message: string) => void;
+  error: (message: string) => void;
+};
+
+async function migrateCommand(db: ReturnType<typeof drizzle>, command: DbCommand, context: DbCliContext) {
+  const result = await migrateCorePlatform(db, {
+    migrationsFolder: context.migrationsFolder,
+    lockTimeoutMs: command.lockTimeoutMs,
+  });
+  if (result.status === "migrated") {
+    context.log(`Applied ${result.applied.length} migrations: ${result.applied.join(", ")}`);
+  } else {
+    const status = await corePlatformMigrationStatus(db, { migrationsFolder: context.migrationsFolder });
+    context.log(`core_platform is up to date (${status.applied.at(-1)})`);
+  }
+  return EXIT_CODES.ok;
+}
+
+async function statusCommand(db: ReturnType<typeof drizzle>, context: DbCliContext) {
+  const status = await corePlatformMigrationStatus(db, { migrationsFolder: context.migrationsFolder });
+  context.log(`Applied: ${status.applied.length > 0 ? status.applied.join(", ") : "none"}`);
+  context.log(`Pending: ${status.pending.length > 0 ? status.pending.join(", ") : "none"}`);
+  if (status.newer) {
+    context.error(`core_platform has ${status.newer.count} migration(s) from a newer version.`);
+    return EXIT_CODES.databaseNewer;
+  }
+  return status.pending.length > 0 ? EXIT_CODES.pending : EXIT_CODES.ok;
+}
+
+export async function seedCommand(db: CorePlatformDatabase, context: DbCliContext): Promise<number> {
+  try {
+    const { created } = await seedDemoData(db, { env: context.env, migrationsFolder: context.migrationsFolder });
+    context.log(
+      created > 0
+        ? `Seeded demo org "${DEMO.orgSlug}", App "${DEMO.appSlug}" and user ${DEMO.email} (${created} new records)`
+        : "Demo data already present (0 new records)",
+    );
+    return EXIT_CODES.ok;
+  } catch (error) {
+    if (error instanceof SeedRefusedError) {
+      context.error(error.message);
+      return error.reason === "pending" ? EXIT_CODES.pending : EXIT_CODES.refused;
+    }
+    throw error;
+  }
+}
+
+export async function runDbCommand(command: DbCommand, context: DbCliContext): Promise<number> {
+  // Two connections: the migration lock holds one while Drizzle migrates on the other.
+  const pool = new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
+  const db = drizzle(pool);
+  try {
+    if (command.command === "migrate") return await migrateCommand(db, command, context);
+    if (command.command === "migrate-status") return await statusCommand(db, context);
+    return await seedCommand(db, context);
+  } catch (error) {
+    context.error(error instanceof Error ? error.message : String(error));
+    return exitCodeForError(error);
+  } finally {
+    await pool.end();
+  }
+}

@@ -1,0 +1,114 @@
+// @vitest-environment node
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import {
+  changedShippedMigrations,
+  destructiveStatements,
+  firstMigrationProblem,
+  type Journal,
+  readBase,
+} from "../../scripts/check-migrations.ts";
+
+const migration = (tag: string, sql: string) => ({ tag, sql });
+
+describe("destructiveStatements", () => {
+  it.each([
+    ['ALTER TABLE "core_platform"."apps" DROP COLUMN "description";', "removes something"],
+    ['DROP TABLE "core_platform"."apps";', "removes something"],
+    ['ALTER TABLE "core_platform"."apps" RENAME COLUMN "name" TO "title";', "renames something"],
+    ['ALTER TABLE "core_platform"."apps" ALTER COLUMN "name" SET DATA TYPE varchar(50);', "changes a column's type"],
+    [
+      'ALTER TABLE "core_platform"."apps" ALTER COLUMN "description" SET NOT NULL;',
+      "makes an existing column required",
+    ],
+    ['ALTER TABLE "core_platform"."apps" DROP CONSTRAINT "apps_name_valid";', "removes or replaces a constraint"],
+    ['ALTER TABLE "core_platform"."apps" ADD CONSTRAINT "x" CHECK (true);', "adds a requirement to an existing table"],
+    [
+      'CREATE UNIQUE INDEX "x" ON "core_platform"."apps" ("name");',
+      "adds a uniqueness requirement to an existing table",
+    ],
+    ['ALTER TABLE "core_platform"."apps" ADD COLUMN "region" text NOT NULL;', "adds a required column with no default"],
+  ])("flags %s", (sql, reason) => {
+    expect(destructiveStatements([migration("0002_change", sql)])).toEqual([
+      expect.objectContaining({ tag: "0002_change", reason }),
+    ]);
+  });
+
+  it.each([
+    'ALTER TABLE "core_platform"."apps" ADD COLUMN "region" text;',
+    'ALTER TABLE "core_platform"."apps" ADD COLUMN "region" text DEFAULT \'eu\' NOT NULL;',
+    'CREATE INDEX "x" ON "core_platform"."apps" ("name");',
+    'CREATE OR REPLACE FUNCTION "core_platform"."f"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;',
+  ])("allows additive SQL: %s", (sql) => {
+    expect(destructiveStatements([migration("0002_change", sql)])).toEqual([]);
+  });
+
+  it("allows constraints and indexes on a table created by the same change", () => {
+    const sql = [
+      'CREATE TABLE "core_platform"."widgets" ("id" uuid PRIMARY KEY NOT NULL, "app_id" uuid NOT NULL);',
+      'ALTER TABLE "core_platform"."widgets" ADD CONSTRAINT "widgets_app_fk" FOREIGN KEY ("app_id") REFERENCES "core_platform"."apps"("id");',
+      'CREATE UNIQUE INDEX "widgets_app_unique" ON "core_platform"."widgets" USING btree ("app_id");',
+    ].join("\n--> statement-breakpoint\n");
+    expect(destructiveStatements([migration("0002_widgets", sql)])).toEqual([]);
+  });
+
+  it("accepts a statement marked additive with a reason", () => {
+    const sql = [
+      "-- additive: allows a new status value",
+      'ALTER TABLE "core_platform"."apps" DROP CONSTRAINT "apps_status_allowed";',
+    ].join("\n");
+    expect(destructiveStatements([migration("0002_status", sql)])).toEqual([]);
+  });
+});
+
+describe("changedShippedMigrations", () => {
+  const journal = (...tags: string[]): Journal => ({ entries: tags.map((tag, index) => ({ tag, when: index })) });
+  const files = (entries: Record<string, string>) => new Map(Object.entries(entries));
+
+  it("accepts new migrations after the shipped ones", () => {
+    expect(
+      changedShippedMigrations(
+        { journal: journal("0000_a"), files: files({ "0000_a": "A" }) },
+        { journal: journal("0000_a", "0001_b"), files: files({ "0000_a": "A", "0001_b": "B" }) },
+      ),
+    ).toEqual([]);
+  });
+
+  it("rejects a changed or removed shipped migration", () => {
+    const base = { journal: journal("0000_a", "0001_b"), files: files({ "0000_a": "A", "0001_b": "B" }) };
+    const problems = changedShippedMigrations(base, { journal: journal("0000_a"), files: files({ "0000_a": "A2" }) });
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/0000_a .*was changed/),
+        expect.stringMatching(/0001_b .*was removed/),
+        expect.stringMatching(/no longer starts with 0001_b/),
+      ]),
+    );
+  });
+});
+
+describe("firstMigrationProblem", () => {
+  it("requires CREATE SCHEMA IF NOT EXISTS", () => {
+    const journal = { entries: [{ tag: "0000_initial", when: 0 }] };
+    expect(firstMigrationProblem(journal, new Map([["0000_initial", 'CREATE SCHEMA "core_platform";']]))).toMatch(
+      /IF NOT EXISTS/,
+    );
+    expect(
+      firstMigrationProblem(journal, new Map([["0000_initial", 'CREATE SCHEMA IF NOT EXISTS "core_platform";\n']])),
+    ).toBeUndefined();
+  });
+});
+
+describe("readBase", () => {
+  const original = process.env.CORE_PLATFORM_GIT_DIR;
+  afterEach(() => {
+    if (original === undefined) delete process.env.CORE_PLATFORM_GIT_DIR;
+    else process.env.CORE_PLATFORM_GIT_DIR = original;
+  });
+
+  it("fails clearly instead of passing when there's no history to compare with", () => {
+    process.env.CORE_PLATFORM_GIT_DIR = "/nonexistent/.git";
+    expect(readBase()).toEqual({ error: expect.stringMatching(/CORE_PLATFORM_GIT_DIR/) });
+  });
+});

@@ -1,2 +1,4 @@
 allowBuilds:
   sharp: true
+  # tsx runs the deploy script check, and needs esbuild's binary.
+  esbuild: true

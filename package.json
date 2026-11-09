@@ -32,26 +32,31 @@
     "dev": "next dev",
     "build": "node scripts/check-tokens.ts && next build",
     "start": "next start",
-    "check": "biome check . && tsc --noEmit && node scripts/check-tokens.ts && node scripts/check-playground.ts && node scripts/check-catalog.ts && node scripts/generate-components-doc.ts --check && node scripts/generate-ui-barrel.ts --check && node scripts/check-public-api.ts",
+    "check": "biome check . && tsc --noEmit && node scripts/check-tokens.ts && node scripts/check-playground.ts && node scripts/check-catalog.ts && node scripts/generate-components-doc.ts --check && node scripts/generate-ui-barrel.ts --check && node scripts/check-public-api.ts && node scripts/check-migrations.ts",
     "check:tokens": "node scripts/check-tokens.ts",
     "check:catalog": "node scripts/check-catalog.ts",
     "check:playground": "node scripts/check-playground.ts",
     "check:package": "node scripts/check-package.ts",
     "check:api": "node scripts/check-public-api.ts",
     "api:update": "node scripts/check-public-api.ts --update",
-    "core-platform": "node bin/cli.ts",
+    "core-platform": "tsx bin/cli.ts",
+    "db:generate": "drizzle-kit generate",
     "test": "vitest run",
+    "test:db": "vitest run --config vitest.db.config.ts",
     "test:e2e": "playwright test",
     "test:contrast": "vitest run tests/unit/default-theme-contrast.test.ts",
     "test:consumer": "node scripts/test-consumer.ts",
     "ci:local": "node scripts/ci-local.ts",
     "prepack": "node scripts/prepack.ts",
-    "changeset": "changeset"
+    "changeset": "changeset",
+    "check:migrations": "node scripts/check-migrations.ts"
   },
   "peerDependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwindcss": "^4.1.5"
+    "tailwindcss": "^4.1.5",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.16.0"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -72,6 +77,7 @@
     "server-only": "^0.0.1",
     "sonner": "^2.0.8",
     "tw-animate-css": "^1.4.0",
+    "uuid": "^14.0.3",
     "vaul": "^1.1.2"
   },
   "devDependencies": {
@@ -83,19 +89,24 @@
     "@microsoft/api-extractor": "^7.60.1",
     "@playwright/test": "1.65.0",
     "@tailwindcss/postcss": "^4.3.4",
+    "@testcontainers/postgresql": "^12.2.1",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
     "@testing-library/user-event": "^14.6.1",
     "@types/culori": "^4.0.0",
     "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.0.0",
     "culori": "^4.0.2",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
     "esbuild": "^0.27.0",
     "geist": "^1.9.1",
     "jsdom": "^27.0.0",
     "next": "^16.4.5",
+    "pg": "^8.23.1",
     "postcss": "^8.5.32",
     "publint": "^0.3.25",
     "react": "^19.3.1",
@@ -103,9 +114,18 @@
     "react-hook-form": "^7.91.0",
     "simple-icons": "^16.36.0",
     "tailwindcss": "^4.1.5",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "verdaccio": "^7.1.0",
     "vitest": "^5.1.0",
     "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "drizzle-orm": {
+      "optional": true
+    },
+    "pg": {
+      "optional": true
+    }
   }
 }

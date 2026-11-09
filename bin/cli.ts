@@ -4,12 +4,17 @@
  */
 
 import { runBrandCheck } from "../src/tools/brand-check/check.ts";
+import { DB_USAGE, EXIT_CODES } from "../src/tools/db-usage.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 declare const __DEFAULT_THEME_CSS__: string | undefined;
 
-const USAGE = "Usage: core-platform brand check <file> [--allow-contrast-failures]";
+const USAGE = `Usage:
+${["core-platform brand check <file> [--allow-contrast-failures]", DB_USAGE].join("\n")}`;
+
+/** Shipped in the package at <package root>/src/db/migrations, one level up from both bin/ and dist/. */
+const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../src/db/migrations");
 
 function defaultThemeCss() {
   if (typeof __DEFAULT_THEME_CSS__ === "string") return __DEFAULT_THEME_CSS__;
@@ -39,10 +44,29 @@ function brandCheck(args: string[]): number {
   return exitCode;
 }
 
-function main(args: string[]): number {
+async function main(args: string[]): Promise<number> {
   if (args[0] === "brand" && args[1] === "check") return brandCheck(args.slice(2));
+  if (args[0] === "migrate" || args[0] === "seed") {
+    if (args.includes("--help")) {
+      console.error(USAGE);
+      return EXIT_CODES.usage;
+    }
+    // Loaded only for database commands: src/db needs tsx or the bundle, and brand check runs with plain Node.
+    const { parseDbArgs, runDbCommand } = await import("../src/tools/db-cli.ts");
+    const command = parseDbArgs(args, process.env);
+    if ("error" in command) {
+      console.error(`${command.error}\n\n${USAGE}`);
+      return EXIT_CODES.usage;
+    }
+    return runDbCommand(command, {
+      migrationsFolder: MIGRATIONS_FOLDER,
+      env: process.env,
+      log: console.log,
+      error: console.error,
+    });
+  }
   console.error(USAGE);
   return 2;
 }
 
-process.exit(main(process.argv.slice(2)));
+process.exit(await main(process.argv.slice(2)));

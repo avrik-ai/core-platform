@@ -1,6 +1,10 @@
 allowBuilds:
   esbuild: true
   sharp: true
+  # Optional native extras of the Docker client that testcontainers uses. Not needed.
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
 minimumReleaseAgeExclude:
   - "@verdaccio/api@9.0.0-next-9.44"
   - "@verdaccio/auth@9.0.0-next-9.44"

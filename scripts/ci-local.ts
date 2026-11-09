@@ -7,7 +7,10 @@
  *
  * Requires Docker and pnpm (`corepack enable`).
  *
- * Usage: node scripts/ci-local.ts [--only=check,changeset,consumer,e2e,visual,clean-checkout]
+ * The snapshot has no git history, so jobs get CORE_PLATFORM_GIT_DIR pointing at this repository's .git, for checks
+ * that compare with main or with released tags.
+ *
+ * Usage: node scripts/ci-local.ts [--only=check,changeset,db,consumer,e2e,visual,clean-checkout]
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -26,7 +29,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-export const JOB_NAMES = ["check", "changeset", "consumer", "e2e", "visual", "clean-checkout"] as const;
+export const JOB_NAMES = ["check", "changeset", "db", "consumer", "e2e", "visual", "clean-checkout"] as const;
+
+/** The db job runs every database test on the oldest and newest supported Postgres (research R2). */
+export const POSTGRES_IMAGES = ["postgres:16-alpine", "postgres:18-alpine"] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 export type JobResult = { job: JobName; passed: boolean; seconds: number; note?: string };
 
@@ -93,17 +99,32 @@ function runLogged(command: string, args: string[], cwd: string, logPath: string
   const result = spawnSync(command, args, {
     cwd,
     stdio: ["ignore", log, log],
-    env: { ...process.env, CI: "true", NEXT_TELEMETRY_DISABLED: "1", ...env },
+    env: {
+      ...process.env,
+      CI: "true",
+      NEXT_TELEMETRY_DISABLED: "1",
+      CORE_PLATFORM_GIT_DIR: join(root, ".git"),
+      ...env,
+    },
   });
   closeSync(log);
   return result.status ?? 1;
 }
 
 function runCheckJob(copy: string, logPath: string) {
-  for (const args of [["install", "--frozen-lockfile"], ["check"], ["test"], ["check:package"]]) {
+  for (const args of [["check"], ["test"], ["check:package"]]) {
     if (runLogged("pnpm", args, copy, logPath) !== 0) return { passed: false, note: `pnpm ${args[0]} failed` };
   }
   return { passed: true };
+}
+
+function runDbJob(copy: string, logPath: string) {
+  const failed = POSTGRES_IMAGES.filter(
+    (image) => runLogged("pnpm", ["test:db"], copy, logPath, { POSTGRES_IMAGE: image }) !== 0,
+  );
+  return failed.length === 0
+    ? { passed: true, note: POSTGRES_IMAGES.join(" and ") }
+    : { passed: false, note: `failed on ${failed.join(", ")}` };
 }
 
 function runChangesetJob(logPath: string) {
@@ -180,10 +201,44 @@ async function runCleanCheckoutJob(copy: string, logPath: string) {
   const compose = (args: string[]) => runLogged("docker", ["compose", "-p", COMPOSE_PROJECT, ...args], copy, logPath);
   try {
     if (compose(["up", "--build", "--detach", "--wait", "--wait-timeout", "300"]) !== 0) {
-      return { passed: false, note: "docker compose up failed; is port 3000 free?" };
+      return { passed: false, note: "docker compose up failed; are ports 3000 and 5432 free?" };
     }
     const response = await fetch("http://localhost:3000/components/button");
-    return response.ok ? { passed: true } : { passed: false, note: `the playground returned ${response.status}` };
+    if (!response.ok) return { passed: false, note: `the playground returned ${response.status}` };
+    // The one-off tasks finished, and the demo data is there (FR-034, SC-008).
+    const exits = spawnSync(
+      "docker",
+      ["compose", "-p", COMPOSE_PROJECT, "ps", "-a", "--format", "{{.Service}} {{.ExitCode}}"],
+      {
+        cwd: copy,
+        encoding: "utf8",
+      },
+    ).stdout;
+    for (const task of ["migrate", "seed"]) {
+      if (!new RegExp(`^${task} 0$`, "m").test(exits)) return { passed: false, note: `${task} didn't finish cleanly` };
+    }
+    const orgs = spawnSync(
+      "docker",
+      [
+        "compose",
+        "-p",
+        COMPOSE_PROJECT,
+        "exec",
+        "-T",
+        "db",
+        "psql",
+        "-U",
+        "postgres",
+        "-d",
+        "core_platform",
+        "-tAc",
+        "select slug from core_platform.orgs",
+      ],
+      { cwd: copy, encoding: "utf8" },
+    ).stdout;
+    return orgs.split("\n").includes("demo")
+      ? { passed: true, note: "playground up, database migrated and seeded" }
+      : { passed: false, note: "the demo org wasn't seeded" };
   } finally {
     compose(["down", "--rmi", "local", "--volumes"]);
   }
@@ -215,12 +270,24 @@ async function main() {
     snapshot(copy);
 
     if (jobs.includes("changeset")) await timed("changeset", () => runChangesetJob(join(logs, "changeset.log")));
-    // Runs on a separate copy, because pnpm install here writes this machine's node_modules.
-    if (jobs.includes("check")) {
-      const checkCopy = join(work, "check");
-      mkdirSync(checkCopy);
-      snapshot(checkCopy);
-      await timed("check", () => runCheckJob(checkCopy, join(logs, "check.log")));
+    // Host jobs share a separate copy, because pnpm install writes that copy's node_modules.
+    const hostJobs = jobs.filter((job) => job === "check" || job === "db");
+    if (hostJobs.length > 0) {
+      const hostCopy = join(work, "host");
+      mkdirSync(hostCopy);
+      snapshot(hostCopy);
+      const installLog = join(logs, "install.log");
+      const installed = runLogged("pnpm", ["install", "--frozen-lockfile"], hostCopy, installLog) === 0;
+      if (jobs.includes("check")) {
+        await timed("check", () =>
+          installed ? runCheckJob(hostCopy, join(logs, "check.log")) : { passed: false, note: "pnpm install failed" },
+        );
+      }
+      if (jobs.includes("db")) {
+        await timed("db", () =>
+          installed ? runDbJob(hostCopy, join(logs, "db.log")) : { passed: false, note: "pnpm install failed" },
+        );
+      }
     }
     const inContainer = jobs.filter((job) => CONTAINER_JOBS[job]);
     if (inContainer.length > 0) {
