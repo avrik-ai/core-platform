@@ -26,6 +26,8 @@ function inserts(): Insert[] {
     scimToken: newId(),
     scimUser: newId(),
     scimGroup: newId(),
+    permissionSet: newId(),
+    permissionSetVersion: newId(),
   };
   return [
     {
@@ -229,6 +231,59 @@ function inserts(): Insert[] {
       sql: `insert into core_platform.role_assignments (id, org_id, role_id, principal_type, service_account_id)
             values ($1, $2, $3, 'service_account', $4)`,
       values: () => [newId(), ids.org, ids.appRole, ids.serviceAccount],
+    },
+    // Feature 004: authorization.
+    {
+      table: "core_platform.permission_sets",
+      sql: "insert into core_platform.permission_sets (id, org_id, kind, name) values ($1, $2, 'role', $3)",
+      values: () => [ids.permissionSet, ids.org, `Read data sources ${suffix}`],
+    },
+    {
+      table: "core_platform.permission_set_versions",
+      sql: `insert into core_platform.permission_set_versions (id, permission_set_id, org_id, version, rules, summary, author_type)
+            values ($1, $2, $3, 1, $4, 'Allow reading data sources everywhere this role is assigned.', 'system')`,
+      values: () => [
+        ids.permissionSetVersion,
+        ids.permissionSet,
+        ids.org,
+        JSON.stringify([
+          {
+            effect: "allow",
+            module: "insights",
+            resourceType: "DataSource",
+            actions: "all",
+            scope: { kind: "assigned" },
+            conditions: [],
+          },
+        ]),
+      ],
+    },
+    {
+      table: "core_platform.policies",
+      sql: `insert into core_platform.policies (id, org_id, kind, cedar_text, permission_set_version_id, rule_index)
+            values ($1, $2, 'static', $3, $4, 0)`,
+      values: () => [
+        newId(),
+        ids.org,
+        `permit (principal in platform::PermissionSet::"${ids.permissionSet}", action, resource);`,
+        ids.permissionSetVersion,
+      ],
+      requires: ["core_platform.permission_set_versions"],
+    },
+    {
+      table: "core_platform.role_permission_sets",
+      sql: "insert into core_platform.role_permission_sets (role_id, permission_set_id, org_id) values ($1, $2, $3)",
+      values: () => [ids.appRole, ids.permissionSet, ids.org],
+    },
+    {
+      table: "core_platform.authz_versions",
+      sql: "insert into core_platform.authz_versions (key, version) values ('builtins', 1) on conflict (key) do nothing",
+      values: () => [],
+    },
+    {
+      table: "core_platform.backend_credentials",
+      sql: "insert into core_platform.backend_credentials (id, name, key_prefix, key_hash) values ($1, $2, $3, $4)",
+      values: () => [newId(), `Compliance backend ${suffix}`, `acb_${suffix.slice(-8)}`, `sha256:${newId()}${newId()}`],
     },
     {
       table: "core_platform.api_keys",

@@ -1654,6 +1654,57 @@ baseColumn: never;
 identity: undefined;
 generated: undefined;
 }, {}, {}>;
+permissionSetVersionId: PgColumn<    {
+name: "permission_set_version_id";
+tableName: "policies";
+dataType: "string";
+columnType: "PgUUID";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+ruleIndex: PgColumn<    {
+name: "rule_index";
+tableName: "policies";
+dataType: "number";
+columnType: "PgInteger";
+data: number;
+driverParam: string | number;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+systemKey: PgColumn<    {
+name: "system_key";
+tableName: "policies";
+dataType: "string";
+columnType: "PgText";
+data: "org-boundary" | "app-limit";
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: ["org-boundary", "app-limit"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
 createdAt: PgColumn<    {
 name: "created_at";
 tableName: "policies";
@@ -1707,8 +1758,8 @@ export type RemovableTable = typeof users | typeof orgs | typeof apps | typeof t
 // @public (undocumented)
 export type Role = typeof roles.$inferSelect;
 
-// @public (undocumented)
-export const ROLE_SCOPES: readonly ["org", "app"];
+// @public
+export const ROLE_SCOPES: readonly ["org", "app", "app_only"];
 
 // @public (undocumented)
 export type RoleAssignment = typeof roleAssignments.$inferSelect;
@@ -1953,14 +2004,14 @@ name: "scope";
 tableName: "roles";
 dataType: "string";
 columnType: "PgText";
-data: "org" | "app";
+data: "app" | "org" | "app_only";
 driverParam: string;
 notNull: true;
 hasDefault: false;
 isPrimaryKey: false;
 isAutoincrement: false;
 hasRuntimeDefault: false;
-enumValues: ["org", "app"];
+enumValues: ["org", "app", "app_only"];
 baseColumn: never;
 identity: undefined;
 generated: undefined;
@@ -1978,6 +2029,40 @@ isPrimaryKey: false;
 isAutoincrement: false;
 hasRuntimeDefault: false;
 enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+moduleId: PgColumn<    {
+name: "module_id";
+tableName: "roles";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+builtinKey: PgColumn<    {
+name: "builtin_key";
+tableName: "roles";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
 baseColumn: never;
 identity: undefined;
 generated: undefined;

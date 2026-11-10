@@ -34,13 +34,16 @@ export type AdminContext = {
   resolveTxt?: ((name: string) => Promise<string[][]>) | undefined;
 };
 
-export type AdminErrorCode = "not-found" | "sso-required" | "invalid" | "taken";
+/** "stale", "escalation" and "lockout" come from feature 004's authorization functions. */
+export type AdminErrorCode = "not-found" | "sso-required" | "invalid" | "taken" | "stale" | "escalation" | "lockout";
 
 /** A refused admin action. "not-found" is also the answer for another org's record (constitution Principle II). */
 export class CorePlatformAdminError extends Error {
   constructor(
     readonly code: AdminErrorCode,
     message: string,
+    /** Plain-language problems ("invalid"), or the actions and scopes an admin lacks ("escalation"). */
+    readonly detail?: { problems?: string[]; missing?: { action: string; scope: string }[] },
   ) {
     super(message);
     this.name = "CorePlatformAdminError";

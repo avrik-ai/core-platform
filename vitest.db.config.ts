@@ -6,6 +6,13 @@ import { defineConfig } from "vitest/config";
 
 import { fileURLToPath } from "node:url";
 
+/**
+ * Timing tests measure latency targets (004 SC-003), so they run alone with `pnpm test:perf`: sharing the CPU with
+ * every other test file in parallel would measure the contention, not the code.
+ */
+const PERFORMANCE = ["tests/db/authz/performance.test.ts"];
+const performanceRun = process.env.CORE_PLATFORM_PERFORMANCE === "1";
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -17,7 +24,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["tests/db/**/*.test.ts"],
+    include: performanceRun ? PERFORMANCE : ["tests/db/**/*.test.ts"],
+    exclude: performanceRun ? [] : PERFORMANCE,
     globalSetup: ["./tests/db/global-setup.ts"],
     testTimeout: 120_000,
     hookTimeout: 120_000,

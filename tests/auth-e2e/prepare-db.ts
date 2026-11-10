@@ -1,11 +1,15 @@
 /**
  * Creates a fresh database for the authentication E2E tests and migrates it, before the test app starts. The web
- * server command in playwright.config.ts runs this first, so the order doesn't depend on Playwright's setup order.
+ * server command in playwright.config.ts runs this first, so the order doesn't depend on Playwright's setup order. It
+ * also syncs the built-in roles, as a product's deploy step does (004 research R7).
  */
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
 import { migrateCorePlatform } from "../../src/db/migrate";
+import { syncBuiltIns } from "../../src/server/authz/builtins";
+import { buildDefinition } from "../../src/server/authz/schema";
+import { demoModule } from "../auth-app/lib/demo-module";
 import { writeFileSync } from "node:fs";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
@@ -22,6 +26,8 @@ await client.end();
 
 const pool = new pg.Pool({ connectionString: url.toString(), max: 2 });
 await migrateCorePlatform(drizzle(pool));
+// The deploy step products run after migrating (docs/authz.md): the built-in roles for the console's modules.
+await syncBuiltIns(drizzle(pool) as never, buildDefinition([demoModule]));
 await pool.end();
 
 if (process.env.CORE_PLATFORM_MAIL_FILE) writeFileSync(process.env.CORE_PLATFORM_MAIL_FILE, "");

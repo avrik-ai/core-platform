@@ -7,7 +7,7 @@
  * Usage: node scripts/test-consumer.ts
  */
 
-import { assertTarball, assertTreeShaking } from "../tests/consumer/assert-package.ts";
+import { assertNoCedarInBrowser, assertTarball, assertTreeShaking } from "../tests/consumer/assert-package.ts";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -271,6 +271,21 @@ async function main() {
     );
     run("pnpm", ["exec", "tsc", "--noEmit", "--noUncheckedIndexedAccess", "--exactOptionalPropertyTypes"], app);
     console.log("\nA server module using ./server type-checks with the Better Auth peers installed");
+
+    // Authorization (feature 004): cedar-wasm is an optional peer, so every build above ran without it. With it
+    // installed, a product's authz setup type-checks, and an app mounting it builds with serverExternalPackages and
+    // ships no Cedar to the browser.
+    cpSync(join(root, "tests/consumer/server/authz.ts"), join(app, "lib/authz.ts"));
+    run("pnpm", ["add", `@cedar-policy/cedar-wasm@${DEV_DEPENDENCIES["@cedar-policy/cedar-wasm"]}`], app);
+    run("pnpm", ["exec", "tsc", "--noEmit", "--noUncheckedIndexedAccess", "--exactOptionalPropertyTypes"], app);
+    const apiRoute = join(app, "app/api/core-platform/v1/[...path]");
+    mkdirSync(apiRoute, { recursive: true });
+    cpSync(join(root, "tests/consumer/server/authz-app/route.ts"), join(apiRoute, "route.ts"));
+    mkdirSync(join(app, "app/reports"), { recursive: true });
+    cpSync(join(root, "tests/consumer/server/authz-app/page.tsx"), join(app, "app/reports/page.tsx"));
+    run("pnpm", ["exec", "next", "build"], app);
+    assertNoCedarInBrowser(app);
+    console.log("A console using authorization builds, and its browser chunks contain no Cedar");
 
     console.log("\ntest-consumer: passed");
   } finally {

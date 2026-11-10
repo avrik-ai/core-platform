@@ -11,8 +11,11 @@ export const ORG_EDITIONS = ["oss", "pro", "enterprise"] as const;
 export const ORG_MEMBER_STATUSES = ["invited", "active", "suspended"] as const;
 export const CLOUD_PROVIDERS = ["aws", "azure", "gcp"] as const;
 export const CLOUD_ACCOUNT_STATUSES = ["pending", "connected", "error", "disconnected"] as const;
-export const ROLE_SCOPES = ["org", "app"] as const;
+/** "org": whole org only; "app": whole org or one App; "app_only": one App only (feature 004, FR-020a). */
+export const ROLE_SCOPES = ["org", "app", "app_only"] as const;
 export const POLICY_KINDS = ["static", "template"] as const;
+export const PERMISSION_SET_KINDS = ["role", "guardrail"] as const;
+export const SYSTEM_POLICY_KEYS = ["org-boundary", "app-limit"] as const;
 export const PRINCIPAL_TYPES = ["user", "team", "service_account"] as const;
 export const SERVICE_ACCOUNT_STATUSES = ["active", "disabled"] as const;
 export const AUDIT_KINDS = ["authorization", "admin_change", "authentication"] as const;

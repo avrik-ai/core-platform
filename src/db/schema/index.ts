@@ -3,6 +3,7 @@ import { apiKeys, policies, roleAssignments, roles, serviceAccounts } from "./ac
 import { apps, cloudAccounts, entitlements } from "./apps";
 import { auditLog } from "./audit";
 import { accounts, jwks, rateLimits, sessions, signInFailures, verifications } from "./auth";
+import { authzVersions, backendCredentials, permissionSets, permissionSetVersions, rolePermissionSets } from "./authz";
 import { orgMembers, orgs, users } from "./identity";
 import { moduleRegistry } from "./modules";
 import {
@@ -25,6 +26,8 @@ export {
   apiKeys,
   apps,
   auditLog,
+  authzVersions,
+  backendCredentials,
   cloudAccounts,
   entitlements,
   jwks,
@@ -32,9 +35,12 @@ export {
   orgDomains,
   orgMembers,
   orgs,
+  permissionSets,
+  permissionSetVersions,
   policies,
   rateLimits,
   roleAssignments,
+  rolePermissionSets,
   roles,
   scimConnectionBindings,
   scimGroupMembers,

@@ -1,0 +1,280 @@
+/**
+ * The entity loader (data-model.md, "Entity model"; research R4): for one request, which roles apply where the
+ * resource is, the Cedar entities, and the policy slice. The Go helper implements the same steps, and the shared
+ * fixtures prove both agree.
+ */
+import "server-only";
+
+import type { CedarEntity, CedarRequest } from "./engine";
+import type { OrgSnapshot } from "./snapshot";
+import { createHash } from "node:crypto";
+
+export type PrincipalRef = { type: "user" | "service_account"; id: string };
+
+/** A resource after the platform has worked out its type and location. */
+export type LocatedResource = {
+  cedarType: string;
+  id: string;
+  /** The App the resource is in, or the App itself; null for org-level resources. */
+  appId: string | null;
+  attributes: Record<string, string>;
+  tags: Record<string, string>;
+  createdBy: string | null;
+};
+
+export type Holding = {
+  roleId: string;
+  /** How the principal holds it: directly, or through a team. */
+  via: { kind: "direct" } | { kind: "team"; teamId: string };
+  /** The assignment's App, or null for the whole org. */
+  appId: string | null;
+  assignmentId: string;
+};
+
+export type LoadInput = {
+  principal: PrincipalRef;
+  /** The App a credential is limited to. */
+  credentialAppId: string | null;
+  /** The App the request is in, such as the one in the URL. */
+  requestAppId: string | null;
+  action: string;
+  resource: LocatedResource;
+};
+
+export type LoadedRequest = {
+  request: CedarRequest;
+  policies: Record<string, string>;
+  sliceKey: string;
+  holdings: Holding[];
+};
+
+const ORG = "platform::Org";
+const APP = "platform::App";
+const ROLE = "platform::Role";
+const SET = "platform::PermissionSet";
+const TEAM = "platform::Team";
+
+const uid = (type: string, id: string) => ({ type, id });
+
+/** Loader step 1: whether the resource can be reached at all. Anything else is not found (FR-014). */
+export function locationProblem(
+  snapshot: OrgSnapshot,
+  input: Pick<LoadInput, "credentialAppId" | "requestAppId" | "resource">,
+): string | null {
+  const { appId } = input.resource;
+  if (appId !== null && (!snapshot.apps.has(appId) || snapshot.disabled.apps.has(appId))) return "app-not-in-org";
+  if (input.requestAppId && appId !== null && appId !== input.requestAppId) return "other-app";
+  if (input.credentialAppId && appId !== input.credentialAppId) return "outside-credential-app";
+  return null;
+}
+
+/** Loader steps 2 to 4: the roles that apply to the principal where the resource is. */
+export function holdingsFor(
+  snapshot: OrgSnapshot,
+  principal: PrincipalRef,
+  appId: string | null,
+): { holdings: Holding[]; teams: string[] } {
+  const { bundle, disabled } = snapshot;
+  if (principal.type === "user" && disabled.users.has(principal.id)) return { holdings: [], teams: [] };
+  if (principal.type === "service_account" && disabled.serviceAccounts.has(principal.id))
+    return { holdings: [], teams: [] };
+  const teams =
+    principal.type === "user"
+      ? (snapshot.teamsByUser.get(principal.id) ?? []).filter((team) => !disabled.teams.has(team))
+      : [];
+  const holdings: Holding[] = [];
+  const candidates = [
+    ...(snapshot.assignmentsByHolder.get(principal.type === "user" ? `user:${principal.id}` : `sa:${principal.id}`) ??
+      []),
+    ...teams.flatMap((team) => snapshot.assignmentsByHolder.get(`team:${team}`) ?? []),
+  ];
+  for (const assignment of candidates) {
+    if (!bundle.roles[assignment.role]) continue;
+    if (assignment.app !== null && (assignment.app !== appId || disabled.apps.has(assignment.app))) continue;
+    let via: Holding["via"] | null = null;
+    if (principal.type === "user" && assignment.user === principal.id) via = { kind: "direct" };
+    else if (principal.type === "service_account" && assignment.serviceAccount === principal.id)
+      via = { kind: "direct" };
+    else if (assignment.team && teams.includes(assignment.team)) via = { kind: "team", teamId: assignment.team };
+    if (via) holdings.push({ roleId: assignment.role, via, appId: assignment.app, assignmentId: assignment.id });
+  }
+  return { holdings, teams };
+}
+
+function actionEntities(snapshot: OrgSnapshot, action: string): CedarEntity[] {
+  const entities: CedarEntity[] = [];
+  const seen = new Set<string>();
+  const queue = [action];
+  while (queue.length > 0) {
+    const id = queue.shift() as string;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const parents = snapshot.actionParents.get(id) ?? [];
+    entities.push({
+      uid: uid("platform::Action", id),
+      attrs: {},
+      parents: parents.map((parent) => uid("platform::Action", parent)),
+    });
+    queue.push(...parents);
+  }
+  return entities;
+}
+
+/** Slices depend only on the snapshot, the App, the reachable sets and whether guardrails count, so they're reused. */
+const slices = new WeakMap<OrgSnapshot, Map<string, { policies: Record<string, string>; sliceKey: string }>>();
+
+/** The action and every group above it. */
+function actionAndAncestors(snapshot: OrgSnapshot, action: string): Set<string> {
+  const seen = new Set<string>();
+  const queue = [action];
+  while (queue.length > 0) {
+    const id = queue.shift() as string;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    queue.push(...(snapshot.actionParents.get(id) ?? []));
+  }
+  return seen;
+}
+
+function sliceFor(
+  snapshot: OrgSnapshot,
+  appId: string | null,
+  setIds: Set<string>,
+  includeGuardrails: boolean,
+  action: string,
+) {
+  const { bundle } = snapshot;
+  const cacheKey = `${appId ?? ""}|${includeGuardrails}|${action}|${[...setIds].sort().join(",")}`;
+  let cache = slices.get(snapshot);
+  if (!cache) {
+    cache = new Map();
+    slices.set(snapshot, cache);
+  }
+  const cached = cache.get(cacheKey);
+  if (cached) return cached;
+  // A policy naming other actions can't match, so leaving it out changes neither the decision nor its reasons.
+  const wanted = actionAndAncestors(snapshot, action);
+  const relevant = (id: string) => {
+    const actions = bundle.labels.policies[id]?.actions;
+    return actions === undefined || actions === "all" || actions.some((name) => wanted.has(name));
+  };
+  const policies: Record<string, string> = {};
+  for (const id of bundle.system) policies[id] = bundle.policies[id] as string;
+  if (includeGuardrails) {
+    for (const guardrail of bundle.guardrails) {
+      const covers = guardrail.apps === "all" || (appId !== null && guardrail.apps.includes(appId));
+      if (covers && bundle.policies[guardrail.policy] && relevant(guardrail.policy))
+        policies[guardrail.policy] = bundle.policies[guardrail.policy] as string;
+    }
+  }
+  for (const set of setIds) {
+    for (const id of bundle.permissionSets[set] ?? []) if (relevant(id)) policies[id] = bundle.policies[id] as string;
+  }
+  const entry = { policies, sliceKey: sliceKey(policies) };
+  if (cache.size > 1000) cache.clear();
+  cache.set(cacheKey, entry);
+  return entry;
+}
+
+function sliceKey(policies: Record<string, string>): string {
+  const hash = createHash("sha256");
+  for (const id of Object.keys(policies).sort())
+    hash
+      .update(id)
+      .update("\0")
+      .update(policies[id] as string)
+      .update("\0");
+  return hash.digest("hex");
+}
+
+/** Loader steps 5 to 8: the entities, context and policy slice for one request. Call locationProblem first. */
+export function loadRequest(
+  snapshot: OrgSnapshot,
+  input: LoadInput,
+  options: { includeGuardrails?: boolean } = {},
+): LoadedRequest {
+  const { bundle } = snapshot;
+  const { resource, principal } = input;
+  const { holdings, teams } = holdingsFor(snapshot, principal, resource.appId);
+
+  const directRoles = new Set(holdings.filter((h) => h.via.kind === "direct").map((h) => h.roleId));
+  const teamRoles = new Map<string, Set<string>>();
+  for (const holding of holdings) {
+    if (holding.via.kind !== "team") continue;
+    const set = teamRoles.get(holding.via.teamId) ?? new Set<string>();
+    set.add(holding.roleId);
+    teamRoles.set(holding.via.teamId, set);
+  }
+  const roleIds = new Set(holdings.map((holding) => holding.roleId));
+
+  const principalType = principal.type === "user" ? "platform::User" : "platform::ServiceAccount";
+  const entities: CedarEntity[] = [
+    {
+      uid: uid(principalType, principal.id),
+      attrs: {},
+      parents: [...teams.map((team) => uid(TEAM, team)), ...[...directRoles].map((role) => uid(ROLE, role))],
+    },
+  ];
+  for (const team of teams) {
+    entities.push({
+      uid: uid(TEAM, team),
+      attrs: {},
+      parents: [...(teamRoles.get(team) ?? [])].map((role) => uid(ROLE, role)),
+    });
+  }
+  const setIds = new Set<string>();
+  for (const role of roleIds) {
+    const sets = bundle.roles[role] ?? [];
+    for (const set of sets) setIds.add(set);
+    entities.push({ uid: uid(ROLE, role), attrs: {}, parents: sets.map((set) => uid(SET, set)) });
+  }
+  for (const set of setIds) entities.push({ uid: uid(SET, set), attrs: {}, parents: [] });
+
+  entities.push({ uid: uid(ORG, bundle.org), attrs: {}, parents: [] });
+  if (resource.appId !== null)
+    entities.push({ uid: uid(APP, resource.appId), attrs: {}, parents: [uid(ORG, bundle.org)] });
+  if (resource.cedarType !== ORG && resource.cedarType !== APP) {
+    const attrs: Record<string, unknown> = { ...resource.attributes };
+    if (resource.createdBy) attrs.createdBy = { __entity: uid("platform::User", resource.createdBy) };
+    entities.push({
+      uid: uid(resource.cedarType, resource.id),
+      attrs,
+      parents: [resource.appId !== null ? uid(APP, resource.appId) : uid(ORG, bundle.org)],
+      tags: { ...resource.tags },
+    });
+  }
+  if (input.credentialAppId && input.credentialAppId !== resource.appId) {
+    entities.push({ uid: uid(APP, input.credentialAppId), attrs: {}, parents: [uid(ORG, bundle.org)] });
+  }
+  entities.push(...actionEntities(snapshot, input.action));
+
+  const context: Record<string, unknown> = { org: { __entity: uid(ORG, bundle.org) } };
+  if (input.credentialAppId) context.credentialApp = { __entity: uid(APP, input.credentialAppId) };
+
+  const { policies, sliceKey: key } = sliceFor(
+    snapshot,
+    resource.appId,
+    setIds,
+    options.includeGuardrails !== false,
+    input.action,
+  );
+
+  const resourceUid =
+    resource.cedarType === ORG
+      ? uid(ORG, bundle.org)
+      : resource.cedarType === APP
+        ? uid(APP, resource.id)
+        : uid(resource.cedarType, resource.id);
+  return {
+    request: {
+      principal: uid(principalType, principal.id),
+      action: uid("platform::Action", input.action),
+      resource: resourceUid,
+      context,
+      entities,
+    },
+    policies,
+    sliceKey: key,
+    holdings,
+  };
+}

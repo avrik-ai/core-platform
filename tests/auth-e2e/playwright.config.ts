@@ -38,7 +38,7 @@ export default defineConfig({
   webServer: {
     command: [
       "mkdir -p tests/.tmp",
-      "./node_modules/.bin/tsx tests/auth-e2e/prepare-db.ts",
+      "./node_modules/.bin/tsx --conditions=react-server tests/auth-e2e/prepare-db.ts",
       process.env.AUTH_E2E_DEV
         ? `./node_modules/.bin/next dev ${app} -p ${port}`
         : `./node_modules/.bin/next build ${app} && ./node_modules/.bin/next start ${app} -p ${port}`,
