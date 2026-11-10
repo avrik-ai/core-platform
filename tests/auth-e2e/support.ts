@@ -111,3 +111,74 @@ export async function joinOrg(email: string, name: string): Promise<string> {
   );
   return String(org?.id);
 }
+
+/** Makes an org the session's current one, through the choose-org screen. */
+export async function chooseOrg(page: Page, name: string) {
+  await page.goto("/choose-org");
+  await page.getByRole("button", { name: `Choose ${name}` }).click();
+  await expect(page).not.toHaveURL(/choose-org/);
+}
+
+/** Creates an App in an org and returns its id. */
+export async function createApp(orgId: string, name: string): Promise<string> {
+  const [app] = await sql<{ id: string }>(
+    "insert into core_platform.apps (id, org_id, name, slug) values (gen_random_uuid(), $1, $2, $3) returning id",
+    [orgId, name, `${name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}-${Date.now()}`],
+  );
+  return String(app?.id);
+}
+
+/** Gives a person a built-in role, such as "demo:viewer", for the whole org or one App (004). */
+export async function assignRole(orgId: string, email: string, builtinKey: string, appId?: string) {
+  await sql(
+    `insert into core_platform.role_assignments (id, org_id, role_id, principal_type, user_id, app_id)
+     select gen_random_uuid(), $1, r.id, 'user', u.id, $4
+       from core_platform.roles r, core_platform.users u where r.builtin_key = $2 and u.email = $3`,
+    [orgId, builtinKey, email.toLowerCase(), appId ?? null],
+  );
+}
+
+/** Fails the test if any response the browser receives contains Cedar policy text (SC-008). */
+export function forbidPolicyText(page: Page) {
+  const leaks: string[] = [];
+  page.on("response", async (response) => {
+    try {
+      const text = await response.text();
+      if (/\b(permit|forbid) \(/.test(text)) leaks.push(response.url());
+    } catch {
+      // Redirects and aborted requests have no body.
+    }
+  });
+  return () => expect(leaks).toEqual([]);
+}
+
+/** An Org Owner with an App "Sales", signed in with the org current, and a second member of the org (004). */
+export async function ownerWithMember(page: Page, prefix: string) {
+  const memberEmail = uniqueEmail(`${prefix}-member`);
+  await signUp(page, memberEmail);
+  await page.context().clearCookies();
+  const ownerEmail = uniqueEmail(`${prefix}-owner`);
+  await signUp(page, ownerEmail);
+  const orgName = `Org ${prefix} ${Date.now()}`;
+  const org = await joinOrg(ownerEmail, orgName);
+  await sql(
+    `insert into core_platform.org_members (id, org_id, user_id)
+     select gen_random_uuid(), $1, id from core_platform.users where email = $2`,
+    [org, memberEmail.toLowerCase()],
+  );
+  const app = await createApp(org, "Sales");
+  await assignRole(org, ownerEmail, "platform:org-owner");
+  await chooseOrg(page, orgName);
+  return { org, app, orgName, ownerEmail, memberEmail };
+}
+
+/** Calls an authorization route with the page's session, as the screens do. */
+export async function authzApi(page: Page, method: "GET" | "POST" | "PUT", path: string, data?: unknown) {
+  const response = await page.request.fetch(`/api/core-platform/v1/authz${path}`, {
+    method,
+    headers: { origin: new URL(page.url()).origin, "content-type": "application/json" },
+    ...(data === undefined ? {} : { data }),
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  return response.json();
+}

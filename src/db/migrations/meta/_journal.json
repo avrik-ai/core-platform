@@ -57,6 +57,20 @@
       "when": 1794278439757,
       "tag": "0007_scim",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794327756401,
+      "tag": "0008_authz",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794327799626,
+      "tag": "0009_authz-triggers",
+      "breakpoints": true
     }
   ]
 }

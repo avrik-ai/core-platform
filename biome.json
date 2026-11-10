@@ -43,6 +43,7 @@
       "!src/ui/components",
       "!src/ui/styles/vendor",
       "!src/db/migrations",
+      "!go/authz/testdata",
       "!.specify",
       "!.claude",
       "!.agents",

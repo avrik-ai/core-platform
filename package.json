@@ -44,6 +44,7 @@
     "db:generate": "drizzle-kit generate",
     "test": "vitest run",
     "test:db": "vitest run --config vitest.db.config.ts",
+    "test:perf": "CORE_PLATFORM_PERFORMANCE=1 vitest run --config vitest.db.config.ts",
     "test:e2e": "playwright test",
     "test:auth-e2e": "playwright test --config tests/auth-e2e/playwright.config.ts",
     "test:contrast": "vitest run tests/unit/default-theme-contrast.test.ts",
@@ -56,6 +57,7 @@
   "peerDependencies": {
     "@better-auth/scim": "^1.7.18",
     "@better-auth/sso": "^1.7.18",
+    "@cedar-policy/cedar-wasm": "4.14.0",
     "better-auth": "^1.7.18",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.16.0",
@@ -94,6 +96,7 @@
     "@better-auth/scim": "^1.7.18",
     "@better-auth/sso": "^1.7.18",
     "@biomejs/biome": "^2.6.5",
+    "@cedar-policy/cedar-wasm": "4.14.0",
     "@changesets/cli": "^3.0.3",
     "@hookform/resolvers": "^5.9.2",
     "@microsoft/api-extractor": "^7.60.1",
@@ -147,6 +150,9 @@
       "optional": true
     },
     "@better-auth/scim": {
+      "optional": true
+    },
+    "@cedar-policy/cedar-wasm": {
       "optional": true
     }
   }

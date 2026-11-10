@@ -5,7 +5,14 @@
 ```ts
 
 import { JSX } from 'react';
+import { ReactElement } from 'react';
 import { ReactNode } from 'react';
+
+// @public (undocumented)
+export function AccessProvider(props: {
+    capabilities: Capabilities;
+    children: ReactNode;
+}): JSX.Element;
 
 // @public
 export type AuthScreenPaths = {
@@ -25,17 +32,74 @@ export type AuthScreenProps = {
     paths?: Partial<AuthScreenPaths>;
 };
 
+// @public (undocumented)
+export type AuthzScreenProps = {
+    apiBase?: string;
+    paths?: {
+        roles?: string;
+        permissionSets?: string;
+        simulator?: string;
+        effective?: string;
+    };
+    initial?: {
+        roleId?: string;
+        permissionSetId?: string;
+        principal?: PrincipalRef;
+        appId?: string;
+    };
+};
+
+// @public
+export function Can(props: {
+    action: string;
+    fallback?: ReactNode;
+    children: ReactNode;
+}): JSX.Element;
+
+// @public
+export type Capabilities = {
+    at: string;
+    allowed: Record<string, boolean>;
+};
+
 // @public
 export function ChooseOrgScreen(props: AuthScreenProps): JSX.Element;
+
+// @public (undocumented)
+export function EffectivePermissionsScreen(props?: AuthzScreenProps): JSX.Element;
 
 // @public
 export function ForgotPasswordScreen(props: AuthScreenProps): JSX.Element;
 
 // @public
+export function Gate(props: {
+    action: string;
+    reason?: string;
+    children: ReactElement<{
+        disabled?: boolean;
+    }>;
+}): JSX.Element;
+
+// @public
 export function NoOrgScreen(props: AuthScreenProps): JSX.Element;
+
+// @public (undocumented)
+export function PermissionSetsScreen(props?: AuthzScreenProps): JSX.Element;
+
+// @public (undocumented)
+export function PolicySimulatorScreen(props?: AuthzScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type PrincipalRef = {
+    type: "user" | "team" | "service_account";
+    id: string;
+};
 
 // @public
 export function ResetPasswordScreen(props: AuthScreenProps): JSX.Element;
+
+// @public (undocumented)
+export function RolesScreen(props?: AuthzScreenProps): JSX.Element;
 
 // @public
 export function SignInScreen(props: SignInScreenProps): JSX.Element;
@@ -56,6 +120,11 @@ export type SignUpScreenProps = AuthScreenProps & {
 
 // @public
 export type SocialProvider = "google" | "github" | "microsoft";
+
+// Warning: (ae-forgotten-export) The symbol "AccessValue" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function useAccess(): AccessValue;
 
 // @public
 export function VerifyEmailScreen(props: AuthScreenProps): JSX.Element;

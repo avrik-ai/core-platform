@@ -1,10 +1,40 @@
-/** Service accounts, policies, roles, role assignments and API keys (data-model.md). */
+/** Service accounts, permission sets and their versions (feature 004), policies, roles, role assignments and API keys (data-model.md). */
 import { sql } from "drizzle-orm";
-import { boolean, check, foreignKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  foreignKey,
+  integer,
+  jsonb,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 import { apps } from "./apps";
-import { corePlatform, createdAt, id, maxLengthCheck, nameCheck, oneOfCheck, removedAt, updatedAt } from "./columns";
-import { POLICY_KINDS, PRINCIPAL_TYPES, ROLE_SCOPES, SERVICE_ACCOUNT_STATUSES } from "./constants";
+import {
+  corePlatform,
+  createdAt,
+  id,
+  jsonTypeCheck,
+  maxLengthCheck,
+  moduleIdCheck,
+  nameCheck,
+  oneOfCheck,
+  removedAt,
+  updatedAt,
+} from "./columns";
+import {
+  AUDIT_ACTOR_TYPES,
+  PERMISSION_SET_KINDS,
+  POLICY_KINDS,
+  PRINCIPAL_TYPES,
+  ROLE_SCOPES,
+  SERVICE_ACCOUNT_STATUSES,
+  SYSTEM_POLICY_KEYS,
+} from "./constants";
 import { orgMembers, orgs } from "./identity";
 import { teams } from "./teams";
 
@@ -33,6 +63,89 @@ export const serviceAccounts = corePlatform.table(
   ],
 );
 
+export const permissionSets = corePlatform.table(
+  "permission_sets",
+  {
+    id: id(),
+    /** NULL means built-in. */
+    orgId: uuid("org_id").references(() => orgs.id),
+    kind: text("kind", { enum: PERMISSION_SET_KINDS }).notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    moduleId: text("module_id"),
+    builtinKey: text("builtin_key"),
+    /** The highest version. An editor's save is refused unless it opened this version (FR-025). */
+    currentVersion: integer("current_version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    removedAt: removedAt(),
+  },
+  (t) => [
+    oneOfCheck("permission_sets_kind_allowed", t.kind, PERMISSION_SET_KINDS),
+    nameCheck("permission_sets_name_valid", t.name, 100),
+    maxLengthCheck("permission_sets_description_length", t.description, 1000),
+    moduleIdCheck("permission_sets_module_id_valid", t.moduleId),
+    maxLengthCheck("permission_sets_builtin_key_length", t.builtinKey, 100, 1),
+    check("permission_sets_builtin_key_when_builtin", sql`(${t.builtinKey} is null) = (${t.orgId} is not null)`),
+    check("permission_sets_guardrail_in_org", sql`${t.kind} <> 'guardrail' or ${t.orgId} is not null`),
+    check("permission_sets_current_version_positive", sql`${t.currentVersion} >= 1`),
+    unique("permission_sets_builtin_key_unique").on(t.builtinKey),
+    unique("permission_sets_id_org_unique").on(t.id, t.orgId),
+    uniqueIndex("permission_sets_org_name_unique")
+      .on(t.orgId, sql`lower(${t.name})`)
+      .where(sql`${t.orgId} is not null and ${t.removedAt} is null`),
+    uniqueIndex("permission_sets_builtin_name_unique").on(sql`lower(${t.name})`).where(sql`${t.orgId} is null`),
+  ],
+);
+
+export const permissionSetVersions = corePlatform.table(
+  "permission_set_versions",
+  {
+    id: id(),
+    permissionSetId: uuid("permission_set_id")
+      .notNull()
+      .references(() => permissionSets.id),
+    /** Equals the set's. NULL for built-ins. */
+    orgId: uuid("org_id"),
+    version: integer("version").notNull(),
+    /** 1 to 200 rules (data-model.md). Validated with Zod before saving. */
+    rules: jsonb("rules").$type<unknown[]>().notNull(),
+    /** Required exactly for guardrails: { apps: [...] | "all", exemptRoles: [...] }. */
+    guardrail: jsonb("guardrail").$type<Record<string, unknown>>(),
+    /** The plain-language summary shown when it was saved. */
+    summary: text("summary").notNull(),
+    /** The earlier version this one copies (FR-026). */
+    rolledBackFrom: integer("rolled_back_from"),
+    authorType: text("author_type", { enum: AUDIT_ACTOR_TYPES }).notNull(),
+    authorId: uuid("author_id"),
+    authorLabel: text("author_label"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "permission_set_versions_set_same_org_fk",
+      columns: [t.permissionSetId, t.orgId],
+      foreignColumns: [permissionSets.id, permissionSets.orgId],
+    }),
+    unique("permission_set_versions_set_version_unique").on(t.permissionSetId, t.version),
+    check("permission_set_versions_version_positive", sql`${t.version} >= 1`),
+    jsonTypeCheck("permission_set_versions_rules_array", t.rules, "array"),
+    check("permission_set_versions_rules_count", sql`jsonb_array_length(${t.rules}) between 1 and 200`),
+    check(
+      "permission_set_versions_guardrail_object",
+      sql`${t.guardrail} is null or jsonb_typeof(${t.guardrail}) = 'object'`,
+    ),
+    maxLengthCheck("permission_set_versions_summary_length", t.summary, 20000),
+    check(
+      "permission_set_versions_rolled_back_from_earlier",
+      sql`${t.rolledBackFrom} is null or (${t.rolledBackFrom} >= 1 and ${t.rolledBackFrom} < ${t.version})`,
+    ),
+    oneOfCheck("permission_set_versions_author_type_allowed", t.authorType, AUDIT_ACTOR_TYPES),
+    check("permission_set_versions_author_id_required", sql`${t.authorType} = 'system' or ${t.authorId} is not null`),
+    maxLengthCheck("permission_set_versions_author_label_length", t.authorLabel, 320),
+  ],
+);
+
 export const policies = corePlatform.table(
   "policies",
   {
@@ -42,6 +155,12 @@ export const policies = corePlatform.table(
     kind: text("kind", { enum: POLICY_KINDS }).notNull(),
     cedarText: text("cedar_text").notNull(),
     description: text("description"),
+    /** The permission set version that generated it (feature 004). NULL only for system policies. */
+    permissionSetVersionId: uuid("permission_set_version_id").references(() => permissionSetVersions.id),
+    /** The rule's position in that version's rules. */
+    ruleIndex: integer("rule_index"),
+    /** Set for the two system policies (feature 004, research R12). */
+    systemKey: text("system_key", { enum: SYSTEM_POLICY_KEYS }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -49,6 +168,18 @@ export const policies = corePlatform.table(
     oneOfCheck("policies_kind_allowed", t.kind, POLICY_KINDS),
     check("policies_cedar_text_not_empty", sql`char_length(btrim(${t.cedarText})) > 0`),
     maxLengthCheck("policies_description_length", t.description, 1000),
+    check("policies_rule_index_valid", sql`${t.ruleIndex} is null or ${t.ruleIndex} >= 0`),
+    check("policies_rule_index_with_version", sql`(${t.ruleIndex} is null) = (${t.permissionSetVersionId} is null)`),
+    check(
+      "policies_system_key_allowed",
+      sql`${t.systemKey} is null or ${t.systemKey} in ('org-boundary', 'app-limit')`,
+    ),
+    check(
+      "policies_system_or_version",
+      sql`(${t.systemKey} is not null and ${t.orgId} is null and ${t.permissionSetVersionId} is null) or ${t.systemKey} is null`,
+    ),
+    unique("policies_system_key_unique").on(t.systemKey),
+    unique("policies_version_rule_unique").on(t.permissionSetVersionId, t.ruleIndex),
   ],
 );
 
@@ -61,13 +192,22 @@ export const roles = corePlatform.table(
     name: text("name").notNull(),
     description: text("description"),
     scope: text("scope", { enum: ROLE_SCOPES }).notNull(),
-    /** Must be a built-in policy or one in the role's org (trigger in the role-assignment-checks migration). */
+    /** Must be a built-in policy or one in the role's org (trigger in the role-assignment-checks migration). Unused since feature 004. */
     templateId: uuid("template_id").references(() => policies.id),
+    /** The module that declares a built-in role, "platform" for the platform's (feature 004). */
+    moduleId: text("module_id"),
+    /** Set for built-in roles created by the built-in sync, such as "insights:editor". */
+    builtinKey: text("builtin_key"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     nameCheck("roles_name_valid", t.name, 100),
+    moduleIdCheck("roles_module_id_valid", t.moduleId),
+    maxLengthCheck("roles_builtin_key_length", t.builtinKey, 100, 1),
+    // Only built-in roles have a key. Roles from before feature 004 may be built-in without one.
+    check("roles_builtin_key_only_builtin", sql`${t.builtinKey} is null or ${t.orgId} is null`),
+    unique("roles_builtin_key_unique").on(t.builtinKey),
     maxLengthCheck("roles_description_length", t.description, 1000),
     oneOfCheck("roles_scope_allowed", t.scope, ROLE_SCOPES),
     uniqueIndex("roles_builtin_name_unique").on(sql`lower(${t.name})`).where(sql`${t.orgId} is null`),

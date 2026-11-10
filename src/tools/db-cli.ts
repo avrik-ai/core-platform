@@ -104,6 +104,10 @@ export async function seedCommand(db: CorePlatformDatabase, context: DbCliContex
         ? `Seeded demo org "${DEMO.orgSlug}", App "${DEMO.appSlug}" and user ${DEMO.email} (${created} new records)`
         : "Demo data already present (0 new records)",
     );
+    // Feature 004: the built-in roles, and Org Owner for the demo admin. Loaded here, so `migrate` doesn't need it.
+    const { seedAuthorization } = await import("./authz-cli.ts");
+    if ((await seedAuthorization(db as never)) === "assigned")
+      context.log(`Gave ${DEMO.email} the Org Owner role in "${DEMO.orgSlug}"`);
     return EXIT_CODES.ok;
   } catch (error) {
     if (error instanceof SeedRefusedError) {

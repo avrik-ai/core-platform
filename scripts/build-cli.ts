@@ -25,6 +25,8 @@ await build({
   // `./server` modules import "server-only", which throws outside React Server Components unless this condition picks
   // its empty build. The CLI runs on the server, so the marker doesn't apply.
   conditions: ["react-server"],
+  // cedar-wasm loads its .wasm file from beside its own code, so it stays an installed package (004 research R2).
+  external: ["@cedar-policy/cedar-wasm"],
   banner: {
     js: [
       "#!/usr/bin/env node",

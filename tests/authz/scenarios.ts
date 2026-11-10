@@ -1,0 +1,410 @@
+/**
+ * Shared authorization scenarios (004 task T005, research R16). Each one is raw org data (permission sets, roles,
+ * assignments, teams) plus requests and expected decisions. The fixtures test compiles them into bundles in
+ * go/authz/testdata/fixtures.json, which the TypeScript engine, the Go helper and the Python example all check.
+ *
+ * Every R16 coverage item must be covered by at least one tagged scenario.
+ */
+import type { PermissionRule } from "../../src/server/authz/rules.ts";
+
+export const COVERAGE = [
+  "compiler:actions-list",
+  "compiler:all-actions",
+  "compiler:group",
+  "compiler:scope-apps",
+  "compiler:scope-resources",
+  "compiler:attribute",
+  "compiler:one-of",
+  "compiler:tag",
+  "compiler:created-by-me",
+  "compiler:everything",
+  "system:org-boundary",
+  "system:app-limit",
+  "guardrail",
+  "guardrail-exempt",
+  "app-limited-credential",
+  "team-role",
+  "app-role",
+  "removed-team",
+  "removed-app",
+  "no-roles",
+  "inactive-member",
+  "other-app-request",
+] as const;
+
+export type Coverage = (typeof COVERAGE)[number];
+
+export type ScenarioResource = {
+  type: "Project" | "Document" | "Org" | "App";
+  id?: string;
+  /** An App key, such as "a"; omitted for org-level resources. */
+  app?: string;
+  attributes?: Record<string, string>;
+  tags?: Record<string, string>;
+  createdBy?: string;
+};
+
+export type ScenarioRequest = {
+  name: string;
+  /** "user:<key>" or "sa:<key>" */
+  principal: string;
+  credentialApp?: string;
+  requestApp?: string;
+  action: string;
+  resource: ScenarioResource;
+  expect: "allow" | "deny" | "not-found";
+  /** Determining rules: "<set>#<rule index>" or "system:<key>". */
+  by?: string[];
+};
+
+export type Scenario = {
+  name: string;
+  covers: Coverage[];
+  sets: Record<
+    string,
+    { kind?: "role" | "guardrail"; rules: PermissionRule[]; apps?: "all" | string[]; exempt?: string[] }
+  >;
+  roles: Record<string, string[]>;
+  assignments: { role: string; user?: string; team?: string; serviceAccount?: string; app?: string }[];
+  teams?: Record<string, string[]>;
+  /** App keys in the org. Default ["a", "b"]. */
+  apps?: string[];
+  disabled?: { users?: string[]; apps?: string[]; teams?: string[]; serviceAccounts?: string[] };
+  requests: ScenarioRequest[];
+};
+
+const rule = (overrides: Partial<PermissionRule>): PermissionRule => ({
+  effect: "allow",
+  module: "demo",
+  resourceType: "Project",
+  actions: ["demo:project:read"],
+  scope: { kind: "assigned" },
+  conditions: [],
+  ...overrides,
+});
+
+const project = (app: string, extra: Partial<ScenarioResource> = {}): ScenarioResource => ({
+  type: "Project",
+  id: `p-${app}`,
+  app,
+  ...extra,
+});
+
+export const SCENARIOS: Scenario[] = [
+  {
+    name: "editor and guardrail with exemption",
+    covers: ["compiler:all-actions", "compiler:attribute", "guardrail", "guardrail-exempt", "compiler:actions-list"],
+    sets: {
+      editor: { rules: [rule({ actions: "all" })] },
+      dba: { rules: [rule({ actions: ["demo:project:read", "demo:project:delete"] })] },
+      noProd: {
+        kind: "guardrail",
+        apps: "all",
+        exempt: ["dba"],
+        rules: [
+          rule({
+            effect: "deny",
+            actions: ["demo:project:delete"],
+            conditions: [{ kind: "attribute", name: "environment", values: ["production"] }],
+          }),
+        ],
+      },
+    },
+    roles: { editor: ["editor"], dba: ["dba"] },
+    assignments: [
+      { role: "editor", user: "u1" },
+      { role: "editor", user: "u2" },
+      { role: "dba", user: "u2" },
+    ],
+    requests: [
+      {
+        name: "editor deletes a sandbox project",
+        principal: "user:u1",
+        action: "demo:project:delete",
+        resource: project("a", { attributes: { environment: "sandbox" } }),
+        expect: "allow",
+        by: ["editor#0"],
+      },
+      {
+        name: "editor deletes a production project",
+        principal: "user:u1",
+        action: "demo:project:delete",
+        resource: project("a", { attributes: { environment: "production" } }),
+        expect: "deny",
+        by: ["noProd#0"],
+      },
+      {
+        name: "exempt role deletes a production project",
+        principal: "user:u2",
+        action: "demo:project:delete",
+        resource: project("a", { attributes: { environment: "production" } }),
+        expect: "allow",
+      },
+      {
+        name: "a project without an environment isn't guarded",
+        principal: "user:u1",
+        action: "demo:project:delete",
+        resource: project("b"),
+        expect: "allow",
+      },
+    ],
+  },
+  {
+    name: "app-scoped and team-held roles",
+    covers: ["team-role", "app-role", "compiler:scope-apps", "removed-team"],
+    sets: {
+      reader: { rules: [rule({ actions: ["demo:project:read"] })] },
+      bOnly: { rules: [rule({ actions: ["demo:project:update"], scope: { kind: "apps", appIds: ["b"] } })] },
+    },
+    roles: { reader: ["reader"], bOnly: ["bOnly"] },
+    assignments: [
+      { role: "reader", team: "analysts", app: "a" },
+      { role: "bOnly", user: "u1" },
+      { role: "reader", team: "gone" },
+    ],
+    teams: { analysts: ["u1"], gone: ["u2"] },
+    disabled: { teams: ["gone"] },
+    requests: [
+      {
+        name: "team role applies in its App",
+        principal: "user:u1",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "allow",
+      },
+      {
+        name: "team role doesn't apply in another App",
+        principal: "user:u1",
+        action: "demo:project:read",
+        resource: project("b"),
+        expect: "deny",
+      },
+      {
+        name: "rule narrowed to App b allows there",
+        principal: "user:u1",
+        action: "demo:project:update",
+        resource: project("b"),
+        expect: "allow",
+        by: ["bOnly#0"],
+      },
+      {
+        name: "rule narrowed to App b does nothing in App a",
+        principal: "user:u1",
+        action: "demo:project:update",
+        resource: project("a"),
+        expect: "deny",
+      },
+      {
+        name: "a removed team grants nothing",
+        principal: "user:u2",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "deny",
+      },
+    ],
+  },
+  {
+    name: "conditions",
+    covers: ["compiler:tag", "compiler:one-of", "compiler:created-by-me", "compiler:scope-resources", "compiler:group"],
+    sets: {
+      tagged: {
+        rules: [
+          rule({
+            resourceType: "Document",
+            actions: ["demo:document:read"],
+            conditions: [{ kind: "tag", key: "team", values: ["data", "ml"] }],
+          }),
+        ],
+      },
+      own: {
+        rules: [
+          rule({ resourceType: "Document", actions: ["demo:document:delete"], conditions: [{ kind: "createdByMe" }] }),
+        ],
+      },
+      envs: {
+        rules: [
+          rule({
+            actions: ["demo:project:update"],
+            conditions: [{ kind: "attribute", name: "environment", values: ["sandbox", "production"] }],
+          }),
+        ],
+      },
+      one: { rules: [rule({ actions: ["demo:read-all"], scope: { kind: "resources", resourceIds: ["p-chosen"] } })] },
+    },
+    roles: { tagged: ["tagged"], own: ["own"], envs: ["envs"], one: ["one"] },
+    assignments: [
+      { role: "tagged", user: "u1" },
+      { role: "own", user: "u1" },
+      { role: "envs", user: "u1" },
+      { role: "one", user: "u2" },
+    ],
+    requests: [
+      {
+        name: "tag is one of",
+        principal: "user:u1",
+        action: "demo:document:read",
+        resource: { type: "Document", id: "d1", app: "a", tags: { team: "ml" } },
+        expect: "allow",
+      },
+      {
+        name: "tag differs",
+        principal: "user:u1",
+        action: "demo:document:read",
+        resource: { type: "Document", id: "d2", app: "a", tags: { team: "ops" } },
+        expect: "deny",
+      },
+      {
+        name: "no tag",
+        principal: "user:u1",
+        action: "demo:document:read",
+        resource: { type: "Document", id: "d3", app: "a" },
+        expect: "deny",
+      },
+      {
+        name: "created by me",
+        principal: "user:u1",
+        action: "demo:document:delete",
+        resource: { type: "Document", id: "d4", app: "a", createdBy: "u1" },
+        expect: "allow",
+      },
+      {
+        name: "created by someone else",
+        principal: "user:u1",
+        action: "demo:document:delete",
+        resource: { type: "Document", id: "d5", app: "a", createdBy: "u2" },
+        expect: "deny",
+      },
+      {
+        name: "attribute is one of",
+        principal: "user:u1",
+        action: "demo:project:update",
+        resource: project("a", { attributes: { environment: "production" } }),
+        expect: "allow",
+      },
+      {
+        name: "chosen resource through a group",
+        principal: "user:u2",
+        action: "demo:project:read",
+        resource: { type: "Project", id: "p-chosen", app: "b" },
+        expect: "allow",
+      },
+      {
+        name: "another resource",
+        principal: "user:u2",
+        action: "demo:project:read",
+        resource: { type: "Project", id: "p-other", app: "b" },
+        expect: "deny",
+      },
+    ],
+  },
+  {
+    name: "credentials, locations and membership",
+    covers: [
+      "app-limited-credential",
+      "system:app-limit",
+      "system:org-boundary",
+      "removed-app",
+      "no-roles",
+      "inactive-member",
+      "other-app-request",
+      "compiler:everything",
+    ],
+    sets: {
+      owner: { rules: [rule({ module: "*", resourceType: "*", actions: "all", except: ["platform:org:delete"] })] },
+      reader: { rules: [rule({ actions: ["demo:project:read"] })] },
+    },
+    roles: { owner: ["owner"], reader: ["reader"] },
+    assignments: [
+      { role: "owner", user: "u1" },
+      { role: "reader", serviceAccount: "s1" },
+      { role: "reader", user: "u3", app: "gone" },
+      { role: "reader", user: "u4" },
+    ],
+    apps: ["a", "b", "gone"],
+    disabled: { apps: ["gone"], users: ["u4"] },
+    requests: [
+      {
+        name: "everything rule allows platform actions",
+        principal: "user:u1",
+        action: "platform:settings:manage",
+        resource: { type: "Org" },
+        expect: "allow",
+      },
+      {
+        name: "everything rule leaves excluded actions out",
+        principal: "user:u1",
+        action: "platform:org:delete",
+        resource: { type: "Org" },
+        expect: "deny",
+      },
+      {
+        name: "App-limited key inside its App",
+        principal: "sa:s1",
+        credentialApp: "a",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "allow",
+      },
+      {
+        name: "App-limited key outside its App",
+        principal: "sa:s1",
+        credentialApp: "a",
+        action: "demo:project:read",
+        resource: project("b"),
+        expect: "not-found",
+      },
+      {
+        name: "App-limited key on an org-level resource",
+        principal: "user:u1",
+        credentialApp: "a",
+        action: "platform:settings:manage",
+        resource: { type: "Org" },
+        expect: "not-found",
+      },
+      {
+        name: "App-limited key on its own App",
+        principal: "user:u1",
+        credentialApp: "a",
+        action: "platform:app:manage",
+        resource: { type: "App", id: "a", app: "a" },
+        expect: "allow",
+      },
+      {
+        name: "a resource in another org's App",
+        principal: "user:u1",
+        action: "demo:project:read",
+        resource: project("elsewhere"),
+        expect: "not-found",
+      },
+      {
+        name: "a resource in a removed App",
+        principal: "user:u3",
+        action: "demo:project:read",
+        resource: project("gone"),
+        expect: "not-found",
+      },
+      {
+        name: "a resource in another App than the request's",
+        principal: "user:u1",
+        requestApp: "a",
+        action: "demo:project:read",
+        resource: project("b"),
+        expect: "not-found",
+      },
+      {
+        name: "a principal with no roles",
+        principal: "user:u9",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "deny",
+      },
+      {
+        name: "a suspended member",
+        principal: "user:u4",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "deny",
+      },
+    ],
+  },
+];

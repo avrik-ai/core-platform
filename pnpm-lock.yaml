@@ -251,6 +251,9 @@ importers:
       '@biomejs/biome':
         specifier: ^2.6.5
         version: 2.6.6
+      '@cedar-policy/cedar-wasm':
+        specifier: 4.14.0
+        version: 4.14.0
       '@changesets/cli':
         specifier: ^3.0.3
         version: 3.0.3
@@ -617,6 +620,9 @@ packages:
 
   '@braidai/lang@1.1.2':
     resolution: {integrity: sha512-qBcknbBufNHlui137Hft8xauQMTZDKdophmLFv05r2eNmdIv/MlPuP4TdUknHG68UdWLgVZwgxVe735HzJNIwA==}
+
+  '@cedar-policy/cedar-wasm@4.14.0':
+    resolution: {integrity: sha512-TPyz3zMl5r7W5iSHq51IgG+NTILGoXB0VPrEcXnzCEpPUqL/7b+AtMPVVHB/UoJWuXA8YORjLuWxKHUW33ePAA==}
 
   '@changesets/apply-release-plan@8.1.1':
     resolution: {integrity: sha512-nk2Hbq3M9NeHMdaIRBDvawKrQJzXB9sGyBUE5yWnIKtvdcNCPj75zBekJYr0gTT2ecJH3eFeTrc8eisPImcv0Q==}
@@ -6009,6 +6015,8 @@ snapshots:
     optional: true
 
   '@braidai/lang@1.1.2': {}
+
+  '@cedar-policy/cedar-wasm@4.14.0': {}
 
   '@changesets/apply-release-plan@8.1.1':
     dependencies:

@@ -28,11 +28,17 @@ describe("secrets in storage", () => {
       "accounts.refresh_token_expires_at", // a time
       "api_keys.key_hash", // a SHA-256 (feature 003 research R13)
       "api_keys.key_prefix", // the non-secret part
+      "authz_versions.key", // an org id or "builtins", not a secret (feature 004)
+      "backend_credentials.key_hash", // a SHA-256 (feature 004 research R15)
+      "backend_credentials.key_prefix", // the non-secret part
       "cloud_accounts.credential_ref", // a reference to a secret store
       "jwks.private_key", // encrypted with the auth secret (FR-026)
       "jwks.public_key", // public
       "org_domains.verification_token", // published in DNS by design
+      "permission_sets.builtin_key", // a built-in permission set's name, such as "insights:viewer"
+      "policies.system_key", // the name of a system policy, such as "org-boundary"
       "rate_limits.key", // a source and path, not a secret
+      "roles.builtin_key", // a built-in role's name, such as "platform:org-owner"
       // The SCIM plugin's lookup keys: normalized copies of names and ids, for uniqueness and ordering.
       "scim_connection_bindings.connection_key",
       "scim_group_members.membership_key",

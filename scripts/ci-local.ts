@@ -129,9 +129,12 @@ function runCheckJob(copy: string, logPath: string) {
   return { passed: true };
 }
 
+/** Then the timing tests on their own, so the other test files don't compete with them for the CPU (004 SC-003). */
 function runDbJob(copy: string, logPath: string) {
-  const failed = POSTGRES_IMAGES.filter(
-    (image) => runLogged("pnpm", ["test:db"], copy, logPath, { POSTGRES_IMAGE: image }) !== 0,
+  const failed = POSTGRES_IMAGES.filter((image) =>
+    ["test:db", "test:perf"].some(
+      (script) => runLogged("pnpm", [script], copy, logPath, { POSTGRES_IMAGE: image }) !== 0,
+    ),
   );
   return failed.length === 0
     ? { passed: true, note: POSTGRES_IMAGES.join(" and ") }
@@ -150,12 +153,13 @@ function runChangesetJob(logPath: string) {
 }
 
 /**
- * The Go verifier on this machine, and the documented Python example in python:3.12-slim, both against the token
- * fixtures (research R15).
+ * The Go module on this machine, and the documented Python examples in python:3.12-slim: token verification against
+ * the token fixtures (feature 003 research R15), and authorization against the shared decision fixtures (feature 004
+ * research R16).
  */
 function runGoJob(copy: string, logPath: string) {
   if (spawnSync("go", ["version"]).status !== 0) {
-    return { passed: false, note: "Go isn't installed; install Go 1.25 or later" };
+    return { passed: false, note: "Go isn't installed; install Go 1.26 or later" };
   }
   const goDir = join(copy, "go");
   const unformatted = spawnSync("gofmt", ["-l", "."], { cwd: goDir, encoding: "utf8" }).stdout.trim();
@@ -178,12 +182,12 @@ function runGoJob(copy: string, logPath: string) {
       "python:3.12-slim",
       "sh",
       "-c",
-      "pip install --quiet --root-user-action=ignore 'pyjwt[crypto]' && python docs/examples/verify_token.py",
+      "pip install --quiet --root-user-action=ignore 'pyjwt[crypto]' cedarpy==4.12.2 && python docs/examples/verify_token.py && python docs/examples/authorize.py",
     ],
     root,
     logPath,
   );
-  return python === 0 ? { passed: true, note: "Go and Python" } : { passed: false, note: "the Python example failed" };
+  return python === 0 ? { passed: true, note: "Go and Python" } : { passed: false, note: "a Python example failed" };
 }
 
 /** Node comes from nodejs.org because the image has no corepack, and a volume keeps it between runs. */

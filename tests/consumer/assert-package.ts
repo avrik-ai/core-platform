@@ -4,7 +4,7 @@
  * Usage: node tests/consumer/assert-package.ts <tarball> [built-consumer-directory]
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const FORBIDDEN_PATHS = [
@@ -54,6 +54,26 @@ export function assertTreeShaking(consumer: string) {
     if (onlyButton.includes(unrelated)) throw new Error(`The only-button page's client manifest includes ${unrelated}`);
   }
   console.log("assert-package: a page using only Button has no dialog or recharts in its client manifest");
+}
+
+/** No browser chunk contains the policy engine (FR-016, research R2): authorization runs only on the server. */
+export function assertNoCedarInBrowser(consumer: string) {
+  const offending: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (
+        entry.name.endsWith(".wasm") ||
+        /cedar[-_]wasm|cedar_policy|isAuthorized/.test(readFileSync(path, "utf8"))
+      ) {
+        offending.push(path);
+      }
+    }
+  };
+  walk(join(consumer, ".next/static"));
+  if (offending.length > 0) throw new Error(`Browser chunks include the policy engine:\n${offending.join("\n")}`);
+  console.log("assert-package: no browser chunk includes cedar-wasm");
 }
 
 if (import.meta.main) {

@@ -33,7 +33,7 @@ export function hashKey(key: string): string {
 }
 
 /** A new key: shown once, then only its prefix and hash are kept. 32 base62 characters is about 190 random bits. */
-export function generateKey(kind: "acp" | "scim" = "acp"): { key: string; prefix: string; hash: string } {
+export function generateKey(kind: "acp" | "scim" | "acb" = "acp"): { key: string; prefix: string; hash: string } {
   const prefix = `${kind}_${randomString(LOWER, 8)}`;
   const key = `${prefix}_${randomString(ALPHANUMERIC, 32)}`;
   return { key, prefix, hash: hashKey(key) };

@@ -18,7 +18,7 @@ pnpm ci:local
 
 It needs Docker and pnpm, takes about 10 minutes, and tests a copy of what git would commit. Run part of it with
 `--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `db` (database tests on Postgres 16
-and 18), `go` (the Go verifier, which needs Go 1.25 or later), `consumer`, `e2e`, `auth-e2e` (authentication screens
+and 18), `go` (the Go verifier, which needs Go 1.26 or later), `consumer`, `e2e`, `auth-e2e` (authentication screens
 against Postgres), `visual` and `clean-checkout`.
 
 ## Playground
@@ -113,7 +113,7 @@ Run platform migrations as a deployment step, before your product's own, never o
 DATABASE_URL=postgres://... pnpm exec core-platform migrate
 ```
 
-Database tests run against real Postgres in a container with `pnpm test:db`, and need Docker.
+Database tests run against real Postgres in a container with `pnpm test:db`, and need Docker. `pnpm test:perf` runs the authorization latency targets on their own.
 
 [docs/database.md](docs/database.md) covers a product's drizzle-kit setup, foreign keys, deploy order, read-only access
 for Go and Python services, AWS Lambda, and how the schema changes between versions.
@@ -128,8 +128,19 @@ handlers, the options, SSO and SCIM setup with the CLI, and verifying tokens in 
 | Command | Purpose |
 | --- | --- |
 | `pnpm auth-app` | The authentication test app on port 3100, against `DATABASE_URL` |
-| `pnpm test:auth-e2e` | The screens' end-to-end and accessibility tests against the test app |
-| `cd go && go test ./...` | The Go verifier, which needs Go 1.25 or later |
+| `pnpm test:auth-e2e` | The authentication and authorization screens' end-to-end and accessibility tests against the test app |
+| `cd go && go test ./...` | The Go verifier and authorizer, which need Go 1.26 or later |
+| `UPDATE_AUTHZ_FIXTURES=1 pnpm test:db tests/db/authz/fixtures.test.ts` | Regenerate the shared authorization fixtures |
+| `pnpm core-platform authz …` | The authorization operator CLI (docs/authz.md) |
+
+
+## Authorization
+
+`createCorePlatformAuthz()` in `@avrik/core-platform/server` decides who can see and do what, with Cedar on the
+server: `requireAccess()`, `authorizeRequest()` and `getAccess()` protect pages, actions and APIs, and every decision is
+audited. Modules declare their actions with `defineModuleAuthorization()`. The Roles, Permission sets, Policy
+simulator and Effective permissions screens are in `@avrik/core-platform/platform`, and the `go/authz` package makes
+the same decisions in Go backends. [docs/authz.md](docs/authz.md) covers setup, the builder, the CLI and backends.
 
 ## Brand setup
 

@@ -6,9 +6,81 @@
 
 import type { NodePgClient } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { z } from 'zod';
+
+// @public (undocumented)
+export type Access = {
+    identity: RequestIdentity;
+    authorize(action: string, resource: ResourceRef): Promise<void>;
+    check(action: string, resource: ResourceRef): Promise<boolean>;
+    filter<T>(action: string, items: T[], toResource: (item: T) => ResourceRef): Promise<T[]>;
+    appsAllowing(action: string): Promise<"all" | string[]>;
+    capabilities(actions: string[], at: ResourceRef): Promise<Capabilities>;
+};
+
+// @public (undocumented)
+export type ActionDeclaration = {
+    label: string;
+    description: string;
+    resourceType: string | string[];
+    level: ActionLevel;
+};
+
+// @public (undocumented)
+export type ActionLevel = "read" | "write" | "admin" | "owner";
+
+// @public (undocumented)
+export type AssignmentSummary = {
+    id: string;
+    role: {
+        id: string;
+        name: string;
+    };
+    principal: PrincipalRef & {
+        label: string;
+    };
+    app: {
+        id: string;
+        name: string;
+    } | null;
+    createdAt: string;
+};
+
+// Warning: (ae-forgotten-export) The symbol "assignRoleAs" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export const assignRole: (access: Access, input: Parameters<typeof assignRoleAs>[1]) => Promise<AssignmentSummary>;
+
+// @public (undocumented)
+export type AttributeDeclaration = {
+    label: string;
+    description?: string;
+    values?: {
+        value: string;
+        label: string;
+    }[];
+};
 
 // @public
 export function authenticateRequest(auth: CorePlatformAuth, request: Request): Promise<RequestIdentity | null>;
+
+// @public (undocumented)
+export type AuthorizationCase = {
+    action: string;
+    resourceType: string;
+    kind: "no-roles" | "role-in-other-app" | "allowed" | "other-org";
+    expect: "allowed" | "not-found";
+};
+
+// @public
+export function authorizationMatrix(authz: object, input?: {
+    modules?: string[];
+}): AuthorizationCase[];
+
+// @public
+export function authorizeRequest(authz: object, request: Request, action: string, resource: ResourceRef | ((access: Access) => Promise<ResourceRef | null>), scope?: RequestScope): Promise<{
+    access: Access;
+} | Response>;
 
 // @public (undocumented)
 export type BrandEmailOptions = {
@@ -17,10 +89,31 @@ export type BrandEmailOptions = {
     primaryColor?: string;
 };
 
+// @public (undocumented)
+export type BuiltInRoleDeclaration = {
+    label: string;
+    description: string;
+    actions: string[];
+    scope?: "app" | "org" | "app_only";
+    allExcept?: string[];
+};
+
+// @public (undocumented)
+export type Capabilities = {
+    at: string;
+    allowed: Record<string, boolean>;
+};
+
 // @public
 export function consoleMailer(options?: {
     file?: string;
 }): Mailer;
+
+// @public (undocumented)
+export const copyRole: (access: Access, input: {
+    id: string;
+    name: string;
+}) => Promise<RoleSummary>;
 
 // @public (undocumented)
 export type CorePlatformAuth = {
@@ -70,10 +163,107 @@ export type CorePlatformAuthOptions = {
 };
 
 // @public (undocumented)
+export type CorePlatformAuthz = {
+    auth: CorePlatformAuth;
+    definition: AuthzDefinition;
+    syncBuiltIns(): Promise<void>;
+};
+
+// @public (undocumented)
+export type CorePlatformAuthzOptions = {
+    modules: ModuleAuthorization[];
+    cache?: {
+        orgs?: number;
+        slices?: number;
+    };
+};
+
+// @public (undocumented)
 export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePlatformAuth;
+
+// @public (undocumented)
+export function createCorePlatformAuthz(auth: CorePlatformAuth, options: CorePlatformAuthzOptions): CorePlatformAuthz;
+
+// Warning: (ae-forgotten-export) The symbol "createRoleAs" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export const createRole: (access: Access, input: Parameters<typeof createRoleAs>[1]) => Promise<RoleSummary>;
+
+// @public
+export function defineModuleAuthorization(declaration: ModuleAuthorization): ModuleAuthorization;
+
+// @public (undocumented)
+export type EffectivePermissions = {
+    modules: {
+        id: string;
+        label: string;
+        actions: {
+            action: string;
+            label: string;
+            state: "allowed" | "some" | "denied";
+            limits?: string[];
+        }[];
+    }[];
+};
+
+// @public
+export function effectivePermissions(access: Access, input: {
+    principal: PrincipalRef;
+    appId: string | null;
+    module?: string;
+}): Promise<EffectivePermissions>;
+
+// @public (undocumented)
+export type Explanation = {
+    decision: "allow" | "deny";
+    reasons: {
+        kind: "rule" | "guardrail" | "system";
+        role?: string;
+        permissionSet?: string;
+        rule?: string;
+        via?: string;
+    }[];
+};
+
+// @public
+export function getAccess(authz: object, scope?: RequestScope): Promise<Access>;
 
 // @public
 export function getEnabledProviders(auth: CorePlatformAuth): SocialProviderId[];
+
+// @public (undocumented)
+export const getPermissionSet: (access: Access, input: {
+    id: string;
+    version?: number;
+}) => Promise<PermissionSetDetail>;
+
+// @public (undocumented)
+export const getRole: (access: Access, input: {
+    id: string;
+}) => Promise<RoleSummary>;
+
+// Warning: (ae-forgotten-export) The symbol "guardrailSchema" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type GuardrailSettings = z.infer<typeof guardrailSchema>;
+
+// Warning: (ae-forgotten-export) The symbol "listAssignmentsAs" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export const listAssignments: (access: Access, input?: Parameters<typeof listAssignmentsAs>[1]) => Promise<{
+    items: AssignmentSummary[];
+    next: string | null;
+}>;
+
+// @public (undocumented)
+export const listPermissionSets: (access: Access, input?: {
+    kind?: "role" | "guardrail";
+}) => Promise<PermissionSetSummary[]>;
+
+// @public (undocumented)
+export const listRoles: (access: Access, input?: {
+    module?: string;
+}) => Promise<RoleSummary[]>;
 
 // @public (undocumented)
 export type Mailer = {
@@ -89,6 +279,112 @@ export type MailMessage = {
 };
 
 // @public (undocumented)
+export type ModuleAuthorization = {
+    id: string;
+    version: string;
+    label: string;
+    resourceTypes: Record<string, ResourceTypeDeclaration>;
+    actions: Record<string, ActionDeclaration>;
+    groups?: Record<string, {
+        label: string;
+        description: string;
+        actions: string[];
+    }>;
+    builtInRoles?: Record<string, BuiltInRoleDeclaration>;
+    describeResource?: (input: {
+        orgId: string;
+        type: string;
+        id: string;
+    }) => Promise<ResourceRef | null>;
+};
+
+// @public
+export function paginateAuthorized<T>(input: {
+    access: Access;
+    action: string;
+    pageSize: number;
+    fetch: (cursor: string | null, limit: number) => Promise<{
+        items: T[];
+        next: string | null;
+    }>;
+    toResource: (item: T) => ResourceRef;
+    cursor?: string | null;
+}): Promise<{
+    items: T[];
+    next: string | null;
+}>;
+
+// Warning: (ae-forgotten-export) The symbol "ruleSchema" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type PermissionRule = z.infer<typeof ruleSchema>;
+
+// @public (undocumented)
+export type PermissionSetDetail = PermissionSetSummary & {
+    version: PermissionSetVersionInfo;
+    versions: Omit<PermissionSetVersionInfo, "rules" | "guardrail" | "summary">[];
+    includedIn: {
+        id: string;
+        name: string;
+    }[];
+    markers: Marker[];
+};
+
+// @public (undocumented)
+export type PermissionSetDraft = {
+    id?: string;
+    kind: "role" | "guardrail";
+    name: string;
+    description?: string;
+    rules: PermissionRule[];
+    guardrail?: GuardrailSettings;
+};
+
+// @public (undocumented)
+export type PermissionSetPreview = {
+    summary: string[];
+    changes: Change[];
+    affected: {
+        roles: {
+            id: string;
+            name: string;
+        }[];
+        users: number;
+        teams: number;
+        serviceAccounts: number;
+    };
+    problems: string[];
+    warnings: string[];
+};
+
+// @public (undocumented)
+export type PermissionSetSummary = {
+    id: string;
+    name: string;
+    description: string | null;
+    kind: "role" | "guardrail";
+    builtIn: boolean;
+    moduleId: string | null;
+    currentVersion: number;
+    roles: number;
+    updatedAt: string;
+};
+
+// @public (undocumented)
+export type PermissionSetVersionInfo = {
+    version: number;
+    rules: PermissionRule[];
+    guardrail: GuardrailSettings | null;
+    summary: string;
+    author: string | null;
+    createdAt: string;
+    rolledBackFrom: number | null;
+};
+
+// @public (undocumented)
+export const previewPermissionSet: (access: Access, input: PermissionSetDraft) => Promise<PermissionSetPreview>;
+
+// @public (undocumented)
 export type Principal = {
     type: "user";
     userId: string;
@@ -101,6 +397,23 @@ export type Principal = {
 };
 
 // @public (undocumented)
+export type PrincipalRef = {
+    type: "user" | "team" | "service_account";
+    id: string;
+};
+
+// @public (undocumented)
+export const removePermissionSet: (access: Access, input: {
+    id: string;
+}) => Promise<void>;
+
+// @public (undocumented)
+export const removeRole: (access: Access, input: {
+    id: string;
+    confirmAssignments: number;
+}) => Promise<void>;
+
+// @public (undocumented)
 export type RequestIdentity = {
     principal: Principal;
     orgId: string | null;
@@ -110,11 +423,81 @@ export type RequestIdentity = {
     ssoProviderId?: string;
 };
 
+// @public (undocumented)
+export type RequestScope = {
+    appId?: string | null;
+};
+
+// @public
+export function requireAccess(authz: object, input: {
+    action: string;
+    resource?: ResourceRef;
+    returnTo?: string;
+} & RequestScope): Promise<Access>;
+
 // @public
 export function requireSession(auth: CorePlatformAuth, options?: {
     requireOrg?: boolean;
     returnTo?: string;
 }): Promise<RequestIdentity>;
+
+// @public
+export type ResourceRef = {
+    type: "platform::Org";
+} | {
+    type: "platform::App";
+    id: string;
+} | {
+    type: string;
+    id: string;
+    appId: string | null;
+    attributes?: Record<string, string>;
+    tags?: Record<string, string>;
+    createdBy?: string | null;
+};
+
+// @public (undocumented)
+export type ResourceTypeDeclaration = {
+    label: string;
+    description: string;
+    scope?: "app" | "org-or-app";
+    attributes?: Record<string, AttributeDeclaration>;
+    tags?: boolean;
+};
+
+// @public (undocumented)
+export type RoleSummary = {
+    id: string;
+    name: string;
+    description: string | null;
+    scope: "org" | "app" | "app_only";
+    builtIn: boolean;
+    moduleId: string | null;
+    permissionSets: {
+        id: string;
+        name: string;
+    }[];
+    assignments: number;
+};
+
+// @public (undocumented)
+export const rollbackPermissionSet: (access: Access, input: {
+    id: string;
+    toVersion: number;
+    baseVersion: number;
+}) => Promise<PermissionSetDetail>;
+
+// @public (undocumented)
+export const savePermissionSet: (access: Access, input: PermissionSetDraft & {
+    baseVersion: number | null;
+}) => Promise<PermissionSetDetail>;
+
+// @public
+export function simulate(access: Access, input: {
+    principal: PrincipalRef;
+    action: string;
+    resource: ResourceRef;
+}): Promise<Explanation>;
 
 // @public (undocumented)
 export type SocialProviderId = "google" | "github" | "microsoft";
@@ -125,13 +508,26 @@ export function switchOrg(auth: CorePlatformAuth, sessionId: string, orgId: stri
 // @public (undocumented)
 export type SwitchOrgResult = "ok" | "not-found" | "sso-required";
 
+// @public (undocumented)
+export const unassignRole: (access: Access, input: {
+    id: string;
+}) => Promise<void>;
+
 // @public
 export function unauthenticated(): Response;
+
+// Warning: (ae-forgotten-export) The symbol "updateRoleAs" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export const updateRole: (access: Access, input: Parameters<typeof updateRoleAs>[1]) => Promise<RoleSummary>;
 
 // Warnings were encountered during analysis:
 //
 // types/server/auth/create-auth.d.ts:13:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/auth/create-auth.d.ts:63:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
+// types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
+// types/server/authz/admin-sets.d.ts:64:5 - (ae-forgotten-export) The symbol "Change" needs to be exported by the entry point index.d.ts
+// types/server/authz/create-authz.d.ts:21:5 - (ae-forgotten-export) The symbol "AuthzDefinition" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
