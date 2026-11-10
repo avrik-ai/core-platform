@@ -1,0 +1,173 @@
+/**
+ * Who is calling, checked on every request (FR-007, FR-033, research R4). These calls establish identity only: what
+ * the caller may do is `authorize()`, in feature 004.
+ */
+import "server-only";
+
+import { and, eq, isNull } from "drizzle-orm";
+
+import { sessions } from "../../db/schema/auth";
+import { orgMembers, orgs, users } from "../../db/schema/identity";
+import type { CorePlatformAuth } from "./create-auth";
+import { type AuthInternals, internalsOf } from "./internals";
+
+export type Principal =
+  | { type: "user"; userId: string; email: string; name: string }
+  | { type: "service_account"; serviceAccountId: string; name: string };
+
+export type RequestIdentity = {
+  principal: Principal;
+  /** The current org; null for a person who hasn't chosen one. */
+  orgId: string | null;
+  /** Set only for credentials limited to one App. */
+  appId: string | null;
+  via: "session" | "api_key" | "personal_token" | "token";
+  sessionId?: string;
+  /** Set when the session came from SSO. */
+  ssoProviderId?: string;
+};
+
+type SessionResult = {
+  session: { id: string; userId: string; activeOrgId?: string | null; ssoProviderId?: string | null };
+  user: { id: string };
+} | null;
+
+/** Whether the person may still be in this org: the org isn't removed and the membership is active. */
+export async function isActiveMember(internals: AuthInternals, userId: string, orgId: string): Promise<boolean> {
+  const [row] = await internals.environment.db
+    .select({ id: orgMembers.id })
+    .from(orgMembers)
+    .innerJoin(orgs, eq(orgs.id, orgMembers.orgId))
+    .where(
+      and(
+        eq(orgMembers.userId, userId),
+        eq(orgMembers.orgId, orgId),
+        eq(orgMembers.status, "active"),
+        isNull(orgs.removedAt),
+      ),
+    );
+  return Boolean(row);
+}
+
+/** The identity of a session cookie in these headers, or null. Used by requireSession and authenticateRequest. */
+export async function resolveSessionIdentity(
+  auth: CorePlatformAuth,
+  headers: Headers,
+): Promise<RequestIdentity | null> {
+  return resolveSessionIdentityWith(internalsOf(auth), headers);
+}
+
+/** The same, from inside the authentication modules, which have the internals rather than the auth object. */
+export async function resolveSessionIdentityWith(
+  internals: AuthInternals,
+  headers: Headers,
+): Promise<RequestIdentity | null> {
+  const { db } = internals.environment;
+  // The session-limits hook runs first and deletes an expired session, so this returns null for it.
+  const result = (await internals.instance.api.getSession({ headers })) as SessionResult;
+  if (!result) return null;
+
+  const [user] = await db
+    .select({ id: users.id, email: users.email, name: users.name, status: users.status, removedAt: users.removedAt })
+    .from(users)
+    .where(eq(users.id, result.user.id));
+  if (!user || user.removedAt || user.status !== "active") {
+    await db.delete(sessions).where(eq(sessions.id, result.session.id));
+    return null;
+  }
+
+  const ssoProviderId = result.session.ssoProviderId ?? null;
+  let orgId = result.session.activeOrgId ?? null;
+  if (orgId) {
+    let allowed = await isActiveMember(internals, user.id, orgId);
+    for (const check of internals.parts.orgEntryChecks) {
+      if (!allowed) break;
+      allowed = (await check({ userId: user.id, orgId, ssoProviderId })) === "ok";
+    }
+    if (!allowed) {
+      await db.update(sessions).set({ activeOrgId: null }).where(eq(sessions.id, result.session.id));
+      orgId = null;
+    }
+  }
+
+  return {
+    principal: { type: "user", userId: user.id, email: user.email, name: user.name },
+    orgId,
+    appId: null,
+    via: "session",
+    sessionId: result.session.id,
+    ...(ssoProviderId ? { ssoProviderId } : {}),
+  };
+}
+
+/** Whether the person belongs to any org at all, to choose between the choose-org and no-org screens. */
+async function hasAnyOrg(internals: AuthInternals, userId: string): Promise<boolean> {
+  const [row] = await internals.environment.db
+    .select({ id: orgMembers.id })
+    .from(orgMembers)
+    .innerJoin(orgs, eq(orgs.id, orgMembers.orgId))
+    .where(and(eq(orgMembers.userId, userId), eq(orgMembers.status, "active"), isNull(orgs.removedAt)))
+    .limit(1);
+  return Boolean(row);
+}
+
+/** Only same-origin paths, so a crafted link can't send people to another site after signing in. */
+export function safeReturnPath(path: string | undefined | null): string | undefined {
+  if (!path?.startsWith("/") || path.startsWith("//") || path.startsWith("/\\")) return undefined;
+  return path;
+}
+
+/**
+ * Where requireSession sends a request that isn't allowed through, or null to let it through. Separate from
+ * requireSession so tests can call it without Next.js.
+ */
+export async function sessionRedirect(
+  auth: CorePlatformAuth,
+  identity: RequestIdentity | null,
+  options: { requireOrg?: boolean; returnTo?: string } = {},
+): Promise<string | null> {
+  const internals = internalsOf(auth);
+  const { pages } = internals.environment;
+  const returnTo = safeReturnPath(options.returnTo);
+  const withReturn = (page: string) => (returnTo ? `${page}?callbackURL=${encodeURIComponent(returnTo)}` : page);
+  if (!identity) return withReturn(pages.signIn);
+  if (options.requireOrg && !identity.orgId && identity.principal.type === "user") {
+    return (await hasAnyOrg(internals, identity.principal.userId)) ? withReturn(pages.chooseOrg) : pages.noOrg;
+  }
+  return null;
+}
+
+/**
+ * For server components and server actions. Redirects to sign-in when unauthenticated (FR-033), and with
+ * `requireOrg`, to the choose-org or no-org screen when there's no current org. `returnTo` is the page to come back
+ * to after signing in.
+ */
+export async function requireSession(
+  auth: CorePlatformAuth,
+  options: { requireOrg?: boolean; returnTo?: string } = {},
+): Promise<RequestIdentity> {
+  const { headers } = await import("next/headers");
+  const { redirect } = await import("next/navigation");
+  const identity = await resolveSessionIdentity(auth, await headers());
+  const target = await sessionRedirect(auth, identity, options);
+  if (target || !identity) return redirect(target ?? internalsOf(auth).environment.pages.signIn);
+  return identity;
+}
+
+/** For route handlers. Accepts a session cookie, and with US4, an API key, a personal token or a short-lived token. */
+export async function authenticateRequest(auth: CorePlatformAuth, request: Request): Promise<RequestIdentity | null> {
+  const internals = internalsOf(auth);
+  for (const resolve of internals.parts.credentialResolvers) {
+    const identity = await resolve(request);
+    if (identity !== undefined) return identity;
+  }
+  return resolveSessionIdentity(auth, request.headers);
+}
+
+/** A 401 response with a WWW-Authenticate header, for route handlers when authenticateRequest returns null. */
+export function unauthenticated(): Response {
+  return Response.json(
+    { code: "UNAUTHENTICATED", message: "Sign in, or send a valid API key or token." },
+    { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="core-platform"' } },
+  );
+}

@@ -11,14 +11,20 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
+// `--outfile <path>` writes elsewhere, so tests can build without racing over dist/cli.mjs.
+const outfileFlag = process.argv.indexOf("--outfile");
+const outfile = outfileFlag === -1 ? resolve(root, "dist/cli.mjs") : resolve(process.argv[outfileFlag + 1] ?? "");
 
 await build({
   entryPoints: [resolve(root, "bin/cli.ts")],
-  outfile: resolve(root, "dist/cli.mjs"),
+  outfile,
   bundle: true,
   platform: "node",
   format: "esm",
   target: "node24",
+  // `./server` modules import "server-only", which throws outside React Server Components unless this condition picks
+  // its empty build. The CLI runs on the server, so the marker doesn't apply.
+  conditions: ["react-server"],
   banner: {
     js: [
       "#!/usr/bin/env node",
@@ -31,4 +37,4 @@ await build({
   },
   logLevel: "warning",
 });
-console.log("build-cli: wrote dist/cli.mjs");
+console.log(`build-cli: wrote ${outfile}`);

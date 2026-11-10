@@ -90,7 +90,7 @@ describe("allowed values and limits", () => {
     { table: "api_keys", column: "key_prefix", bad: [long(7), long(33)], good: [`acp_${long(4)}`] },
     { table: "api_keys", column: "key_hash", bad: [long(31), long(513)], good: [`h${"b".repeat(31)}`] },
     { table: "api_keys", column: "name", bad: [""], good: ["Ingest"] },
-    { table: "audit_log", column: "kind", bad: ["login"], good: ["admin_change"] },
+    { table: "audit_log", column: "kind", bad: ["login"], good: ["admin_change", "authentication"] },
     { table: "audit_log", column: "actor_type", bad: ["robot"], good: ["system"] },
     { table: "audit_log", column: "action", bad: ["", long(201)], good: [long(200)] },
     { table: "audit_log", column: "source", bad: ["", long(101)], good: [long(100)] },

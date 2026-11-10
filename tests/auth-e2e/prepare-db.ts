@@ -1,0 +1,28 @@
+/**
+ * Creates a fresh database for the authentication E2E tests and migrates it, before the test app starts. The web
+ * server command in playwright.config.ts runs this first, so the order doesn't depend on Playwright's setup order.
+ */
+import { drizzle } from "drizzle-orm/node-postgres";
+import pg from "pg";
+
+import { migrateCorePlatform } from "../../src/db/migrate";
+import { writeFileSync } from "node:fs";
+
+const url = new URL(process.env.DATABASE_URL ?? "");
+const name = url.pathname.slice(1);
+if (!/^[a-z0-9_]+$/.test(name)) throw new Error(`Unexpected database name: ${name}`);
+const admin = new URL(url);
+admin.pathname = "/postgres";
+
+const client = new pg.Client({ connectionString: admin.toString() });
+await client.connect();
+await client.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+await client.query(`CREATE DATABASE ${name}`);
+await client.end();
+
+const pool = new pg.Pool({ connectionString: url.toString(), max: 2 });
+await migrateCorePlatform(drizzle(pool));
+await pool.end();
+
+if (process.env.CORE_PLATFORM_MAIL_FILE) writeFileSync(process.env.CORE_PLATFORM_MAIL_FILE, "");
+console.log(`prepare-db: migrated ${name}`);

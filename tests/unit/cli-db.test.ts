@@ -60,6 +60,8 @@ describe("exitCodeForError", () => {
       lockTimeout: 4,
       pending: 5,
       refused: 6,
+      // Feature 003's commands: the same for another org's record as for a missing one.
+      notFound: 7,
     });
   });
 });

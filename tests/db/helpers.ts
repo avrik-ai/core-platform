@@ -93,21 +93,38 @@ export function migratedDatabase(): () => TestDatabase {
 }
 
 export const PLATFORM_TABLES = [
+  "accounts",
   "api_keys",
   "apps",
   "audit_log",
   "cloud_accounts",
   "entitlements",
+  "jwks",
   "module_registry",
+  "org_domains",
   "org_members",
   "orgs",
   "policies",
+  "rate_limits",
   "role_assignments",
   "roles",
+  "scim_connection_bindings",
+  "scim_group_members",
+  "scim_groups",
+  "scim_identity_tombstones",
+  "scim_projection_grants",
+  "scim_subjects",
+  "scim_tokens",
+  "scim_users",
   "service_accounts",
+  "sessions",
+  "sign_in_failures",
+  "sso_providers",
   "team_members",
+  "team_scim_links",
   "teams",
   "users",
+  "verifications",
 ] as const;
 
 /** Every schema object outside core_platform and Postgres's own schemas, to prove FR-024. */

@@ -1,0 +1,47 @@
+/**
+ * Google, GitHub and Microsoft sign-in (US2, FR-009, FR-010, research R10). Each is offered only when the installation
+ * configures it. Better Auth links a provider to an existing account only when the provider says the email is
+ * verified; a new person whose provider email isn't verified gets a verification email and no session until then.
+ */
+import "server-only";
+
+import type { CorePlatformAuth } from "./create-auth";
+import { type AuthEnvironment, type AuthParts, authUser, internalsOf } from "./internals";
+
+export type SocialProviderId = "google" | "github" | "microsoft";
+
+/** The providers this installation configured, in a stable order, for SignInScreen's buttons. */
+export function getEnabledProviders(auth: CorePlatformAuth): SocialProviderId[] {
+  const configured = internalsOf(auth).environment.socialProviders;
+  return (["google", "github", "microsoft"] as const).filter((id) => Boolean(configured[id]));
+}
+
+export function socialParts(environment: AuthEnvironment, parts: AuthParts) {
+  const { google, github, microsoft } = environment.socialProviders;
+  // Without self sign-up, only people who already have an account can sign in with a provider (FR-004).
+  const disableImplicitSignUp = !environment.selfSignUp;
+  parts.options.push({
+    socialProviders: {
+      ...(google ? { google: { ...google, disableImplicitSignUp } } : {}),
+      ...(github ? { github: { ...github, disableImplicitSignUp } } : {}),
+      ...(microsoft
+        ? { microsoft: { ...microsoft, tenantId: microsoft.tenantId ?? "common", disableImplicitSignUp } }
+        : {}),
+    },
+    account: { accountLinking: { enabled: true } },
+  });
+
+  // Nobody gets a session before their email is verified (FR-001, FR-010). Password sign-in already refuses them;
+  // this also covers social sign-in, where a new account's provider email may be unverified.
+  parts.databaseHooks.sessionCreateBefore.push(async (session, context) => {
+    const user = await authUser(context, environment.db, String(session.userId));
+    if (!user || user.emailVerified) return session;
+    const path = (context as { path?: string } | null)?.path ?? "";
+    if (path.startsWith("/callback/")) {
+      await environment.instance.current?.api.sendVerificationEmail({
+        body: { email: user.email, callbackURL: `${environment.pages.verifyEmail}?verified=1` },
+      });
+    }
+    return false;
+  });
+}

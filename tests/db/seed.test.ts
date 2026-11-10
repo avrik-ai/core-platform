@@ -64,10 +64,12 @@ describe("seeding a migrated database", () => {
       select (select count(*)::int from core_platform.api_keys) as keys,
              (select count(*)::int from core_platform.cloud_accounts) as clouds`);
     expect(secrets).toEqual([{ keys: 0, clouds: 0 }]);
-    const passwordColumns = await database().query(
-      "select 1 from information_schema.columns where table_schema = 'core_platform' and column_name ~ '(password|token)'",
-    );
-    expect(passwordColumns).toEqual([]);
+    // The demo users have no way to sign in: no passwords, sessions or pending links.
+    const credentials = await database().query(`
+      select (select count(*)::int from core_platform.accounts) as accounts,
+             (select count(*)::int from core_platform.sessions) as sessions,
+             (select count(*)::int from core_platform.verifications) as verifications`);
+    expect(credentials).toEqual([{ accounts: 0, sessions: 0, verifications: 0 }]);
   });
 });
 

@@ -1,6 +1,6 @@
 /** Service accounts, policies, roles, role assignments and API keys (data-model.md). */
 import { sql } from "drizzle-orm";
-import { check, foreignKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import { apps } from "./apps";
 import { corePlatform, createdAt, id, maxLengthCheck, nameCheck, oneOfCheck, removedAt, updatedAt } from "./columns";
@@ -134,7 +134,10 @@ export const apiKeys = corePlatform.table(
     orgId: uuid("org_id")
       .notNull()
       .references(() => orgs.id),
-    serviceAccountId: uuid("service_account_id").notNull(),
+    /** Set for a service account key. */
+    serviceAccountId: uuid("service_account_id"),
+    /** Set for a personal token (feature 003, FR-022a). */
+    userId: uuid("user_id"),
     appId: uuid("app_id"),
     name: text("name").notNull(),
     /** The non-secret part shown in lists and used for lookup. */
@@ -144,11 +147,18 @@ export const apiKeys = corePlatform.table(
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** A personal token created from an SSO session (FR-022c). */
+    createdWithSso: boolean("created_with_sso").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     nameCheck("api_keys_name_valid", t.name),
+    check("api_keys_one_owner", sql`num_nonnulls(${t.serviceAccountId}, ${t.userId}) = 1`),
+    check(
+      "api_keys_personal_expiry",
+      sql`${t.userId} is null or (${t.expiresAt} is not null and ${t.expiresAt} <= ${t.createdAt} + interval '1 year')`,
+    ),
     maxLengthCheck("api_keys_key_prefix_length", t.keyPrefix, 32, 8),
     maxLengthCheck("api_keys_key_hash_length", t.keyHash, 512, 32),
     check("api_keys_hash_not_key", sql`strpos(${t.keyHash}, ${t.keyPrefix}) = 0`),
@@ -157,6 +167,12 @@ export const apiKeys = corePlatform.table(
       columns: [t.serviceAccountId, t.orgId],
       foreignColumns: [serviceAccounts.id, serviceAccounts.orgId],
     }),
+    // A personal token belongs to an org member, and leaves with the membership (FR-022b).
+    foreignKey({
+      name: "api_keys_org_member_fk",
+      columns: [t.orgId, t.userId],
+      foreignColumns: [orgMembers.orgId, orgMembers.userId],
+    }).onDelete("cascade"),
     foreignKey({
       name: "api_keys_app_same_org_fk",
       columns: [t.appId, t.orgId],

@@ -12,6 +12,8 @@ const FORBIDDEN_PATHS = [
   /^package\/tests\//,
   /^package\/src\/tools\//,
   /^package\/src\/ui\/catalog\//,
+  // The Go verifier ships as its own module (github.com/avrik-ai/core-platform/go).
+  /^package\/go\//,
 ];
 const ALLOWED_EXPORTS = ["./ui", "./ui/styles.css", "./platform", "./server", "./db", "./package.json"];
 

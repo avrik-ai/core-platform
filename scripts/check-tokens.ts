@@ -69,7 +69,14 @@ export function scanSource(source: string): TokenFinding[] {
 }
 
 const ROOTS = ["src", "app"];
-const EXCLUDED = [/^src\/ui\/styles\//, /^src\/tools\//, /^app\/_brands\//, /^app\/globals\.css$/];
+// Email clients don't support CSS variables, so authentication emails carry literal brand colors.
+const EXCLUDED = [
+  /^src\/ui\/styles\//,
+  /^src\/tools\//,
+  /^src\/server\/auth\/emails\.ts$/,
+  /^app\/_brands\//,
+  /^app\/globals\.css$/,
+];
 
 function walk(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {

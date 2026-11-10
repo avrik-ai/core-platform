@@ -4,6 +4,135 @@
 
 ```ts
 
+import type { NodePgClient } from 'drizzle-orm/node-postgres';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+
+// @public
+export function authenticateRequest(auth: CorePlatformAuth, request: Request): Promise<RequestIdentity | null>;
+
+// @public (undocumented)
+export type BrandEmailOptions = {
+    name?: string;
+    logoUrl?: string;
+    primaryColor?: string;
+};
+
+// @public
+export function consoleMailer(options?: {
+    file?: string;
+}): Mailer;
+
+// @public (undocumented)
+export type CorePlatformAuth = {
+    handler: RouteHandlers;
+    apiHandler: RouteHandlers;
+    betterAuth: unknown;
+};
+
+// @public (undocumented)
+export type CorePlatformAuthOptions = {
+    db: CorePlatformDatabase;
+    baseURL: string;
+    secret: string;
+    mailer: Mailer;
+    brand?: BrandEmailOptions;
+    selfSignUp?: boolean;
+    socialProviders?: {
+        google?: {
+            clientId: string;
+            clientSecret: string;
+        };
+        github?: {
+            clientId: string;
+            clientSecret: string;
+        };
+        microsoft?: {
+            clientId: string;
+            clientSecret: string;
+            tenantId?: string;
+        };
+    };
+    session?: {
+        idleHours?: number;
+        maxHours?: number;
+    };
+    trustedOrigins?: string[];
+    pages?: {
+        signIn?: string;
+        chooseOrg?: string;
+        noOrg?: string;
+        verifyEmail?: string;
+    };
+    ipAddress?: {
+        headers?: string[];
+        trustedProxies?: string[];
+    };
+};
+
+// @public (undocumented)
+export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePlatformAuth;
+
+// @public
+export function getEnabledProviders(auth: CorePlatformAuth): SocialProviderId[];
+
+// @public (undocumented)
+export type Mailer = {
+    send(message: MailMessage): Promise<void>;
+};
+
+// @public (undocumented)
+export type MailMessage = {
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+};
+
+// @public (undocumented)
+export type Principal = {
+    type: "user";
+    userId: string;
+    email: string;
+    name: string;
+} | {
+    type: "service_account";
+    serviceAccountId: string;
+    name: string;
+};
+
+// @public (undocumented)
+export type RequestIdentity = {
+    principal: Principal;
+    orgId: string | null;
+    appId: string | null;
+    via: "session" | "api_key" | "personal_token" | "token";
+    sessionId?: string;
+    ssoProviderId?: string;
+};
+
+// @public
+export function requireSession(auth: CorePlatformAuth, options?: {
+    requireOrg?: boolean;
+    returnTo?: string;
+}): Promise<RequestIdentity>;
+
+// @public (undocumented)
+export type SocialProviderId = "google" | "github" | "microsoft";
+
+// @public
+export function switchOrg(auth: CorePlatformAuth, sessionId: string, orgId: string): Promise<SwitchOrgResult>;
+
+// @public (undocumented)
+export type SwitchOrgResult = "ok" | "not-found" | "sso-required";
+
+// @public
+export function unauthenticated(): Response;
+
+// Warnings were encountered during analysis:
+//
+// types/server/auth/create-auth.d.ts:13:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
+// types/server/auth/create-auth.d.ts:63:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
+
 // (No @packageDocumentation comment for this package)
 
 ```

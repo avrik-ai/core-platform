@@ -1,0 +1,18 @@
+{
+  "keys": [
+    {
+      "alg": "EdDSA",
+      "crv": "Ed25519",
+      "x": "ljxFVNuf_ZnkgVxF-h0Hqpj1IDgWyhExe8aukMuHXcQ",
+      "kty": "OKP",
+      "kid": "01a2ce54-e580-73f3-b2b4-e8065c32b6df"
+    },
+    {
+      "alg": "EdDSA",
+      "crv": "Ed25519",
+      "x": "jXeIUuYi6pJ1UvTyKTo1aIq5jTtMVKiOKZRay5yKPR8",
+      "kty": "OKP",
+      "kid": "01a36e30-f800-7616-882b-27b21d3e90c0"
+    }
+  ]
+}

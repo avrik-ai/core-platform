@@ -15,6 +15,6 @@ export const ROLE_SCOPES = ["org", "app"] as const;
 export const POLICY_KINDS = ["static", "template"] as const;
 export const PRINCIPAL_TYPES = ["user", "team", "service_account"] as const;
 export const SERVICE_ACCOUNT_STATUSES = ["active", "disabled"] as const;
-export const AUDIT_KINDS = ["authorization", "admin_change"] as const;
+export const AUDIT_KINDS = ["authorization", "admin_change", "authentication"] as const;
 export const AUDIT_ACTOR_TYPES = ["user", "service_account", "system"] as const;
 export const AUDIT_DECISIONS = ["allow", "deny"] as const;

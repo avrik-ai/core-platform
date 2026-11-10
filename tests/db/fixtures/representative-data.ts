@@ -8,7 +8,8 @@
 import { newId } from "../../../src/db/ids.ts";
 import type { TestDatabase } from "../helpers.ts";
 
-type Insert = { table: string; sql: string; values: () => unknown[] };
+/** `requires` names other tables that must exist, for rows that only a later version accepts. */
+type Insert = { table: string; sql: string; values: () => unknown[]; requires?: string[] };
 
 function inserts(): Insert[] {
   const suffix = newId().slice(-12);
@@ -22,6 +23,9 @@ function inserts(): Insert[] {
     policy: newId(),
     role: newId(),
     appRole: newId(),
+    scimToken: newId(),
+    scimUser: newId(),
+    scimGroup: newId(),
   };
   return [
     {
@@ -39,10 +43,130 @@ function inserts(): Insert[] {
       sql: "insert into core_platform.org_members (id, org_id, user_id) values ($1, $2, $3)",
       values: () => [ids.membership, ids.org, ids.user],
     },
+    // Feature 003: authentication.
+    {
+      table: "core_platform.sessions",
+      sql: `insert into core_platform.sessions (id, user_id, token, expires_at, ip_address, user_agent, active_org_id)
+            values ($1, $2, $3, '2030-01-01T00:00:00Z', '192.0.2.1', 'Representative Browser', $4)`,
+      values: () => [newId(), ids.user, `session-${suffix}`, ids.org],
+    },
+    {
+      table: "core_platform.accounts",
+      sql: `insert into core_platform.accounts (id, user_id, account_id, provider_id, password)
+            values ($1, $2, $3, 'credential', 'scrypt-hash-placeholder')`,
+      values: () => [newId(), ids.user, ids.user],
+    },
+    {
+      table: "core_platform.verifications",
+      sql: `insert into core_platform.verifications (id, identifier, value, expires_at)
+            values ($1, $2, $3, '2030-01-01T00:00:00Z')`,
+      values: () => [newId(), `reset-password:${suffix}`, ids.user],
+    },
+    {
+      table: "core_platform.jwks",
+      sql: "insert into core_platform.jwks (id, public_key, private_key, alg, crv) values ($1, '{}', 'encrypted', 'EdDSA', 'Ed25519')",
+      values: () => [newId()],
+    },
+    {
+      table: "core_platform.rate_limits",
+      sql: "insert into core_platform.rate_limits (id, key, count, last_request) values ($1, $2, 1, 1700000000000)",
+      values: () => [newId(), `192.0.2.1/sign-in/email/${suffix}`],
+    },
+    {
+      table: "core_platform.sign_in_failures",
+      sql: "insert into core_platform.sign_in_failures (account_key, failures, window_started_at) values ($1, 2, now())",
+      values: () => [`hmac-${suffix}`],
+    },
+    {
+      table: "core_platform.org_domains",
+      sql: `insert into core_platform.org_domains (id, org_id, domain, verification_token, verified_at, sso_required)
+            values ($1, $2, $3, $4, now(), true)`,
+      values: () => [newId(), ids.org, `org-${suffix}.example.com`, `token-${suffix}-0000000000`],
+    },
+    {
+      table: "core_platform.sso_providers",
+      sql: `insert into core_platform.sso_providers (id, provider_id, org_id, issuer, domain, oidc_config, domain_verified)
+            values ($1, $2, $3, 'https://idp.example.com', $4, '{"clientId":"x"}', true)`,
+      values: () => [newId(), `idp-${suffix}`, ids.org, `org-${suffix}.example.com`],
+    },
+    {
+      table: "core_platform.api_keys",
+      requires: ["core_platform.sessions"],
+      sql: `insert into core_platform.api_keys (id, org_id, user_id, name, key_prefix, key_hash, expires_at, created_with_sso)
+            values ($1, $2, $3, 'My CLI', $4, $5, now() + interval '30 days', true)`,
+      values: () => [newId(), ids.org, ids.user, `acp_p${suffix}`, `sha256:${newId()}${newId()}`],
+    },
+    {
+      table: "core_platform.audit_log",
+      requires: ["core_platform.sessions"],
+      sql: `insert into core_platform.audit_log (id, org_id, kind, actor_type, actor_id, action, source)
+            values ($1, $2, 'authentication', 'user', $3, 'platform:auth:sign-in', 'auth')`,
+      values: () => [newId(), ids.org, ids.user],
+    },
+    // Feature 003: SCIM.
+    {
+      table: "core_platform.scim_tokens",
+      sql: `insert into core_platform.scim_tokens (id, org_id, name, token_prefix, token_hash)
+            values ($1, $2, 'Okta', $3, $4)`,
+      values: () => [ids.scimToken, ids.org, `scim_${suffix.slice(0, 8)}`, `${newId()}${newId()}`.replaceAll("-", "")],
+    },
+    {
+      table: "core_platform.scim_connection_bindings",
+      sql: `insert into core_platform.scim_connection_bindings (id, connection_id, connection_key, provisioning_domain_id, created_at)
+            values ($1, $2, $3, $4, now())`,
+      values: () => [newId(), ids.scimToken, `binding-${suffix}`, ids.org],
+    },
+    {
+      table: "core_platform.scim_subjects",
+      sql: "insert into core_platform.scim_subjects (id, user_id, revision, created_at, updated_at) values ($1, $2, 1, now(), now())",
+      values: () => [newId(), ids.user],
+    },
+    {
+      table: "core_platform.scim_users",
+      sql: `insert into core_platform.scim_users (id, connection_id, provisioning_domain_id, user_id, connection_user_key,
+              user_name, user_name_key, primary_email, work_email_value_index, email_value_index, display_name,
+              formatted_name, serialized_emails, active, order_key, created_at, updated_at)
+            values ($1, $2, $3, $4, $5, 'rep', $6, 'rep@example.com', 'rep@example.com', 'rep@example.com', 'Rep',
+              'Rep', '[]', true, $7, now(), now())`,
+      values: () => [ids.scimUser, ids.scimToken, ids.org, ids.user, `cu-${suffix}`, `un-${suffix}`, `ou-${suffix}`],
+    },
+    {
+      table: "core_platform.scim_groups",
+      sql: `insert into core_platform.scim_groups (id, connection_id, provisioning_domain_id, display_name, display_name_key,
+              order_key, created_at, updated_at)
+            values ($1, $2, $3, 'Engineers', $4, $5, now(), now())`,
+      values: () => [ids.scimGroup, ids.scimToken, ids.org, `dn-${suffix}`, `og-${suffix}`],
+    },
+    {
+      table: "core_platform.scim_group_members",
+      sql: `insert into core_platform.scim_group_members (id, connection_id, group_id, scim_user_id, membership_key, created_at)
+            values ($1, $2, $3, $4, $5, now())`,
+      values: () => [newId(), ids.scimToken, ids.scimGroup, ids.scimUser, `gm-${suffix}`],
+    },
+    {
+      table: "core_platform.scim_projection_grants",
+      sql: `insert into core_platform.scim_projection_grants (id, connection_id, provisioning_domain_id, scim_user_id, user_id,
+              source_kind, source_id, role, grant_key, created_at, updated_at)
+            values ($1, $2, $3, $4, $5, 'group', $6, 'member', $7, now(), now())`,
+      values: () => [newId(), ids.scimToken, ids.org, ids.scimUser, ids.user, ids.scimGroup, `pg-${suffix}`],
+    },
+    {
+      table: "core_platform.scim_identity_tombstones",
+      sql: `insert into core_platform.scim_identity_tombstones (id, connection_id, provisioning_domain_id, external_id,
+              external_id_key, user_id, profile, deleted_at)
+            values ($1, $2, $3, 'gone', $4, $5, '{}', now())`,
+      values: () => [newId(), ids.scimToken, ids.org, `tomb-${suffix}`, ids.user],
+    },
     {
       table: "core_platform.teams",
       sql: "insert into core_platform.teams (id, org_id, name) values ($1, $2, 'Analysts')",
       values: () => [ids.team, ids.org],
+    },
+    {
+      table: "core_platform.team_scim_links",
+      sql: `insert into core_platform.team_scim_links (team_id, org_id, scim_token_id, scim_group_id)
+            values ($1, $2, $3, $4)`,
+      values: () => [ids.team, ids.org, ids.scimToken, ids.scimGroup],
     },
     {
       table: "core_platform.team_members",
@@ -157,7 +281,7 @@ export async function loadRepresentativeData(database: TestDatabase): Promise<nu
   const tables = await existingTables(database);
   let count = 0;
   for (const insert of inserts()) {
-    if (!tables.has(insert.table)) continue;
+    if (!tables.has(insert.table) || insert.requires?.some((table) => !tables.has(table))) continue;
     await database.query(insert.sql, insert.values());
     count++;
   }
@@ -176,7 +300,8 @@ export async function snapshotRows(database: TestDatabase): Promise<RowSnapshot>
   for (const { name } of tables) {
     snapshot[name] = (
       await database.query<{ row: Record<string, unknown> }>(
-        `select row_to_json(t) as row from ${name} t order by id::text`,
+        // Not every table has an id (sign_in_failures is keyed by account), so order by the whole row.
+        `select row_to_json(t) as row from ${name} t order by row_to_json(t)::text`,
       )
     ).map((result) => result.row);
   }

@@ -10,7 +10,7 @@
  * The snapshot has no git history, so jobs get CORE_PLATFORM_GIT_DIR pointing at this repository's .git, for checks
  * that compare with main or with released tags.
  *
- * Usage: node scripts/ci-local.ts [--only=check,changeset,db,consumer,e2e,visual,clean-checkout]
+ * Usage: node scripts/ci-local.ts [--only=check,changeset,db,go,consumer,e2e,auth-e2e,visual,clean-checkout]
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -29,7 +29,17 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-export const JOB_NAMES = ["check", "changeset", "db", "consumer", "e2e", "visual", "clean-checkout"] as const;
+export const JOB_NAMES = [
+  "check",
+  "changeset",
+  "db",
+  "go",
+  "consumer",
+  "e2e",
+  "auth-e2e",
+  "visual",
+  "clean-checkout",
+] as const;
 
 /** The db job runs every database test on the oldest and newest supported Postgres (research R2). */
 export const POSTGRES_IMAGES = ["postgres:16-alpine", "postgres:18-alpine"] as const;
@@ -44,6 +54,7 @@ const RESULT_MARKER = "::result::";
 const CONTAINER_JOBS: Partial<Record<JobName, string>> = {
   consumer: "pnpm test:consumer",
   e2e: "pnpm test:e2e --pass-with-no-tests",
+  "auth-e2e": "pnpm test:auth-e2e",
   visual: "VISUAL=1 pnpm test:e2e --project=chromium tests/e2e/visual.spec.ts",
 };
 
@@ -138,6 +149,43 @@ function runChangesetJob(logPath: string) {
   return status === 0 ? { passed: true } : { passed: false, note: "add one with: pnpm changeset" };
 }
 
+/**
+ * The Go verifier on this machine, and the documented Python example in python:3.12-slim, both against the token
+ * fixtures (research R15).
+ */
+function runGoJob(copy: string, logPath: string) {
+  if (spawnSync("go", ["version"]).status !== 0) {
+    return { passed: false, note: "Go isn't installed; install Go 1.25 or later" };
+  }
+  const goDir = join(copy, "go");
+  const unformatted = spawnSync("gofmt", ["-l", "."], { cwd: goDir, encoding: "utf8" }).stdout.trim();
+  if (unformatted) return { passed: false, note: `gofmt: ${unformatted.split("\n").join(", ")}` };
+  for (const args of [
+    ["vet", "./..."],
+    ["test", "./..."],
+  ]) {
+    if (runLogged("go", args, goDir, logPath) !== 0) return { passed: false, note: `go ${args[0]} failed` };
+  }
+  const python = runLogged(
+    "docker",
+    [
+      "run",
+      "--rm",
+      "--volume",
+      `${copy}:/w:ro`,
+      "--workdir",
+      "/w",
+      "python:3.12-slim",
+      "sh",
+      "-c",
+      "pip install --quiet --root-user-action=ignore 'pyjwt[crypto]' && python docs/examples/verify_token.py",
+    ],
+    root,
+    logPath,
+  );
+  return python === 0 ? { passed: true, note: "Go and Python" } : { passed: false, note: "the Python example failed" };
+}
+
 /** Node comes from nodejs.org because the image has no corepack, and a volume keeps it between runs. */
 function containerScript(jobs: JobName[]) {
   const steps = jobs.map(
@@ -162,7 +210,7 @@ ${steps.join("\n")}
 `;
 }
 
-function runContainerJobs(jobs: JobName[], copy: string, logPath: string): JobResult[] {
+function runContainerJobs(jobs: JobName[], copy: string, logPath: string, dockerArgs: string[] = []): JobResult[] {
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const image = `mcr.microsoft.com/playwright:v${manifest.devDependencies["@playwright/test"]}-noble`;
   runLogged(
@@ -181,6 +229,7 @@ function runContainerJobs(jobs: JobName[], copy: string, logPath: string): JobRe
       "core-platform-ci-node:/opt/node",
       "--volume",
       "core-platform-ci-pnpm:/root/.local/share/pnpm",
+      ...dockerArgs,
       image,
       "bash",
       "-c",
@@ -195,6 +244,48 @@ function runContainerJobs(jobs: JobName[], copy: string, logPath: string): JobRe
     if (!result) return { job, passed: false, seconds: 0, note: "the job didn't run; see the log" };
     return { job, passed: result.code === 0, seconds: result.seconds };
   });
+}
+
+/**
+ * The authentication E2E tests need a real database, so the Playwright container joins a private network with a
+ * Postgres container (research R18).
+ */
+async function runAuthE2eJob(copy: string, logPath: string): Promise<JobResult> {
+  const name = `core-platform-ci-auth-${process.pid}`;
+  const docker = (args: string[]) => runLogged("docker", args, root, logPath);
+  try {
+    if (docker(["network", "create", name]) !== 0) {
+      return { job: "auth-e2e", passed: false, seconds: 0, note: "couldn't create a Docker network" };
+    }
+    const started =
+      docker([
+        "run",
+        "--detach",
+        "--name",
+        `${name}-db`,
+        "--network",
+        name,
+        "--env",
+        "POSTGRES_PASSWORD=postgres",
+        "postgres:18-alpine",
+      ]) === 0;
+    let ready = false;
+    for (let attempt = 0; started && !ready && attempt < 60; attempt++) {
+      ready = spawnSync("docker", ["exec", `${name}-db`, "pg_isready", "-U", "postgres"]).status === 0;
+      if (!ready) await new Promise((done) => setTimeout(done, 1000));
+    }
+    if (!ready) return { job: "auth-e2e", passed: false, seconds: 0, note: "Postgres didn't start" };
+    const [result] = runContainerJobs(["auth-e2e"], copy, logPath, [
+      "--network",
+      name,
+      "--env",
+      `DATABASE_URL=postgres://postgres:postgres@${name}-db:5432/postgres`,
+    ]);
+    return result ?? { job: "auth-e2e", passed: false, seconds: 0, note: "the job didn't run; see the log" };
+  } finally {
+    spawnSync("docker", ["rm", "--force", `${name}-db`]);
+    spawnSync("docker", ["network", "rm", name]);
+  }
 }
 
 async function runCleanCheckoutJob(copy: string, logPath: string) {
@@ -271,7 +362,7 @@ async function main() {
 
     if (jobs.includes("changeset")) await timed("changeset", () => runChangesetJob(join(logs, "changeset.log")));
     // Host jobs share a separate copy, because pnpm install writes that copy's node_modules.
-    const hostJobs = jobs.filter((job) => job === "check" || job === "db");
+    const hostJobs = jobs.filter((job) => job === "check" || job === "db" || job === "go");
     if (hostJobs.length > 0) {
       const hostCopy = join(work, "host");
       mkdirSync(hostCopy);
@@ -288,8 +379,9 @@ async function main() {
           installed ? runDbJob(hostCopy, join(logs, "db.log")) : { passed: false, note: "pnpm install failed" },
         );
       }
+      if (jobs.includes("go")) await timed("go", () => runGoJob(hostCopy, join(logs, "go.log")));
     }
-    const inContainer = jobs.filter((job) => CONTAINER_JOBS[job]);
+    const inContainer = jobs.filter((job) => CONTAINER_JOBS[job] && job !== "auth-e2e");
     if (inContainer.length > 0) {
       console.log(`\n▶ ${inContainer.join(", ")} (in the Playwright container)`);
       for (const result of runContainerJobs(inContainer, copy, join(logs, "container.log"))) {
@@ -298,6 +390,14 @@ async function main() {
           `  ${result.job}: ${result.passed ? "passed" : "FAILED"} in ${result.seconds}s${result.note ? ` (${result.note})` : ""}`,
         );
       }
+    }
+    if (jobs.includes("auth-e2e")) {
+      console.log("\n▶ auth-e2e (in the Playwright container, with Postgres)");
+      const result = await runAuthE2eJob(copy, join(logs, "auth-e2e.log"));
+      results.push(result);
+      console.log(
+        `  auth-e2e: ${result.passed ? "passed" : "FAILED"} in ${result.seconds}s${result.note ? ` (${result.note})` : ""}`,
+      );
     }
     if (jobs.includes("clean-checkout")) {
       await timed("clean-checkout", () => runCleanCheckoutJob(copy, join(logs, "clean-checkout.log")));

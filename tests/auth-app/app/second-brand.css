@@ -1,0 +1,15 @@
+/*
+ * A second brand for the accessibility checks (FR-030): the consumer test's "Beta Product" colors, which pass
+ * `core-platform brand check`, scoped so they apply only with the auth_brand cookie.
+ */
+:root[data-brand="beta"] {
+  --primary: #15803d;
+  --primary-foreground: #ffffff;
+  --chart-1: #16a34a;
+}
+
+:root[data-brand="beta"] .dark,
+:root[data-brand="beta"].dark {
+  --primary: #86efac;
+  --primary-foreground: #052e16;
+}
