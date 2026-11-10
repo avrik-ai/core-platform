@@ -1,0 +1,63 @@
+/**
+ * `pnpm test:auth-e2e`: the authentication screens against the test app and a real database (research R18). Set
+ * DATABASE_URL to a Postgres server whose user can create databases; the tests use their own database on it.
+ */
+import { defineConfig, devices } from "@playwright/test";
+
+import { join, resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "../..");
+const port = Number(process.env.AUTH_E2E_PORT ?? 3100);
+/** Where sso.spec.ts runs its mock OIDC identity provider. */
+export const IDP_PORT = 3199;
+const server = new URL(process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/postgres");
+server.pathname = "/core_platform_auth_e2e";
+const mailFile = join(root, "tests/.tmp/auth-e2e-mail.jsonl");
+
+// Tests read emails from the file the test app's consoleMailer writes.
+process.env.CORE_PLATFORM_MAIL_FILE = mailFile;
+process.env.AUTH_E2E_DATABASE_URL = server.toString();
+
+const viewport = { width: 1920, height: 947 };
+const app = "tests/auth-app";
+
+export default defineConfig({
+  testDir: ".",
+  testMatch: "*.spec.ts",
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 1 : 0,
+  reporter: "list",
+  use: { baseURL: `http://localhost:${port}`, trace: "retain-on-failure", viewport },
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"], viewport } },
+    { name: "firefox", use: { ...devices["Desktop Firefox"], viewport }, grep: /@cross-browser/ },
+    { name: "webkit", use: { ...devices["Desktop Safari"], viewport }, grep: /@cross-browser/ },
+  ],
+  webServer: {
+    command: [
+      "mkdir -p tests/.tmp",
+      "./node_modules/.bin/tsx tests/auth-e2e/prepare-db.ts",
+      process.env.AUTH_E2E_DEV
+        ? `./node_modules/.bin/next dev ${app} -p ${port}`
+        : `./node_modules/.bin/next build ${app} && ./node_modules/.bin/next start ${app} -p ${port}`,
+    ].join(" && "),
+    cwd: root,
+    url: `http://localhost:${port}/api/auth/ok`,
+    reuseExistingServer: !process.env.CI,
+    timeout: 300_000,
+    env: {
+      DATABASE_URL: server.toString(),
+      CORE_PLATFORM_MAIL_FILE: mailFile,
+      CORE_PLATFORM_BASE_URL: `http://localhost:${port}`,
+      CORE_PLATFORM_AUTH_SECRET: "auth-e2e-secret-that-is-at-least-32-characters",
+      // GitHub only, so the tests can check that unconfigured providers aren't offered.
+      CORE_PLATFORM_GITHUB_CLIENT_ID: "auth-e2e-github",
+      // The mock identity provider that sso.spec.ts starts on this port.
+      CORE_PLATFORM_TRUSTED_ORIGINS: `http://127.0.0.1:${IDP_PORT}`,
+      CORE_PLATFORM_GITHUB_CLIENT_SECRET: "auth-e2e-github-secret",
+      NEXT_TELEMETRY_DISABLED: "1",
+    },
+  },
+});

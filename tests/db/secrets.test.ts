@@ -12,16 +12,44 @@ describe("secrets in storage", () => {
   const database = migratedDatabase();
   const make = factories(database);
 
-  it("only key_prefix, key_hash and credential_ref can hold key or credential material", async () => {
+  it("holds key or credential material only in columns made for it", async () => {
     const columns = await database().query<{ name: string }>(`
       select table_name || '.' || column_name as name from information_schema.columns
        where table_schema = 'core_platform' and table_name not like '\\_\\_%'
          and (column_name ~ '(key|secret|credential|password|token)' or column_name like '%hash%')
        order by 1`);
+    // Each column is listed with why it's safe. A new one fails this test until someone adds it with a reason.
     expect(columns.map((column) => column.name)).toEqual([
-      "api_keys.key_hash",
-      "api_keys.key_prefix",
-      "cloud_accounts.credential_ref",
+      "accounts.access_token", // an identity provider's token, encrypted (account.encryptOAuthTokens, feature 003)
+      "accounts.access_token_expires_at", // a time
+      "accounts.id_token", // an identity provider's signed statement of who signed in; it can't call the provider
+      "accounts.password", // a scrypt hash (FR-003)
+      "accounts.refresh_token", // encrypted, like access_token
+      "accounts.refresh_token_expires_at", // a time
+      "api_keys.key_hash", // a SHA-256 (feature 003 research R13)
+      "api_keys.key_prefix", // the non-secret part
+      "cloud_accounts.credential_ref", // a reference to a secret store
+      "jwks.private_key", // encrypted with the auth secret (FR-026)
+      "jwks.public_key", // public
+      "org_domains.verification_token", // published in DNS by design
+      "rate_limits.key", // a source and path, not a secret
+      // The SCIM plugin's lookup keys: normalized copies of names and ids, for uniqueness and ordering.
+      "scim_connection_bindings.connection_key",
+      "scim_group_members.membership_key",
+      "scim_groups.display_name_key",
+      "scim_groups.external_id_key",
+      "scim_groups.order_key",
+      "scim_identity_tombstones.external_id_key",
+      "scim_projection_grants.grant_key",
+      "scim_tokens.token_hash", // a SHA-256 (FR-019)
+      "scim_tokens.token_prefix", // the non-secret part
+      "scim_users.connection_user_key",
+      "scim_users.external_id_key",
+      "scim_users.order_key",
+      "scim_users.user_name_key",
+      "sessions.token", // Better Auth's session token; the browser holds it in a signed cookie
+      "sign_in_failures.account_key", // an HMAC of an email
+      "team_scim_links.scim_token_id", // an id
     ]);
   });
 

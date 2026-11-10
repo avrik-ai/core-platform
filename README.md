@@ -18,7 +18,8 @@ pnpm ci:local
 
 It needs Docker and pnpm, takes about 10 minutes, and tests a copy of what git would commit. Run part of it with
 `--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `db` (database tests on Postgres 16
-and 18), `consumer`, `e2e`, `visual` and `clean-checkout`.
+and 18), `go` (the Go verifier, which needs Go 1.25 or later), `consumer`, `e2e`, `auth-e2e` (authentication screens
+against Postgres), `visual` and `clean-checkout`.
 
 ## Playground
 
@@ -116,6 +117,19 @@ Database tests run against real Postgres in a container with `pnpm test:db`, and
 
 [docs/database.md](docs/database.md) covers a product's drizzle-kit setup, foreign keys, deploy order, read-only access
 for Go and Python services, AWS Lambda, and how the schema changes between versions.
+
+## Authentication
+
+`@avrik/core-platform/server` signs people in with a password, Google, GitHub, Microsoft or their organization's SSO,
+and authenticates services with API keys, personal tokens and short-lived tokens. `@avrik/core-platform/platform` has
+the sign-in screens, and the `go/` module verifies tokens in Go. [docs/auth.md](docs/auth.md) covers mounting the
+handlers, the options, SSO and SCIM setup with the CLI, and verifying tokens in Go and Python.
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm auth-app` | The authentication test app on port 3100, against `DATABASE_URL` |
+| `pnpm test:auth-e2e` | The screens' end-to-end and accessibility tests against the test app |
+| `cd go && go test ./...` | The Go verifier, which needs Go 1.25 or later |
 
 ## Brand setup
 

@@ -1,0 +1,91 @@
+/**
+ * Email and password accounts (US1, FR-001 to FR-006): sign-up, verification, reset and email change, with the
+ * mailer, the links module and the SSO rule for email changes.
+ */
+import "server-only";
+
+import { APIError } from "better-auth/api";
+
+import { ssoRequiredDomain } from "./domains";
+import { changeEmailConfirmation, resetPasswordEmail, verificationEmail } from "./emails";
+import type { AuthEnvironment, AuthParts } from "./internals";
+import { trackLink } from "./links";
+
+type LinkData = { user: { id: string; email: string }; url: string; token: string };
+
+/** The claims of a Better Auth verification token, read without verifying it. Better Auth verifies it. */
+export function verificationClaims(token: string): {
+  email?: string;
+  updateTo?: string;
+  userId?: string;
+  requestType?: string;
+} {
+  try {
+    const payload = token.split(".")[1] ?? "";
+    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return {};
+  }
+}
+
+export function accountParts(environment: AuthEnvironment, parts: AuthParts) {
+  const { mailer, brand } = environment;
+
+  parts.options.push({
+    emailAndPassword: {
+      enabled: true,
+      // Also what keeps sign-up from revealing registered emails (research R6).
+      requireEmailVerification: true,
+      minPasswordLength: 12,
+      maxPasswordLength: 128,
+      disableSignUp: !environment.selfSignUp,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url, token }: LinkData) => {
+        await trackLink(environment, "reset-password", user.id, token);
+        await mailer.send(resetPasswordEmail(brand, { to: user.email, url }));
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      // An unverified person who signs in gets a fresh link, as the sign-in screen tells them.
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+      expiresIn: 60 * 60,
+      sendVerificationEmail: async ({ user, url, token }: LinkData) => {
+        await trackLink(environment, "verify-email", user.id, token);
+        await mailer.send(verificationEmail(brand, { to: user.email, url }));
+      },
+    },
+    user: {
+      changeEmail: {
+        enabled: true,
+        // Sent to the current address, which approves the change. The new address is then verified (spec edge case).
+        sendChangeEmailConfirmation: async ({ user, newEmail, url, token }: LinkData & { newEmail: string }) => {
+          await trackLink(environment, "change-email", user.id, token);
+          await mailer.send(changeEmailConfirmation(brand, { to: user.email, newEmail, url }));
+        },
+      },
+    },
+    // Reset tokens are stored as SHA-256 hashes, so the database holds no usable links.
+    verification: { storeIdentifier: "hashed" },
+  });
+
+  parts.before.push(async (ctx) => {
+    if (ctx.path === "/sign-up/email" && !environment.selfSignUp) {
+      throw new APIError("FORBIDDEN", { code: "SIGN_UP_DISABLED", message: "Sign-up needs an invitation." });
+    }
+    if (ctx.path === "/change-email" && typeof ctx.body?.newEmail === "string") {
+      const current = ctx.context.session?.user?.email as string | undefined;
+      const sso =
+        (current ? await ssoRequiredDomain(environment.db, current) : null) ??
+        (await ssoRequiredDomain(environment.db, ctx.body.newEmail));
+      if (sso) {
+        throw new APIError("FORBIDDEN", {
+          code: "SSO_REQUIRED",
+          message: "Your organization manages this email address through single sign-on.",
+        });
+      }
+    }
+  });
+}

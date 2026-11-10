@@ -11,6 +11,7 @@ describe("selectJobs", () => {
 
   it("runs only the requested jobs, in the standard order", () => {
     expect(selectJobs(["--only=e2e,check,db"])).toEqual(["check", "db", "e2e"]);
+    expect(selectJobs(["--only=auth-e2e,go"])).toEqual(["go", "auth-e2e"]);
   });
 
   it("rejects an unknown job instead of silently skipping it", () => {

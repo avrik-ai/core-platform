@@ -4,6 +4,62 @@
 
 ```ts
 
+import { JSX } from 'react';
+import { ReactNode } from 'react';
+
+// @public
+export type AuthScreenPaths = {
+    signIn: string;
+    signUp: string;
+    verifyEmail: string;
+    forgotPassword: string;
+    resetPassword: string;
+    chooseOrg: string;
+    noOrg: string;
+};
+
+// @public
+export type AuthScreenProps = {
+    authBasePath?: string;
+    afterSignInPath?: string;
+    paths?: Partial<AuthScreenPaths>;
+};
+
+// @public
+export function ChooseOrgScreen(props: AuthScreenProps): JSX.Element;
+
+// @public
+export function ForgotPasswordScreen(props: AuthScreenProps): JSX.Element;
+
+// @public
+export function NoOrgScreen(props: AuthScreenProps): JSX.Element;
+
+// @public
+export function ResetPasswordScreen(props: AuthScreenProps): JSX.Element;
+
+// @public
+export function SignInScreen(props: SignInScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type SignInScreenProps = AuthScreenProps & {
+    providers?: SocialProvider[];
+    children?: ReactNode;
+};
+
+// @public
+export function SignUpScreen(props: SignUpScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type SignUpScreenProps = AuthScreenProps & {
+    selfSignUp?: boolean;
+};
+
+// @public
+export type SocialProvider = "google" | "github" | "microsoft";
+
+// @public
+export function VerifyEmailScreen(props: AuthScreenProps): JSX.Element;
+
 // (No @packageDocumentation comment for this package)
 
 ```

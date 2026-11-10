@@ -1,0 +1,159 @@
+/**
+ * Service account keys and personal tokens (US4, FR-022 to FR-022c, FR-025, research R13). Both live in feature 002's
+ * `api_keys`, as `acp_<8>_<32>`: the prefix finds the row, and only a SHA-256 of the whole key is stored, compared in
+ * constant time. This module has no Better Auth import, so the operator CLI can use it without bundling Better Auth.
+ */
+import "server-only";
+
+import { and, eq, isNotNull, sql } from "drizzle-orm";
+
+import type { CorePlatformDatabase } from "../../db/migrate";
+import { apiKeys, serviceAccounts } from "../../db/schema/access";
+import { apps } from "../../db/schema/apps";
+import { orgMembers, orgs, users } from "../../db/schema/identity";
+import { orgDomains } from "../../db/schema/sso";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+
+const LOWER = "abcdefghijklmnopqrstuvwxyz0123456789";
+const ALPHANUMERIC = `${LOWER}ABCDEFGHIJKLMNOPQRSTUVWXYZ`;
+const KEY_FORMAT = /^acp_([a-z0-9]{8})_([A-Za-z0-9]{32})$/;
+/** SCIM tokens look like keys, with their own prefix, so neither can be mistaken for the other. */
+const SCIM_FORMAT = /^scim_([a-z0-9]{8})_([A-Za-z0-9]{32})$/;
+/** A personal token in an SSO-required org stops working this long after its owner's last SSO sign-in (FR-022c). */
+export const SSO_FRESHNESS_DAYS = 30;
+
+function randomString(alphabet: string, length: number): string {
+  let value = "";
+  for (let index = 0; index < length; index++) value += alphabet[randomInt(alphabet.length)];
+  return value;
+}
+
+export function hashKey(key: string): string {
+  return createHash("sha256").update(key).digest("hex");
+}
+
+/** A new key: shown once, then only its prefix and hash are kept. 32 base62 characters is about 190 random bits. */
+export function generateKey(kind: "acp" | "scim" = "acp"): { key: string; prefix: string; hash: string } {
+  const prefix = `${kind}_${randomString(LOWER, 8)}`;
+  const key = `${prefix}_${randomString(ALPHANUMERIC, 32)}`;
+  return { key, prefix, hash: hashKey(key) };
+}
+
+/** The stored prefix of a well-formed key, or null. */
+export function parseKey(value: string): { prefix: string } | null {
+  const match = KEY_FORMAT.exec(value);
+  return match ? { prefix: `acp_${match[1]}` } : null;
+}
+
+/** The stored prefix of a well-formed SCIM token, or null. */
+export function parseScimToken(value: string): { prefix: string } | null {
+  const match = SCIM_FORMAT.exec(value);
+  return match ? { prefix: `scim_${match[1]}` } : null;
+}
+
+export function hashesMatch(expected: string, actual: string): boolean {
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(actual, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Whether any of the org's verified domains requires SSO. */
+export async function orgRequiresSso(db: CorePlatformDatabase, orgId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: orgDomains.id })
+    .from(orgDomains)
+    .where(and(eq(orgDomains.orgId, orgId), eq(orgDomains.ssoRequired, true), isNotNull(orgDomains.verifiedAt)))
+    .limit(1);
+  return Boolean(row);
+}
+
+export type VerifiedCredential = {
+  keyId: string;
+  via: "api_key" | "personal_token";
+  orgId: string;
+  appId: string | null;
+  principal:
+    | { type: "user"; userId: string; email: string; name: string }
+    | { type: "service_account"; serviceAccountId: string; name: string };
+};
+
+/**
+ * The identity a key or personal token stands for, or null if it's malformed, unknown, revoked, expired, or its owner
+ * no longer has access: a removed or disabled service account, a removed or suspended person, a membership that has
+ * ended, a removed org or App, or a personal token in an SSO-required org that fails FR-022c.
+ */
+export async function verifyCredential(db: CorePlatformDatabase, value: string): Promise<VerifiedCredential | null> {
+  const parsed = parseKey(value);
+  if (!parsed) return null;
+  const [key] = await db.select().from(apiKeys).where(eq(apiKeys.keyPrefix, parsed.prefix));
+  // Hash anyway, so a missing key takes as long as a wrong one.
+  const hash = hashKey(value);
+  if (!key || !hashesMatch(key.keyHash, hash)) return null;
+  const now = new Date();
+  if (key.revokedAt || (key.expiresAt && key.expiresAt.getTime() <= now.getTime())) return null;
+
+  const [org] = await db.select({ removedAt: orgs.removedAt }).from(orgs).where(eq(orgs.id, key.orgId));
+  if (!org || org.removedAt) return null;
+  if (key.appId) {
+    const [app] = await db.select({ removedAt: apps.removedAt }).from(apps).where(eq(apps.id, key.appId));
+    if (!app || app.removedAt) return null;
+  }
+
+  let principal: VerifiedCredential["principal"];
+  if (key.serviceAccountId) {
+    const [account] = await db
+      .select({ name: serviceAccounts.name, status: serviceAccounts.status, removedAt: serviceAccounts.removedAt })
+      .from(serviceAccounts)
+      .where(eq(serviceAccounts.id, key.serviceAccountId));
+    if (!account || account.removedAt || account.status !== "active") return null;
+    principal = { type: "service_account", serviceAccountId: key.serviceAccountId, name: account.name };
+  } else if (key.userId) {
+    const [owner] = await db
+      .select({
+        email: users.email,
+        name: users.name,
+        status: users.status,
+        removedAt: users.removedAt,
+        membership: orgMembers.status,
+        lastSsoAt: orgMembers.lastSsoAt,
+      })
+      .from(users)
+      .innerJoin(orgMembers, and(eq(orgMembers.userId, users.id), eq(orgMembers.orgId, key.orgId)))
+      .where(eq(users.id, key.userId));
+    if (!owner || owner.removedAt || owner.status !== "active" || owner.membership !== "active") return null;
+    if (await orgRequiresSso(db, key.orgId)) {
+      const freshSince = now.getTime() - SSO_FRESHNESS_DAYS * 24 * 60 * 60 * 1000;
+      if (!key.createdWithSso || !owner.lastSsoAt || owner.lastSsoAt.getTime() < freshSince) return null;
+    }
+    principal = { type: "user", userId: key.userId, email: owner.email, name: owner.name };
+  } else {
+    return null;
+  }
+
+  // At most once a minute, so a busy key doesn't write on every request.
+  if (!key.lastUsedAt || now.getTime() - key.lastUsedAt.getTime() > 60_000) {
+    await db
+      .update(apiKeys)
+      .set({ lastUsedAt: now })
+      .where(
+        and(
+          eq(apiKeys.id, key.id),
+          sql`${apiKeys.lastUsedAt} is null or ${apiKeys.lastUsedAt} < ${now}::timestamptz - interval '1 minute'`,
+        ),
+      );
+  }
+  return {
+    keyId: key.id,
+    via: key.userId ? "personal_token" : "api_key",
+    orgId: key.orgId,
+    appId: key.appId,
+    principal,
+  };
+}
+
+/** An `Authorization: Bearer acp_…` value, if the request has one. */
+export function bearerKey(request: Request): string | null {
+  const header = request.headers.get("authorization") ?? "";
+  const match = /^Bearer\s+(acp_\S+)$/i.exec(header);
+  return match?.[1] ?? null;
+}

@@ -15,6 +15,10 @@ test-results/
 playwright-report/
 blob-report/
 
+# Go build and test output
+go/**/*.test
+go/**/*.out
+
 # local env files
 .env*.local
 

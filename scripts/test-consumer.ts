@@ -22,7 +22,7 @@ const DEV_DEPENDENCIES = JSON.parse(readFileSync(join(root, "package.json"), "ut
 >;
 const bin = (name: string) => join(root, "node_modules/.bin", name);
 const NOT_COPIED =
-  /(?:^|\/)(?:node_modules|\.next|e2e|brands|db|playwright\.config\.ts|assert-package\.ts|verdaccio\.yaml)$/;
+  /(?:^|\/)(?:node_modules|\.next|e2e|brands|db|server|playwright\.config\.ts|assert-package\.ts|verdaccio\.yaml)$/;
 
 function run(command: string, args: string[], cwd: string, env: Record<string, string> = {}) {
   console.log(`\n$ ${command} ${args.join(" ")}`);
@@ -254,6 +254,23 @@ async function main() {
       throw new Error(`The deploy script didn't load the package through tsx:\n${deploy.stdout}${deploy.stderr}`);
     }
     console.log("A deploy script loads migrateCorePlatform through tsx");
+
+    // Every build above also ran without better-auth, which only ./server needs. A product's auth setup type-checks
+    // once the optional Better Auth peers are installed (feature 003).
+    cpSync(join(root, "tests/consumer/server/auth.ts"), join(app, "lib/auth.ts"));
+    run(
+      "pnpm",
+      [
+        "add",
+        `better-auth@${DEV_DEPENDENCIES["better-auth"]}`,
+        `@better-auth/sso@${DEV_DEPENDENCIES["@better-auth/sso"]}`,
+        `@better-auth/scim@${DEV_DEPENDENCIES["@better-auth/scim"]}`,
+        `@types/pg@${DEV_DEPENDENCIES["@types/pg"]}`,
+      ],
+      app,
+    );
+    run("pnpm", ["exec", "tsc", "--noEmit", "--noUncheckedIndexedAccess", "--exactOptionalPropertyTypes"], app);
+    console.log("\nA server module using ./server type-checks with the Better Auth peers installed");
 
     console.log("\ntest-consumer: passed");
   } finally {

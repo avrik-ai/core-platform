@@ -5,8 +5,9 @@
  * Baselines: every released tag (v*), the merge base with main, and every earlier prefix of the current migrations.
  * History comes from CORE_PLATFORM_GIT_DIR when it's set, because `pnpm ci:local` tests a copy with no history.
  */
+import { is } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import type { PgTable } from "drizzle-orm/pg-core";
+import { PgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
 import { migrateCorePlatform } from "../../src/db/migrate.ts";
@@ -87,9 +88,11 @@ async function tableExists(database: TestDatabase, name: string) {
 /** Every row from before is still there, with every column it had unchanged. New columns may appear. */
 function expectRowsKept(before: RowSnapshot, after: RowSnapshot) {
   for (const [table, rows] of Object.entries(before)) {
-    const afterById = new Map((after[table] ?? []).map((row) => [row.id, row]));
+    // sign_in_failures is keyed by account_key rather than id.
+    const key = (row: Record<string, unknown>) => row.id ?? row.account_key;
+    const afterById = new Map((after[table] ?? []).map((row) => [key(row), row]));
     for (const row of rows) {
-      const now = afterById.get(row.id);
+      const now = afterById.get(key(row));
       expect(now, `${table} ${String(row.id)} after the upgrade`).toBeDefined();
       for (const [column, value] of Object.entries(row)) {
         if (column === "updated_at") continue;
@@ -154,14 +157,9 @@ async function expectOldDefinitionsWork(ref: string, database: TestDatabase) {
     const schema = (await import(join(copy, "src/db/schema/index.ts"))) as Record<string, unknown>;
     const db = drizzle(database.pool);
     for (const [name, table] of Object.entries(schema)) {
-      if (!table || typeof table !== "object" || !("getSQL" in table)) continue;
-      await expect(
-        db
-          .select()
-          .from(table as PgTable)
-          .limit(1),
-        `select from ${name}`,
-      ).resolves.toBeDefined();
+      // Only tables: the schema module also exports the corePlatform schema object.
+      if (!is(table, PgTable)) continue;
+      await expect(db.select().from(table).limit(1), `select from ${name}`).resolves.toBeDefined();
     }
   } finally {
     rmSync(copy, { recursive: true, force: true });

@@ -1,0 +1,353 @@
+/**
+ * createCorePlatformAuth: Better Auth configured for core-platform (contracts/server-auth.md, research R2 to R21).
+ * Better Auth reads and writes feature 002's `core_platform` tables through Drizzle; its CLI's `migrate` is never used.
+ */
+import "server-only";
+
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { eq, sql } from "drizzle-orm";
+
+import { newId } from "../../db/ids";
+import type { CorePlatformDatabase } from "../../db/migrate";
+import { sessions } from "../../db/schema/auth";
+import { users } from "../../db/schema/identity";
+import { accountParts } from "./accounts";
+import { auditParts } from "./auth-audit";
+import type { BrandEmailOptions } from "./emails";
+import type { RouteHandler } from "./internals";
+import { AUTH_SCHEMA, type AuthEnvironment, type AuthParts, type BetterAuthInstance, registerAuth } from "./internals";
+import { limitParts } from "./limits";
+import { linkParts } from "./links";
+import type { Mailer } from "./mailer";
+import { orgParts } from "./orgs";
+import { passwordParts } from "./passwords";
+import { scimParts } from "./scim";
+import { sessionExpired } from "./session-limits";
+import { socialParts } from "./social";
+import { ssoParts } from "./sso";
+import { tokenParts } from "./tokens";
+
+export type CorePlatformAuthOptions = {
+  /** From @avrik/core-platform/db. */
+  db: CorePlatformDatabase;
+  /** The installation's URL, such as https://console.example.com. Also the token issuer (FR-027). */
+  baseURL: string;
+  /** At least 32 random characters. Signs cookies and encrypts signing keys. */
+  secret: string;
+  mailer: Mailer;
+  brand?: BrandEmailOptions;
+  /** Off by default, so only invited or provisioned people get accounts (FR-004). */
+  selfSignUp?: boolean;
+  socialProviders?: {
+    google?: { clientId: string; clientSecret: string };
+    github?: { clientId: string; clientSecret: string };
+    microsoft?: { clientId: string; clientSecret: string; tenantId?: string };
+  };
+  /** Defaults 8 and 24 hours (FR-006). */
+  session?: { idleHours?: number; maxHours?: number };
+  /** Origins allowed to call the browser endpoints, besides baseURL's own (FR-032). */
+  trustedOrigins?: string[];
+  /** Where the product mounts the screens. Defaults "/sign-in", "/choose-org" and "/no-org". */
+  pages?: { signIn?: string; chooseOrg?: string; noOrg?: string; verifyEmail?: string };
+  /**
+   * How to find the client's address for per-source rate limits. By default the single address in X-Forwarded-For is
+   * trusted, so behind a proxy, name the header it sets or the proxies to trust (docs/auth.md).
+   */
+  ipAddress?: { headers?: string[]; trustedProxies?: string[] };
+};
+
+type RouteHandlers = Record<"GET" | "POST" | "PUT" | "PATCH" | "DELETE", RouteHandler>;
+
+export type CorePlatformAuth = {
+  /** For the browser. Mount at app/api/auth/[...all]/route.ts: export const { GET, POST } = auth.handler */
+  handler: RouteHandlers;
+  /** For non-UI clients: token exchange, JWKS and SCIM. Mount at app/api/core-platform/v1/[...path]/route.ts */
+  apiHandler: RouteHandlers;
+  /** The underlying Better Auth instance, for advanced use. Its shape follows Better Auth's semver. */
+  betterAuth: unknown;
+};
+
+const HOUR = 60 * 60;
+
+function routeHandlers(handle: RouteHandler): RouteHandlers {
+  return { GET: handle, POST: handle, PUT: handle, PATCH: handle, DELETE: handle };
+}
+
+/** Fills a missing name from the email, since every platform user needs one (research R7). */
+export function nameForUser(name: unknown, email: string): string {
+  const cleaned = (typeof name === "string" ? name : "")
+    .replaceAll(/\p{Cc}/gu, "")
+    .trim()
+    .slice(0, 200)
+    .trim();
+  if (cleaned) return cleaned;
+  const local =
+    email
+      .split("@")[0]
+      ?.replaceAll(/\p{Cc}/gu, "")
+      .trim() ?? "";
+  return local.slice(0, 200) || "User";
+}
+
+function validate(options: CorePlatformAuthOptions) {
+  if (!options.secret || options.secret.length < 32) {
+    throw new Error("createCorePlatformAuth: `secret` must be at least 32 characters.");
+  }
+  const url = new URL(options.baseURL);
+  if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
+    throw new Error("createCorePlatformAuth: `baseURL` must use https outside local development (FR-032).");
+  }
+}
+
+/** The parts every installation has. Later features and stories add theirs in buildParts. */
+function buildParts(environment: AuthEnvironment): AuthParts {
+  const parts: AuthParts = {
+    before: [],
+    after: [],
+    options: [],
+    databaseHooks: { userCreateBefore: [], userCreateAfter: [], sessionCreateBefore: [], sessionCreateAfter: [] },
+    apiRoutes: [],
+    orgEntryChecks: [],
+    ssoUrlFor: async () => null,
+    credentialResolvers: [],
+  };
+
+  // Session limits run before every endpoint, so an expired session is gone before Better Auth refreshes it.
+  parts.before.push(async (ctx) => {
+    const token = await ctx.getSignedCookie(ctx.context.authCookies.sessionToken.name, ctx.context.secret);
+    if (!token) return;
+    const [row] = await environment.db
+      .select({ id: sessions.id, createdAt: sessions.createdAt, expiresAt: sessions.expiresAt })
+      .from(sessions)
+      .where(eq(sessions.token, token));
+    if (row && sessionExpired(row, environment.limits, new Date())) {
+      await environment.db.delete(sessions).where(eq(sessions.id, row.id));
+    }
+  });
+
+  parts.databaseHooks.userCreateBefore.push(async (user) => ({
+    ...user,
+    name: nameForUser(user.name, String(user.email ?? "")),
+  }));
+
+  // A name is optional at sign-up; the hook above fills it in (research R7).
+  parts.before.push(async (ctx) => {
+    if (ctx.path === "/sign-up/email" && typeof ctx.body?.name !== "string") {
+      return { context: { body: { ...ctx.body, name: "" } } };
+    }
+  });
+
+  // Removed and suspended people can't sign in (FR-007, spec edge case). They get the same answer as a wrong
+  // password, and no session is created for them by any other route either.
+  parts.before.push(async (ctx) => {
+    if (ctx.path !== "/sign-in/email" || typeof ctx.body?.email !== "string") return;
+    const [user] = await environment.db
+      .select({ status: users.status, removedAt: users.removedAt })
+      .from(users)
+      .where(sql`lower(${users.email}) = ${ctx.body.email.trim().toLowerCase()}`);
+    if (user && (user.removedAt || user.status !== "active")) {
+      throw new APIError("UNAUTHORIZED", { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
+    }
+  });
+  parts.databaseHooks.sessionCreateBefore.push(async (session) => {
+    const [user] = await environment.db
+      .select({ status: users.status, removedAt: users.removedAt })
+      .from(users)
+      .where(eq(users.id, String(session.userId)));
+    // A user our connection can't see yet is being created in this transaction, so can't be removed.
+    if (!user) return session;
+    return user.removedAt || user.status !== "active" ? false : session;
+  });
+
+  // US1: passwords, links, limits and audit.
+  accountParts(environment, parts);
+  linkParts(environment, parts);
+  passwordParts(parts);
+  limitParts(environment, parts);
+  auditParts(environment, parts);
+
+  // US6: SSO, before social sign-in's email check, since SSO vouches for the email.
+  ssoParts(environment, parts);
+
+  // US2: social sign-in.
+  socialParts(environment, parts);
+
+  // US3: several orgs.
+  orgParts(environment, parts);
+
+  // US4: short-lived tokens, and API keys and personal tokens in authenticateRequest.
+  tokenParts(environment, parts);
+
+  // US7: SCIM provisioning.
+  scimParts(environment, parts);
+
+  return parts;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
+}
+
+/** Lists that every module adds to, rather than replaces. */
+const ADDITIVE_LISTS = new Set(["plugins", "disabledPaths"]);
+
+/** Merges plain objects at every level, and concatenates ADDITIVE_LISTS. Anything else from `extra` replaces it. */
+function mergeInto(target: Record<string, unknown>, extra: Record<string, unknown>) {
+  for (const [key, value] of Object.entries(extra)) {
+    const current = target[key];
+    if (ADDITIVE_LISTS.has(key) && Array.isArray(current) && Array.isArray(value)) target[key] = [...current, ...value];
+    else if (isPlainObject(current) && isPlainObject(value)) target[key] = mergeInto({ ...current }, value);
+    else target[key] = value;
+  }
+  return target;
+}
+
+function mergeOptions(base: Record<string, unknown>, extra: Record<string, unknown>[]) {
+  return extra.reduce((merged, options) => mergeInto(merged, options), { ...base });
+}
+
+async function runChain<T extends Record<string, unknown>>(
+  steps: ((value: T, context: unknown) => Promise<T | false>)[],
+  value: T,
+  context: unknown,
+): Promise<T | false> {
+  let current = value;
+  for (const step of steps) {
+    const next = await step(current, context);
+    if (next === false) return false;
+    current = next;
+  }
+  return current;
+}
+
+/** The Better Auth options for these settings. Exported for the schema conformance test (tests/unit/auth-schema.test.ts). */
+export function betterAuthOptions(environment: AuthEnvironment, parts: AuthParts): Record<string, unknown> {
+  const { limits } = environment;
+  const base: Record<string, unknown> = {
+    appName: environment.brand?.name ?? "core-platform",
+    baseURL: environment.baseURL,
+    secret: environment.secret,
+    trustedOrigins: environment.trustedOrigins,
+    // Transactions keep multi-step writes atomic, and the SCIM plugin requires them.
+    database: drizzleAdapter(environment.db, { provider: "pg", schema: AUTH_SCHEMA, transaction: true }),
+    session: {
+      // Better Auth slides expiresAt by this much on activity. The absolute and idle limits are checked by the
+      // session-limits hook, from createdAt and from expiresAt minus this lifetime (research R4).
+      expiresIn: limits.maxMs / 1000,
+      updateAge: 15 * 60,
+      cookieCache: { enabled: false },
+      additionalFields: {
+        activeOrgId: { type: "string", required: false, input: false },
+        ssoProviderId: { type: "string", required: false, input: false },
+      },
+    },
+    account: { encryptOAuthTokens: true },
+    advanced: {
+      cookiePrefix: "core-platform",
+      // Better Auth skips its origin check when it detects a test runner. Setting it explicitly keeps the CSRF
+      // protection the same in tests and production (FR-032).
+      disableOriginCheck: false,
+      ...(environment.ipAddress
+        ? {
+            ipAddress: {
+              ...(environment.ipAddress.headers ? { ipAddressHeaders: environment.ipAddress.headers } : {}),
+              ...(environment.ipAddress.trustedProxies ? { trustedProxies: environment.ipAddress.trustedProxies } : {}),
+            },
+          }
+        : {}),
+      database: { generateId: () => newId() },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        let changes: Record<string, unknown> | undefined;
+        for (const hook of parts.before) {
+          const result = await hook(ctx);
+          if (!result) continue;
+          changes = { ...changes, ...result.context };
+          // Later hooks see the changed body.
+          if (result.context.body) (ctx as { body: unknown }).body = result.context.body;
+        }
+        return changes ? { context: changes } : undefined;
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        for (const hook of parts.after) await hook(ctx);
+      }),
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user: Record<string, unknown>, context: unknown) => {
+            const result = await runChain(parts.databaseHooks.userCreateBefore, user, context);
+            return result === false ? false : { data: result };
+          },
+          after: async (user: Record<string, unknown>, context: unknown) => {
+            for (const hook of parts.databaseHooks.userCreateAfter) await hook(user, context);
+          },
+        },
+      },
+      session: {
+        create: {
+          before: async (session: Record<string, unknown>, context: unknown) => {
+            const result = await runChain(parts.databaseHooks.sessionCreateBefore, session, context);
+            return result === false ? false : { data: result };
+          },
+          after: async (session: Record<string, unknown>, context: unknown) => {
+            for (const hook of parts.databaseHooks.sessionCreateAfter) await hook(session, context);
+          },
+        },
+      },
+    },
+  };
+  return mergeOptions(base, parts.options);
+}
+
+export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePlatformAuth {
+  validate(options);
+  const environment: AuthEnvironment = {
+    db: options.db,
+    baseURL: options.baseURL.replace(/\/$/, ""),
+    secret: options.secret,
+    mailer: options.mailer,
+    brand: options.brand,
+    selfSignUp: options.selfSignUp ?? false,
+    socialProviders: options.socialProviders ?? {},
+    trustedOrigins: options.trustedOrigins ?? [],
+    ipAddress: options.ipAddress,
+    limits: {
+      idleMs: (options.session?.idleHours ?? 8) * HOUR * 1000,
+      maxMs: (options.session?.maxHours ?? 24) * HOUR * 1000,
+    },
+    pages: {
+      signIn: options.pages?.signIn ?? "/sign-in",
+      chooseOrg: options.pages?.chooseOrg ?? "/choose-org",
+      noOrg: options.pages?.noOrg ?? "/no-org",
+      verifyEmail: options.pages?.verifyEmail ?? "/verify-email",
+    },
+    instance: {},
+  };
+  const parts = buildParts(environment);
+  const resolvedOptions = betterAuthOptions(environment, parts);
+  const instance = betterAuth(resolvedOptions as never) as unknown as BetterAuthInstance;
+  environment.instance.current = instance;
+
+  const apiPrefix = new URL("/api/core-platform/v1", environment.baseURL).pathname;
+  const auth: CorePlatformAuth = {
+    handler: routeHandlers((request) => instance.handler(request)),
+    apiHandler: routeHandlers(async (request) => {
+      const path = new URL(request.url).pathname.slice(apiPrefix.length);
+      const route = parts.apiRoutes.find((candidate) =>
+        candidate.path.endsWith("/*") ? path.startsWith(candidate.path.slice(0, -1)) : candidate.path === path,
+      );
+      if (!route) return Response.json({ code: "NOT_FOUND", message: "Not found" }, { status: 404 });
+      if (route.method !== "*" && route.method !== request.method) {
+        return Response.json({ code: "METHOD_NOT_ALLOWED", message: "Method not allowed" }, { status: 405 });
+      }
+      return route.handle(request);
+    }),
+    betterAuth: instance,
+  };
+  registerAuth(auth, { instance, environment, parts, options: resolvedOptions });
+  return auth;
+}

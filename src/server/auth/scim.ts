@@ -1,0 +1,246 @@
+/**
+ * SCIM 2.0 provisioning (US7, FR-019, FR-020, research R12), through @better-auth/scim. Each org's SCIM token is a
+ * connection whose provisioning domain is the org. The plugin keeps the directory in its own tables; after each change
+ * commits, this module brings the org's memberships and teams in line with them. (The plugin's projection callback runs
+ * inside its transaction, where our separate connection can't see a person it has just created.)
+ */
+import "server-only";
+
+import { scim } from "@better-auth/scim";
+import { isAPIError } from "better-auth/api";
+import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+
+import type { CorePlatformDatabase } from "../../db/migrate";
+import { sessions } from "../../db/schema/auth";
+import { orgMembers, users } from "../../db/schema/identity";
+import {
+  scimGroupMembers,
+  scimGroups,
+  scimIdentityTombstones,
+  scimTokens,
+  scimUsers,
+  teamScimLinks,
+} from "../../db/schema/scim";
+import { orgDomains } from "../../db/schema/sso";
+import { teamMembers, teams } from "../../db/schema/teams";
+import { recordAuthEvent } from "./audit";
+import { hashesMatch, hashKey, parseScimToken } from "./credentials";
+import { emailDomain } from "./domains";
+import type { AuthEnvironment, AuthParts } from "./internals";
+
+const ALL_SCOPES = ["scim.users.read", "scim.users.write", "scim.groups.read", "scim.groups.write"] as const;
+
+/** The org and connection a SCIM token belongs to, or null if it's malformed, unknown or revoked (FR-019). */
+export async function verifyScimToken(db: CorePlatformDatabase, token: string) {
+  const parsed = parseScimToken(token);
+  if (!parsed) return null;
+  const [row] = await db.select().from(scimTokens).where(eq(scimTokens.tokenPrefix, parsed.prefix));
+  if (!row || !hashesMatch(row.tokenHash, hashKey(token)) || row.revokedAt) return null;
+  return { id: row.id, orgId: row.orgId };
+}
+
+type Change = { action: string; details: Record<string, unknown> };
+
+/** Brings one connection's memberships and teams in line with the plugin's directory. Returns what changed. */
+export async function reconcileConnection(db: CorePlatformDatabase, connection: { id: string; orgId: string }) {
+  const { id: connectionId, orgId } = connection;
+  const changes: Change[] = [];
+  const directory = await db
+    .select({ scimUserId: scimUsers.id, userId: scimUsers.userId, active: scimUsers.active })
+    .from(scimUsers)
+    .where(eq(scimUsers.connectionId, connectionId));
+  const deleted = await db
+    .select({ userId: scimIdentityTombstones.userId })
+    .from(scimIdentityTombstones)
+    .where(eq(scimIdentityTombstones.connectionId, connectionId));
+  const activeUsers = new Set(directory.filter((entry) => entry.active).map((entry) => entry.userId));
+  const leaving = new Set([
+    ...directory.filter((entry) => !entry.active).map((entry) => entry.userId),
+    ...deleted.map((entry) => entry.userId).filter((userId) => !activeUsers.has(userId)),
+  ]);
+
+  for (const userId of activeUsers) {
+    const added = await db
+      .insert(orgMembers)
+      .values({ orgId, userId, status: "active" })
+      .onConflictDoNothing()
+      .returning({ id: orgMembers.id });
+    if (added.length > 0) changes.push({ action: "platform:scim:user-provisioned", details: { userId } });
+  }
+  for (const userId of leaving) {
+    // Deleting the membership also deletes the person's team memberships, role assignments and personal tokens in
+    // this org (feature 002's foreign keys); sessions lose this as their current org (FR-020).
+    const removed = await db
+      .delete(orgMembers)
+      .where(and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, userId)))
+      .returning({ id: orgMembers.id });
+    await db
+      .update(sessions)
+      .set({ activeOrgId: null })
+      .where(and(eq(sessions.userId, userId), eq(sessions.activeOrgId, orgId)));
+    if (removed.length > 0) changes.push({ action: "platform:scim:user-deactivated", details: { userId } });
+  }
+
+  const groups = await db
+    .select({ id: scimGroups.id, displayName: scimGroups.displayName })
+    .from(scimGroups)
+    .where(eq(scimGroups.connectionId, connectionId));
+  const links = await db.select().from(teamScimLinks).where(eq(teamScimLinks.scimTokenId, connectionId));
+  for (const group of groups) {
+    const name = group.displayName.trim().slice(0, 200) || "SCIM group";
+    let teamId = links.find((link) => link.scimGroupId === group.id)?.teamId;
+    let changed = false;
+    if (teamId) {
+      const renamed = await db
+        .update(teams)
+        .set({ name })
+        .where(and(eq(teams.id, teamId), sql`${teams.name} <> ${name}`))
+        .returning({ id: teams.id });
+      changed = renamed.length > 0;
+    } else {
+      const [team] = await db
+        .insert(teams)
+        .values({ orgId, name: await freeTeamName(db, orgId, name), description: "Provisioned through SCIM." })
+        .returning({ id: teams.id });
+      teamId = String(team?.id);
+      await db.insert(teamScimLinks).values({ teamId, orgId, scimTokenId: connectionId, scimGroupId: group.id });
+      changed = true;
+    }
+    const wanted = (
+      await db
+        .select({ userId: scimUsers.userId })
+        .from(scimGroupMembers)
+        .innerJoin(scimUsers, eq(scimUsers.id, scimGroupMembers.scimUserId))
+        .where(and(eq(scimGroupMembers.groupId, group.id), eq(scimUsers.active, true)))
+    ).map((row) => row.userId);
+    if (wanted.length > 0) {
+      const added = await db
+        .insert(teamMembers)
+        .values(wanted.map((userId) => ({ teamId: teamId as string, orgId, userId })))
+        .onConflictDoNothing()
+        .returning({ id: teamMembers.id });
+      changed ||= added.length > 0;
+    }
+    const removed = await db
+      .delete(teamMembers)
+      .where(
+        and(eq(teamMembers.teamId, teamId), wanted.length > 0 ? notInArray(teamMembers.userId, wanted) : sql`true`),
+      )
+      .returning({ id: teamMembers.id });
+    changed ||= removed.length > 0;
+    if (changed) changes.push({ action: "platform:scim:group-synced", details: { teamId, scimGroupId: group.id } });
+  }
+  // A group deleted in the identity provider removes its team.
+  const gone = links.filter((link) => !groups.some((group) => group.id === link.scimGroupId));
+  if (gone.length > 0) {
+    const teamIds = gone.map((link) => link.teamId);
+    await db.delete(teamMembers).where(inArray(teamMembers.teamId, teamIds));
+    await db
+      .update(teams)
+      .set({ removedAt: new Date() })
+      .where(and(inArray(teams.id, teamIds), isNull(teams.removedAt)));
+    await db.delete(teamScimLinks).where(inArray(teamScimLinks.teamId, teamIds));
+    for (const link of gone)
+      changes.push({ action: "platform:scim:group-synced", details: { teamId: link.teamId, removed: true } });
+  }
+  return changes;
+}
+
+/** A team name that doesn't clash with one of the org's teams, since names are unique in an org. */
+async function freeTeamName(db: CorePlatformDatabase, orgId: string, name: string) {
+  for (let attempt = 1; attempt < 50; attempt++) {
+    const candidate = attempt === 1 ? name : `${name} (SCIM ${attempt})`.slice(0, 200);
+    const [clash] = await db
+      .select({ id: teams.id })
+      .from(teams)
+      .where(and(eq(teams.orgId, orgId), sql`lower(${teams.name}) = lower(${candidate})`, isNull(teams.removedAt)));
+    if (!clash) return candidate;
+  }
+  return `${name} (SCIM ${Date.now()})`.slice(0, 200);
+}
+
+export function scimParts(environment: AuthEnvironment, parts: AuthParts) {
+  const { db } = environment;
+  parts.options.push({
+    plugins: [
+      scim({
+        connections: [],
+        authentication: {
+          verifyBearerToken: async ({ token }) => {
+            const connection = await verifyScimToken(db, token);
+            if (!connection) return null;
+            await db.update(scimTokens).set({ lastUsedAt: new Date() }).where(eq(scimTokens.id, connection.id));
+            return {
+              connection: { id: connection.id, provisioningDomainId: connection.orgId },
+              credentialId: connection.id,
+              scopes: ALL_SCOPES,
+            };
+          },
+        },
+        identity: {
+          // An existing person is linked only when their email is in one of the org's verified domains, so one org's
+          // identity provider can't take over another org's people. Anyone else is created, which fails for an
+          // email someone outside those domains already has.
+          resolveUser: async ({ provisioningDomainId, resource }) => {
+            const email = resource.primaryEmail.trim().toLowerCase();
+            const [existing] = await db
+              .select({ id: users.id })
+              .from(users)
+              .where(and(sql`lower(${users.email}) = ${email}`, isNull(users.removedAt)));
+            if (!existing) return { action: "create" as const };
+            const [domain] = await db
+              .select({ id: orgDomains.id })
+              .from(orgDomains)
+              .where(
+                and(
+                  eq(orgDomains.orgId, provisioningDomainId),
+                  eq(orgDomains.domain, emailDomain(email)),
+                  sql`${orgDomains.verifiedAt} is not null`,
+                ),
+              );
+            return domain
+              ? { action: "link" as const, userId: existing.id, profile: "manage" as const }
+              : { action: "create" as const };
+          },
+        },
+      }),
+    ],
+    rateLimit: { customRules: { "/scim/v2/*": { window: 60, max: 600 } } },
+  });
+
+  // After each change commits, bring memberships and teams in line, and audit what changed (FR-020, FR-029).
+  parts.after.push(async (ctx) => {
+    if (!ctx.path.startsWith("/scim/v2/") || ctx.method === "GET") return;
+    const returned = ctx.context.returned;
+    if (isAPIError(returned) && returned.statusCode >= 400) return;
+    const token = /^Bearer\s+(\S+)$/i.exec(ctx.headers?.get("authorization") ?? "")?.[1];
+    const connection = token ? await verifyScimToken(db, token) : null;
+    if (!connection) return;
+    for (const change of await reconcileConnection(db, connection)) {
+      await recordAuthEvent(db, {
+        action: change.action,
+        kind: "admin_change",
+        orgId: connection.orgId,
+        actor: { type: "system", label: "SCIM" },
+        details: { ...change.details, scimTokenId: connection.id },
+      });
+    }
+  });
+
+  // The versioned API forwards SCIM to the plugin (contracts/http.md).
+  parts.apiRoutes.push({
+    method: "*",
+    path: "/scim/v2/*",
+    handle: async (request) => {
+      const instance = environment.instance.current;
+      if (!instance) throw new Error("Authentication isn't ready yet.");
+      const source = new URL(request.url);
+      const url = new URL(source.pathname.replace(/^.*\/api\/core-platform\/v1/, "/api/auth"), environment.baseURL);
+      url.search = source.search;
+      const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer();
+      return instance.handler(
+        new Request(url, { method: request.method, headers: request.headers, ...(body ? { body } : {}) }),
+      );
+    },
+  });
+}

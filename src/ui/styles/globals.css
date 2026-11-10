@@ -3,6 +3,8 @@
 @import "./vendor/shadcn-tailwind.css";
 
 @source "../**/*.{ts,tsx}";
+/* Platform screens (sign-in and the rest) ship in ./platform and use the same classes. */
+@source "../../platform/**/*.{ts,tsx}";
 
 @custom-variant dark (&:is(.dark *));
 

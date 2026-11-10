@@ -11,6 +11,8 @@ export const EXIT_CODES = {
   lockTimeout: 4,
   pending: 5,
   refused: 6,
+  /** The same for a record in another org as for a missing one (feature 003). */
+  notFound: 7,
 } as const;
 
 export const DB_USAGE = [

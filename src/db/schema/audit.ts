@@ -36,7 +36,7 @@ export const auditLog = corePlatform.table(
     check("audit_log_decision_allowed", sql`${t.decision} is null or ${t.decision} in ('allow', 'deny')`),
     check(
       "audit_log_decision_matches_kind",
-      sql`(${t.kind} = 'authorization' and ${t.decision} is not null) or (${t.kind} = 'admin_change' and ${t.decision} is null)`,
+      sql`(${t.kind} = 'authorization' and ${t.decision} is not null) or (${t.kind} in ('admin_change', 'authentication') and ${t.decision} is null)`,
     ),
     check("audit_log_app_needs_org", sql`${t.orgId} is not null or ${t.appId} is null`),
     check("audit_log_actor_id_required", sql`${t.actorType} = 'system' or ${t.actorId} is not null`),

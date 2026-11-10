@@ -36,6 +36,27 @@
       "when": 1794246949090,
       "tag": "0004_audit-append-only",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794277750595,
+      "tag": "0005_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794277751200,
+      "tag": "0006_auth-triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1794278439757,
+      "tag": "0007_scim",
+      "breakpoints": true
     }
   ]
 }

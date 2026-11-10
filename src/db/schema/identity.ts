@@ -1,6 +1,6 @@
 /** Users, orgs and org memberships (data-model.md). */
 import { sql } from "drizzle-orm";
-import { check, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import {
   corePlatform,
@@ -22,12 +22,17 @@ export const users = corePlatform.table(
     email: text("email").notNull(),
     name: text("name").notNull(),
     status: text("status", { enum: USER_STATUSES }).notNull().default("active"),
+    /** Better Auth's `emailVerified` (feature 003). */
+    emailVerified: boolean("email_verified").notNull().default(false),
+    /** Better Auth's `image`: a profile picture URL from an identity provider (feature 003). */
+    image: text("image"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
   },
   (t) => [
     maxLengthCheck("users_email_length", t.email, 320, 3),
+    maxLengthCheck("users_image_length", t.image, 2000),
     // Full address validation belongs to the authentication feature. Storage rejects values that can't be addresses.
     check("users_email_has_at", sql`strpos(${t.email}, '@') > 1`),
     oneOfCheck("users_status_allowed", t.status, USER_STATUSES),
@@ -66,6 +71,10 @@ export const orgMembers = corePlatform.table(
       .notNull()
       .references(() => users.id),
     status: text("status", { enum: ORG_MEMBER_STATUSES }).notNull().default("active"),
+    /** The last sign-in through one of the org's SSO providers. Personal tokens in SSO-required orgs read it (FR-022c). */
+    lastSsoAt: timestamp("last_sso_at", { withTimezone: true }),
+    /** When the person last made this their current org, so they land in it at their next sign-in (FR-011). */
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
