@@ -10,9 +10,10 @@ import { ReactElement } from 'react';
 import { ReactNode } from 'react';
 import { z } from 'zod';
 
-// @public (undocumented)
+// @public
 export function AccessProvider(props: {
     capabilities: Capabilities;
+    modules?: ModuleStates;
     children: ReactNode;
 }): JSX.Element;
 
@@ -354,6 +355,12 @@ export type ModuleSettingsTabProps = {
         fields: FieldProblem[];
     }>;
 };
+
+// @public
+export type ModuleStates = Record<string, {
+    state: "on" | "off" | "not-entitled";
+    label: string;
+}>;
 
 // @public (undocumented)
 export function MyAccessScreen(props?: SettingsProps): JSX.Element;
