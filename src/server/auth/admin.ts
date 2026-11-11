@@ -502,12 +502,41 @@ export async function addSsoProvider(
   ),
 ): Promise<void> {
   const data = parse(providerInput, input);
-  const { db, baseURL } = context;
+  const { db } = context;
   const [org] = await db
     .select({ id: orgs.id })
     .from(orgs)
     .where(and(eq(orgs.id, data.orgId), isNull(orgs.removedAt)));
   if (!org) throw notFound();
+  const values = await providerValues(context, data, input);
+  try {
+    await db.insert(ssoProviders).values(values);
+  } catch (error) {
+    const code = postgresCode(error);
+    if (code === "23505") throw new CorePlatformAdminError("taken", "An SSO connection with this id already exists.");
+    if (code === "23503")
+      throw new CorePlatformAdminError("invalid", "Each domain must be one of the organization's domains.");
+    throw error;
+  }
+  await audit(context, {
+    action: "platform:sso:provider-added",
+    orgId: data.orgId,
+    resourceType: "SsoProvider",
+    resourceId: data.providerId,
+    details: { protocol: "oidc" in input ? "oidc" : "saml", issuer: values.issuer, domains: data.domains },
+  });
+}
+
+/**
+ * A connection's stored row from its settings: OIDC endpoints read from the discovery document, or SAML endpoints from
+ * the metadata. Shared by adding and, in feature 007, changing a connection.
+ */
+export async function providerValues(
+  context: AdminContext,
+  data: { orgId: string; providerId: string; domains: string[] },
+  input: { oidc: OidcProviderConfig } | { saml: SamlProviderConfig },
+) {
+  const { db, baseURL } = context;
   let issuer: string;
   let oidcConfig: string | null = null;
   let samlConfig: string | null = null;
@@ -553,30 +582,23 @@ export async function addSsoProvider(
     .from(orgDomains)
     .where(and(eq(orgDomains.orgId, data.orgId), isNotNull(orgDomains.verifiedAt)));
   const verifiedDomains = new Set(verified.map((row) => row.domain));
-  try {
-    await db.insert(ssoProviders).values({
-      providerId: data.providerId,
-      organizationId: data.orgId,
-      issuer,
-      domain: data.domains.join(","),
-      oidcConfig,
-      samlConfig,
-      domainVerified: data.domains.every((domain) => verifiedDomains.has(domain)),
-    });
-  } catch (error) {
-    const code = postgresCode(error);
-    if (code === "23505") throw new CorePlatformAdminError("taken", "An SSO connection with this id already exists.");
-    if (code === "23503")
-      throw new CorePlatformAdminError("invalid", "Each domain must be one of the organization's domains.");
-    throw error;
-  }
-  await audit(context, {
-    action: "platform:sso:provider-added",
-    orgId: data.orgId,
-    resourceType: "SsoProvider",
-    resourceId: data.providerId,
-    details: { protocol: "oidc" in input ? "oidc" : "saml", issuer, domains: data.domains },
-  });
+  return {
+    providerId: data.providerId,
+    organizationId: data.orgId,
+    issuer,
+    domain: data.domains.join(","),
+    oidcConfig,
+    samlConfig,
+    domainVerified: data.domains.every((domain) => verifiedDomains.has(domain)),
+  };
+}
+
+/** Records an admin change to SSO settings, as the other functions here do (feature 007's connection updates). */
+export function auditSsoChange(
+  context: AdminContext,
+  event: { action: string; orgId: string; resourceType: string; resourceId: string; details?: Record<string, unknown> },
+) {
+  return audit(context, event);
 }
 
 /** Removes a connection. Sessions it created lose access to SSO-required orgs on their next request. */

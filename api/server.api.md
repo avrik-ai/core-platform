@@ -42,6 +42,19 @@ export type ActionDeclaration = {
 // @public (undocumented)
 export type ActionLevel = "read" | "write" | "admin" | "owner";
 
+// @public (undocumented)
+export function addDomain(access: Access, input: {
+    domain: string;
+}): Promise<OrgDomainRow>;
+
+// Warning: (ae-forgotten-export) The symbol "ConnectionInput" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function addSsoConnection(access: Access, input: {
+    id: string;
+    domains: string[];
+} & ConnectionInput): Promise<SsoConnectionRow[]>;
+
 // Warning: (ae-forgotten-export) The symbol "membersInput" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
@@ -195,6 +208,13 @@ export function cancelOrgDeletion(identity: RequestIdentity, directory: CorePlat
 export type Capabilities = {
     at: string;
     allowed: Record<string, boolean>;
+};
+
+// @public (undocumented)
+export type ConnectionCheck = {
+    name: string;
+    ok: boolean;
+    message: string;
 };
 
 // @public (undocumented)
@@ -409,6 +429,15 @@ export function createOrg(identity: RequestIdentity, directory: CorePlatformDire
 //
 // @public (undocumented)
 export const createRole: (access: Access, input: Parameters<typeof createRoleAs>[1]) => Promise<RoleSummary>;
+
+// @public
+export function createScimConnection(access: Access, input: {
+    name: string;
+}): Promise<{
+    id: string;
+    token: string;
+    baseUrl: string;
+}>;
 
 // Warning: (ae-forgotten-export) The symbol "createInput_3" needs to be exported by the entry point index.d.ts
 //
@@ -637,6 +666,9 @@ export function listMembers(access: Access, input?: z.input<typeof listInput>): 
 // @public (undocumented)
 export function listMyTokens(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<PersonalTokenRow[]>;
 
+// @public (undocumented)
+export function listOrgDomains(access: Access): Promise<OrgDomainRow[]>;
+
 // @public
 export function listOrgModules(access: Access): Promise<{
     moduleId: string;
@@ -654,6 +686,12 @@ export const listPermissionSets: (access: Access, input?: {
 export const listRoles: (access: Access, input?: {
     module?: string;
 }) => Promise<RoleSummary[]>;
+
+// @public (undocumented)
+export function listScimConnections(access: Access): Promise<ScimConnectionRow[]>;
+
+// @public (undocumented)
+export function listSsoConnections(access: Access): Promise<SsoConnectionRow[]>;
 
 // @public (undocumented)
 export function listTeams(access: Access, input?: {
@@ -816,6 +854,17 @@ export function orgDeletion(identity: RequestIdentity, directory: CorePlatformDi
 }>;
 
 // @public (undocumented)
+export type OrgDomainRow = {
+    domain: string;
+    verifiedAt: string | null;
+    ssoRequired: boolean;
+    record: {
+        name: string;
+        value: string;
+    };
+};
+
+// @public (undocumented)
 export type OrgSettings = {
     id: string;
     name: string;
@@ -826,6 +875,23 @@ export type OrgSettings = {
     accentColor: string | null;
     base: string;
 };
+
+// @public (undocumented)
+export type OrgTenant = {
+    id: string;
+    name: string;
+    slug: string;
+    edition: string;
+    createdAt: string;
+    owners: {
+        userId: string;
+        name: string;
+        email: string;
+    }[];
+};
+
+// @public (undocumented)
+export function orgTenant(access: Access): Promise<OrgTenant>;
 
 // @public (undocumented)
 export type OrgView = {
@@ -989,6 +1055,11 @@ export function removeApp(access: Access, input: {
 }): Promise<void>;
 
 // @public (undocumented)
+export function removeDomain(access: Access, input: {
+    domain: string;
+}): Promise<void>;
+
+// @public (undocumented)
 export function removeMember(access: Access, input: z.input<typeof changeInput>): Promise<void>;
 
 // @public (undocumented)
@@ -1001,6 +1072,11 @@ export const removeRole: (access: Access, input: {
     id: string;
     confirmAssignments: number;
 }) => Promise<void>;
+
+// @public (undocumented)
+export function removeSsoConnection(access: Access, input: {
+    id: string;
+}): Promise<void>;
 
 // @public
 export function removeTeam(access: Access, input: {
@@ -1100,6 +1176,11 @@ export function revokeMyToken(identity: RequestIdentity, directory: CorePlatform
 }): Promise<void>;
 
 // @public (undocumented)
+export function revokeScimConnection(access: Access, input: {
+    id: string;
+}): Promise<void>;
+
+// @public (undocumented)
 export type RoleSummary = {
     id: string;
     name: string;
@@ -1160,6 +1241,16 @@ export function scheduleOrgDeletion(access: Access, input: {
 }>;
 
 // @public (undocumented)
+export type ScimConnectionRow = {
+    id: string;
+    name: string;
+    prefix: string;
+    createdAt: string;
+    lastUsedAt: string | null;
+    revokedAt: string | null;
+};
+
+// @public (undocumented)
 export type SearchParams = Record<string, string | string[] | undefined>;
 
 // @public
@@ -1197,6 +1288,12 @@ export type SesMailerOptions = {
 };
 
 // @public
+export function setDomainSsoRequired(access: Access, input: {
+    domain: string;
+    required: boolean;
+}): Promise<void>;
+
+// @public
 export function setModuleEnabled(access: Access, input: {
     id: string;
     moduleId: string;
@@ -1223,6 +1320,16 @@ export function simulate(access: Access, input: {
 
 // @public (undocumented)
 export type SocialProviderId = "google" | "github" | "microsoft";
+
+// @public (undocumented)
+export type SsoConnectionRow = {
+    id: string;
+    protocol: "oidc" | "saml";
+    issuer: string;
+    domains: string[];
+    clientId: string | null;
+    base: string;
+};
 
 // @public (undocumented)
 export function suspendMember(access: Access, input: z.input<typeof changeInput>): Promise<MemberRow>;
@@ -1260,6 +1367,14 @@ export type TeamRow = {
     base: string;
 };
 
+// @public
+export function testSsoConnection(access: Access, input: {
+    id: string;
+}): Promise<{
+    ok: boolean;
+    checks: ConnectionCheck[];
+}>;
+
 // @public (undocumented)
 export const unassignRole: (access: Access, input: {
     id: string;
@@ -1293,10 +1408,32 @@ export function updateProfile(identity: RequestIdentity, directory: CorePlatform
 // @public (undocumented)
 export const updateRole: (access: Access, input: Parameters<typeof updateRoleAs>[1]) => Promise<RoleSummary>;
 
+// @public
+export function updateSsoConnection(access: Access, input: {
+    id: string;
+    domains: string[];
+    base: string;
+} & ({
+    kind: "oidc";
+    config: Omit<OidcProviderConfig, "clientSecret"> & {
+        clientSecret?: string;
+    };
+} | {
+    kind: "saml";
+    config: SamlProviderConfig;
+})): Promise<SsoConnectionRow[]>;
+
 // Warning: (ae-forgotten-export) The symbol "updateInput_3" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
 export function updateTeam(access: Access, input: z.input<typeof updateInput_3>): Promise<TeamDetail>;
+
+// Warning: (ae-forgotten-export) The symbol "SecurityOptions" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function verifyDomain(access: Access, input: {
+    domain: string;
+}, options?: SecurityOptions): Promise<OrgDomainRow>;
 
 // Warnings were encountered during analysis:
 //
@@ -1310,6 +1447,8 @@ export function updateTeam(access: Access, input: z.input<typeof updateInput_3>)
 // types/server/console/create-console.d.ts:31:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:54:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:74:5 - (ae-forgotten-export) The symbol "ConsoleRoute" needs to be exported by the entry point index.d.ts
+// types/server/security/sso.d.ts:38:5 - (ae-forgotten-export) The symbol "OidcProviderConfig" needs to be exported by the entry point index.d.ts
+// types/server/security/sso.d.ts:43:5 - (ae-forgotten-export) The symbol "SamlProviderConfig" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

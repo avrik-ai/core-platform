@@ -95,6 +95,13 @@ export function cedar(): CedarWasm {
 const SLOTS = new Map<string, { slot: string; used: number }>();
 let slotCount = 64;
 let tick = 0;
+/**
+ * The slot names' prefix, unique to this copy of the module. A Next.js server can load this module more than once (each
+ * route handler and page bundle may hold its own copy) while sharing one cedar-wasm instance, whose slots are global by
+ * name. Without a per-copy prefix, one copy's parse would replace policies another copy still maps to the same slot
+ * name, giving wrong decisions until the process restarts (found by feature 007's console tests).
+ */
+const SLOT_PREFIX = `core-platform-slot-${Math.random().toString(36).slice(2, 10)}`;
 
 export function configureSlots(count: number) {
   slotCount = Math.max(1, count);
@@ -110,7 +117,7 @@ function slotFor(key: string, policies: Record<string, string>): string {
   }
   let slot: string;
   if (SLOTS.size < slotCount) {
-    slot = `core-platform-slot-${SLOTS.size}`;
+    slot = `${SLOT_PREFIX}-${SLOTS.size}`;
   } else {
     const [oldestKey, oldest] = [...SLOTS.entries()].sort((a, b) => a[1].used - b[1].used)[0] as [
       string,

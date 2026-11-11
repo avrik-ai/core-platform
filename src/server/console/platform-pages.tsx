@@ -23,6 +23,8 @@ import {
   ProfileScreen,
 } from "../../platform/directory/settings-screens";
 import { TeamsScreen } from "../../platform/directory/teams-screen";
+import { OrgTenantScreen } from "../../platform/security/org-tenant-screen";
+import { SingleSignOnScreen } from "../../platform/security/single-sign-on-screen";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/index";
 import type { Access } from "../authz/access";
 import type { ConsoleInternals } from "./internals";
@@ -56,6 +58,14 @@ export const ADMIN_SCREENS: Record<string, AdminScreen> = {
   general: {
     capabilities: ["platform:org:delete", "platform:role:grant-any"],
     render: (_org, internals) => <OrgSettingsScreen customization={internals.brand.orgCustomization === true} />,
+  },
+  "org/tenant": {
+    capabilities: [],
+    render: (org) => <OrgTenantScreen paths={{ general: `/${org.slug}/admin/general` }} />,
+  },
+  "security/sso": {
+    capabilities: [],
+    render: (org) => <SingleSignOnScreen paths={{ tenant: `/${org.slug}/admin/org/tenant` }} />,
   },
   "org/users": {
     capabilities: ["platform:user:manage", "platform:role:assign", "platform:team:read"],

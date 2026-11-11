@@ -49,7 +49,7 @@ export const ADMIN_MENU: readonly AdminItem[] = [
     action: "platform:license:manage",
     provided: false,
   },
-  { group: "Organization", label: "Org tenant", path: "org/tenant", action: "platform:org:manage", provided: false },
+  { group: "Organization", label: "Org tenant", path: "org/tenant", action: "platform:org:manage", provided: true },
   { group: "Organization", label: "Users", path: "org/users", action: "platform:user:manage", provided: true },
   { group: "Organization", label: "Teams", path: "org/teams", action: "platform:team:manage", provided: true },
   {
@@ -81,7 +81,7 @@ export const ADMIN_MENU: readonly AdminItem[] = [
     label: "Single sign-on and SCIM",
     path: "security/sso",
     action: "platform:sso:manage",
-    provided: false,
+    provided: true,
   },
   {
     group: "Security",

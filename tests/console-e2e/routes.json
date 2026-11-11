@@ -114,6 +114,13 @@
     },
     {
       "kind": "admin",
+      "address": "/{org}/admin/org/tenant",
+      "module": null,
+      "action": "platform:org:manage",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
       "address": "/{org}/admin/org/users",
       "module": null,
       "action": "platform:user:manage",
@@ -152,6 +159,13 @@
       "address": "/{org}/admin/security/simulator",
       "module": null,
       "action": "platform:policy:read",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
+      "address": "/{org}/admin/security/sso",
+      "module": null,
+      "action": "platform:sso:manage",
       "at": "org"
     },
     {
@@ -299,7 +313,7 @@
       "label": "Org tenant",
       "path": "org/tenant",
       "action": "platform:org:manage",
-      "provided": false
+      "provided": true
     },
     {
       "group": "Organization",
@@ -356,7 +370,7 @@
       "label": "Single sign-on and SCIM",
       "path": "security/sso",
       "action": "platform:sso:manage",
-      "provided": false
+      "provided": true
     },
     {
       "group": "Security",

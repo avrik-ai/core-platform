@@ -208,7 +208,7 @@ export function ConsoleSidebar(props: ConsoleSidebarProps) {
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg" aria-label={`Account: ${props.user.name}`}>
+                <SidebarMenuButton size="lg">
                   <Avatar className="size-8 rounded-lg" aria-hidden="true">
                     <AvatarFallback className="rounded-lg">{initials(props.user.name)}</AvatarFallback>
                   </Avatar>

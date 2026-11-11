@@ -99,11 +99,15 @@ export function CommandPalette(props: { items: PaletteItem[]; orgSlug: string; a
         size="sm"
         className="text-muted-foreground gap-2 font-normal"
         onClick={() => setOpen(true)}
-        aria-label="Search pages, Apps and organizations"
       >
-        <SearchIcon />
-        <span className="hidden sm:inline">Search</span>
-        <Kbd className="hidden sm:inline-flex">⌘J</Kbd>
+        <SearchIcon aria-hidden="true" />
+        <span>
+          <span className="sr-only sm:not-sr-only">Search</span>
+          <span className="sr-only"> pages, Apps and organizations</span>
+        </span>
+        <Kbd className="hidden sm:inline-flex" aria-hidden="true">
+          ⌘J
+        </Kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Find a page, App or organization">
         <Command>

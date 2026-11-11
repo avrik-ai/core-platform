@@ -421,6 +421,17 @@ export type OrgSwitcherProps = {
 };
 
 // @public (undocumented)
+export function OrgTenantScreen(props?: OrgTenantScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type OrgTenantScreenProps = {
+    apiBase?: string;
+    paths?: {
+        general?: string;
+    };
+};
+
+// @public (undocumented)
 export type PaletteItem = {
     group: string;
     label: string;
@@ -471,6 +482,17 @@ export function SignUpScreen(props: SignUpScreenProps): JSX.Element;
 // @public (undocumented)
 export type SignUpScreenProps = AuthScreenProps & {
     selfSignUp?: boolean;
+};
+
+// @public (undocumented)
+export function SingleSignOnScreen(props?: SingleSignOnScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type SingleSignOnScreenProps = {
+    apiBase?: string;
+    paths?: {
+        tenant?: string;
+    };
 };
 
 // @public

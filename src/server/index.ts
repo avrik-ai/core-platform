@@ -182,3 +182,21 @@ export {
   type TeamRow,
   updateTeam,
 } from "./directory/teams";
+export type { ConnectionCheck } from "./security/connection-test";
+export { addDomain, listOrgDomains, type OrgDomainRow, removeDomain, verifyDomain } from "./security/domains";
+export {
+  createScimConnection,
+  listScimConnections,
+  revokeScimConnection,
+  type ScimConnectionRow,
+} from "./security/scim";
+export {
+  addSsoConnection,
+  listSsoConnections,
+  removeSsoConnection,
+  type SsoConnectionRow,
+  setDomainSsoRequired,
+  testSsoConnection,
+  updateSsoConnection,
+} from "./security/sso";
+export { type OrgTenant, orgTenant } from "./security/tenant";

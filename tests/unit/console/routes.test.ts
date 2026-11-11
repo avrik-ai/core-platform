@@ -34,7 +34,7 @@ describe("the menus (contracts/shell.md)", () => {
     expect(ADMIN_MENU.map((item) => [item.group, item.label, item.path, item.action, item.provided])).toEqual([
       ["General Settings", "General", "general", "platform:settings:manage", true],
       ["General Settings", "License and modules", "general/license", "platform:license:manage", false],
-      ["Organization", "Org tenant", "org/tenant", "platform:org:manage", false],
+      ["Organization", "Org tenant", "org/tenant", "platform:org:manage", true],
       ["Organization", "Users", "org/users", "platform:user:manage", true],
       ["Organization", "Teams", "org/teams", "platform:team:manage", true],
       ["Organization", "Apps", "org/apps", "platform:app:manage", true],
@@ -42,7 +42,7 @@ describe("the menus (contracts/shell.md)", () => {
       ["Security", "Roles", "security/roles", "platform:role:read", true],
       ["Security", "Policies", "security/policies", "platform:policy:manage", true],
       ["Security", "Policy simulator", "security/simulator", "platform:policy:read", true],
-      ["Security", "Single sign-on and SCIM", "security/sso", "platform:sso:manage", false],
+      ["Security", "Single sign-on and SCIM", "security/sso", "platform:sso:manage", true],
       ["Security", "Authentication", "security/authentication", "platform:auth:manage", false],
       ["Security", "Audit log", "security/audit", "platform:audit:read", false],
       ["Cloud Settings", "Cloud accounts", "cloud/accounts", "platform:cloudaccount:manage", false],

@@ -61,7 +61,7 @@ test("the second brand's name, tagline, favicon, fonts, theme and links are ever
   await signInFast(page, "owner");
   await page.goto("/demo/sales/home");
   await expect(page).toHaveTitle("Overview · Sales · Second Product");
-  await page.getByRole("button", { name: /Account:/ }).click();
+  await page.locator("[data-sidebar=footer]").getByRole("button").first().click();
   await expect(page.getByRole("menuitem", { name: "Documentation" })).toHaveAttribute(
     "href",
     "https://example.com/second/docs",
