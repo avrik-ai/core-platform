@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "../../../src/ui/styles/globals.css";
+
+/* The console's own files and its modules. The package stylesheet already covers the package's components. */
+@source "../**/*.{ts,tsx}";
+@source "../../modules/**/*.{ts,tsx}";

@@ -28,7 +28,7 @@ import {
   type CorePlatformDirectoryOptions,
   createCorePlatformDirectory,
 } from "../directory/create-directory";
-import { brandEmailOptions } from "./brand";
+import { brandEmailOptions, moduleAccents } from "./brand";
 import { probeFor } from "./gates";
 import { type ConsoleInternals, registerConsole } from "./internals";
 import { consoleProxy } from "./proxy";
@@ -139,6 +139,7 @@ export function createConsole(options: ConsoleOptions): Console {
     directory,
     authorization,
     reservedSlugs,
+    accents: moduleAccents(options.modules, options.brand),
     baseURL: options.auth.baseURL,
   };
   const api = async (request: Request) => {

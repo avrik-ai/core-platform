@@ -212,7 +212,13 @@ function buildShell(
         .filter((item) => can(item.action, "app"))
         .map((item) => link(item.label, `${appBase}/${module.id}/${item.page}`, item.icon));
       if (items.length)
-        modules.push({ id: module.id, label: module.label, icon: module.icon, accent: module.accent, items });
+        modules.push({
+          id: module.id,
+          label: module.label,
+          icon: module.icon,
+          accent: internals.accents[module.id],
+          items,
+        });
     }
   }
 

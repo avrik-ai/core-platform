@@ -21,6 +21,8 @@ export type ConsoleInternals = {
   /** The authorization declarations given to createCorePlatformAuthz, with each paid module's license. */
   authorization: ModuleAuthorization[];
   reservedSlugs: { org: string[]; app: string[] };
+  /** Each module's nav accent after the contrast check (research R13), or undefined for the console's own. */
+  accents: Record<string, string | undefined>;
   baseURL: string;
 };
 
