@@ -4,6 +4,8 @@
  */
 import "server-only";
 
+/** The connection settings addSsoConnection and updateSsoConnection take (feature 003's types). */
+export type { OidcProviderConfig, SamlProviderConfig } from "./auth/admin";
 export {
   type CorePlatformAuth,
   type CorePlatformAuthOptions,
@@ -76,6 +78,7 @@ export {
   consoleAccess,
   createConsole,
 } from "./console/create-console";
+export type { ConsoleRoute, RouteKind } from "./console/routes";
 export type {
   ConsoleContext,
   LandingPageProps,

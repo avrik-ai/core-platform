@@ -286,6 +286,15 @@ export type ConsoleOptions = {
     reservedPaths?: string[];
 };
 
+// @public
+export type ConsoleRoute = {
+    kind: RouteKind;
+    address: string;
+    module: string | null;
+    action: string | null;
+    at: "org" | "app" | null;
+};
+
 // @public (undocumented)
 export const copyRole: (access: Access, input: {
     id: string;
@@ -842,6 +851,14 @@ export type MyOrg = {
 export function myOrgs(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<MyOrg[]>;
 
 // @public (undocumented)
+export type OidcProviderConfig = {
+    issuer: string;
+    clientId: string;
+    clientSecret: string;
+    discoveryEndpoint?: string;
+};
+
+// @public (undocumented)
 export const orgCreationAllowed: (directory: CorePlatformDirectory) => boolean;
 
 // @public
@@ -1220,6 +1237,16 @@ export function rotateMyToken(identity: RequestIdentity, directory: CorePlatform
     } | undefined;
 }>;
 
+// Warning: (ae-forgotten-export) The symbol "RouteMatch" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type RouteKind = Exclude<RouteMatch["kind"], "not-found">;
+
+// @public (undocumented)
+export type SamlProviderConfig = {
+    metadata: string;
+};
+
 // Warning: (ae-forgotten-export) The symbol "saveInput" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -1446,9 +1473,6 @@ export function verifyDomain(access: Access, input: {
 // types/server/console/create-console.d.ts:29:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:31:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:54:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:74:5 - (ae-forgotten-export) The symbol "ConsoleRoute" needs to be exported by the entry point index.d.ts
-// types/server/security/sso.d.ts:38:5 - (ae-forgotten-export) The symbol "OidcProviderConfig" needs to be exported by the entry point index.d.ts
-// types/server/security/sso.d.ts:43:5 - (ae-forgotten-export) The symbol "SamlProviderConfig" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
