@@ -19,6 +19,17 @@ test.describe("the three gates", () => {
     expect((await page.goto("/demo/marketing/notes/notes"))?.status()).toBe(404);
   });
 
+  test("an editor creates a note, which opens at its own address @notes", async ({ page }) => {
+    await signInFast(page, "owner");
+    await page.goto("/demo/sales/notes/notes/new");
+    const title = `Created in the console ${Date.now()}`;
+    await page.getByLabel("Title").fill(title);
+    await page.getByLabel("Note").fill("Written by the end-to-end tests.");
+    await page.getByRole("button", { name: "Save note" }).click();
+    await page.waitForURL(/\/demo\/sales\/notes\/notes\/[0-9a-f-]{36}$/);
+    await expect(page.getByText(title).first()).toBeVisible();
+  });
+
   test("turning Notes off in an App hides it and makes its pages not found, on the next request @notes", async ({
     page,
   }) => {

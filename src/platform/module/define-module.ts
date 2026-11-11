@@ -82,6 +82,9 @@ export type Module = Readonly<
 /** Module ids that would shadow the shell's own App segments (research R4). */
 export const RESERVED_MODULE_IDS = ["home", "settings", "m"] as const;
 
+/** The App settings' built-in tabs, at /{org}/{app}/settings/{tab}, where a module's own settings tab would also be. */
+const BUILT_IN_SETTINGS_TABS = ["general", "members", "modules"] as const;
+
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 function compileAll<T extends object>(module: string, kind: string, entries: [string, T][]): (CompiledPattern & T)[] {
@@ -116,6 +119,12 @@ export function defineModule(declaration: ModuleDeclaration): Module {
   }
   if (declaration.accent !== undefined && !HEX.test(declaration.accent)) {
     throw new ConsoleDeclarationError(id, `the accent ${JSON.stringify(declaration.accent)} isn't a #rrggbb color.`);
+  }
+  if (app?.settings && (BUILT_IN_SETTINGS_TABS as readonly string[]).includes(id)) {
+    throw new ConsoleDeclarationError(
+      id,
+      `its settings tab would be at /settings/${id}, which is the App settings' own ${id} tab; choose another module id.`,
+    );
   }
   if (declaration.settingsTab && !app?.settings) {
     throw new ConsoleDeclarationError(id, "a custom settings tab needs settings declared in its App declaration.");

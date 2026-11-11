@@ -12,7 +12,7 @@ import { getSessionCookie } from "better-auth/cookies";
 
 import type { ConsoleInternals } from "./internals";
 
-/** Paths that establish identity, or aren't pages. They pass without a session. */
+/** Paths that establish identity, or aren't pages. They pass without a session, but still get the shell's headers. */
 const OPEN = [
   /^\/(?:sign-in|sign-up|verify-email|forgot-password|reset-password|choose-org|no-org)\/?$/,
   /^\/invite\//,
@@ -39,7 +39,9 @@ function next(request: NextRequest): NextResponse {
 
 export async function consoleProxy(_internals: ConsoleInternals, request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
-  if (OPEN.some((pattern) => pattern.test(pathname))) return withHeaders(NextResponse.next());
+  // The forwarded headers are set on every request, so a client's own x-core-platform-* headers never reach a page,
+  // including pages whose last segment has a dot.
+  if (OPEN.some((pattern) => pattern.test(pathname))) return next(request);
   if (getSessionCookie(request, { cookiePrefix: "core-platform" })) return next(request);
   const signIn = new URL("/sign-in", request.nextUrl);
   if (pathname !== "/") signIn.searchParams.set("callbackURL", `${pathname}${search}`);

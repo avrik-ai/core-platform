@@ -85,6 +85,21 @@ describe("resolveFor", () => {
     expect((await resolveAs(setup, member.person, `/${slug}/elsewhere/notes/items`)).outcome).toBe("not-found");
   });
 
+  it("sends someone whose last App became unreachable to the org, and is not found for any other App (FR-025)", async () => {
+    const { org, sales, member, slug } = await world();
+    await database().query("update core_platform.org_members set last_app_id = $1 where org_id = $2 and user_id = $3", [
+      sales.id,
+      org.id,
+      member.userId,
+    ]);
+    expect(await resolveAs(setup, member.person, `/${slug}/sales/notes/items`)).toMatchObject({
+      outcome: "redirect",
+      to: `/${slug}?notice=app-unavailable`,
+    });
+    expect((await resolveAs(setup, member.person, `/${slug}/marketing/notes/items`)).outcome).toBe("not-found");
+    expect((await resolveAs(setup, member.person, `/${slug}/elsewhere`)).outcome).toBe("not-found");
+  });
+
   it("allows a page the person's roles allow, and is not found for one they don't", async () => {
     const { org, sales, member, slug } = await world();
     await assign({ org: org.id, role: builtInRole("notes:viewer"), user: member.userId, app: sales.id });

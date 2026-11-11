@@ -102,8 +102,9 @@ describe("performance", () => {
     );
     const members = (
       await database().query<{ id: string }>(
-        "select user_id as id from core_platform.org_members where org_id = $1 order by user_id",
-        [orgId],
+        // Not the person being checked, who gets their own 5 roles below; a role twice would break the unique index.
+        "select user_id as id from core_platform.org_members where org_id = $1 and user_id <> $2 order by user_id",
+        [orgId, user.id],
       )
     ).map((row) => row.id);
     const assignments: unknown[][] = [];

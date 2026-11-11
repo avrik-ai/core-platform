@@ -38,6 +38,7 @@ import { verifyBackendCredential } from "./backend-credentials";
 import type { ResourceRef } from "./declarations";
 import { effectivePermissions, simulate } from "./explain";
 import type { AuthzInternals, AuthzRoute } from "./internals";
+import { orgChanged } from "./org-changed";
 import { loadBundle, readVersions } from "./snapshot";
 
 type Handler = (input: {
@@ -112,26 +113,7 @@ export function originAllowed(internals: AuthzInternals, request: Request): bool
   return allowed.includes(origin);
 }
 
-/** The header platform screens send inside the console shell: the org the page was rendered for (feature 007, R5). */
-export const ORG_HEADER = "x-core-platform-org";
-
-/**
- * Refuses a session request made from a page rendered for another org than the session's current one, such as a tab
- * left open after switching org in another tab, so it can't act on the wrong org (feature 007, research R5). Requests
- * without the header, from products and the test app, are unchanged.
- */
-export function orgChanged(identity: RequestIdentity, request: Request): Response | null {
-  const expected = request.headers.get(ORG_HEADER);
-  if (!expected || identity.via !== "session" || expected === identity.orgId) return null;
-  return json(
-    {
-      error: "org_changed",
-      code: "org-changed",
-      message: "This page is for another organization. Reload to continue.",
-    },
-    409,
-  );
-}
+export { ORG_HEADER, orgChanged } from "./org-changed";
 
 /** A route that needs a signed-in caller with a current org. */
 export function route(internals: AuthzInternals, method: string, path: string, handler: Handler): AuthzRoute {

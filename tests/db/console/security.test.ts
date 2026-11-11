@@ -176,6 +176,13 @@ describe("security server functions", () => {
 
     expect(await code(removeDomain(access, { domain }))).toBe("lockout");
     expect(await code(removeSsoConnection(access, { id }))).toBe("lockout");
+    // Taking the domain off its only connection would lock its members out just as removing the connection would.
+    const [current] = await listSsoConnections(access);
+    expect(
+      await code(
+        updateSsoConnection(access, { id, domains: [], kind: "oidc", config: oidc, base: current?.base ?? "" }),
+      ),
+    ).toBe("lockout");
 
     await setDomainSsoRequired(access, { domain, required: false });
     expect(await code(removeDomain(access, { domain }))).toBe("invalid");

@@ -180,11 +180,9 @@ const updateInput = z.object({
   base: z.string(),
 });
 
+/** Refuses an accent the console doesn't allow, or that fails contrast. Clearing it (null) is always allowed. */
 function refuseAccent(internals: DirectoryInternals, accent: string | null | undefined) {
-  if (accent === undefined || accent === null) {
-    if (accent === null && !internals.orgCustomization) throw accentInvalid("This console doesn't allow org colors.");
-    return;
-  }
+  if (accent === undefined || accent === null) return;
   if (!internals.orgCustomization) throw accentInvalid("This console doesn't allow org colors.");
   const problem = accentProblem(accent, internals.orgCustomization.backgrounds);
   if (problem) throw accentInvalid(problem);

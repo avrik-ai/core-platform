@@ -532,7 +532,7 @@ export type ConsoleOptions = {
     landing: Loader<LandingPageProps>;
     modules: Module[];
     database: CorePlatformDatabase;
-    auth: Omit<CorePlatformAuthOptions, "db" | "brand">;
+    auth: Omit<CorePlatformAuthOptions, "db" | "brand" | "pages">;
     directory?: Omit<CorePlatformDirectoryOptions, "modules" | "reservedSlugs">;
     reservedPaths?: string[];
     cloud?: Omit<CorePlatformCloudOptions, "paths">;

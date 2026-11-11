@@ -46,8 +46,8 @@ export type ConsoleOptions = {
   modules: Module[];
   /** A Drizzle node-postgres database, as features 003 to 005 take. */
   database: CorePlatformDatabase;
-  /** Feature 003's options, minus what the console provides. */
-  auth: Omit<CorePlatformAuthOptions, "db" | "brand">;
+  /** Feature 003's options, minus what the console provides: the identity pages are the console's own addresses. */
+  auth: Omit<CorePlatformAuthOptions, "db" | "brand" | "pages">;
   /** Feature 005's options, minus what the console provides. */
   directory?: Omit<CorePlatformDirectoryOptions, "modules" | "reservedSlugs">;
   /** Extra top-level segments org slugs can't use, such as a product's `public/` folders. */

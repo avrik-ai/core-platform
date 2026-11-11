@@ -112,6 +112,7 @@ export async function updateSsoConnection(
   }
   const domains = input.domains.map((domain) => domain.trim().toLowerCase());
   await requireVerified(context.db, orgId, domains);
+  await refuseStranding(context.db, orgId, input.id, domains);
   const settings: ConnectionInput =
     input.kind === "oidc"
       ? {
@@ -139,17 +140,26 @@ export async function updateSsoConnection(
   return listSsoConnections(access);
 }
 
-export async function removeSsoConnection(access: Access, input: { id: string }): Promise<void> {
-  const { orgId, context } = await authorizedContext(access, "platform:sso:manage");
-  const rows = await context.db.select().from(ssoProviders).where(eq(ssoProviders.organizationId, orgId));
-  const row = rows.find((candidate) => candidate.providerId === input.id);
+/**
+ * Refuses with `lockout` when the connection would stop serving a domain that requires single sign-on and that no other
+ * connection serves: by removing it (`kept` empty), or by changing its domains to `kept`.
+ */
+async function refuseStranding(
+  db: Parameters<typeof listSsoProviders>[0]["db"],
+  orgId: string,
+  providerId: string,
+  kept: readonly string[],
+) {
+  const rows = await db.select().from(ssoProviders).where(eq(ssoProviders.organizationId, orgId));
+  const row = rows.find((candidate) => candidate.providerId === providerId);
   if (!row) throw notFound();
-  const required = (await context.db.select().from(orgDomains).where(eq(orgDomains.orgId, orgId))).filter(
+  const required = (await db.select().from(orgDomains).where(eq(orgDomains.orgId, orgId))).filter(
     (domain) => domain.ssoRequired,
   );
   const stranded = required.filter(
     (domain) =>
       row.domain.split(",").includes(domain.domain) &&
+      !kept.includes(domain.domain) &&
       !rows.some((other) => other.id !== row.id && other.domain.split(",").includes(domain.domain)),
   );
   if (stranded.length > 0) {
@@ -158,6 +168,11 @@ export async function removeSsoConnection(access: Access, input: { id: string })
       `Single sign-on is required for ${stranded.map((domain) => domain.domain).join(", ")}, and this is its only connection. Stop requiring it first.`,
     );
   }
+}
+
+export async function removeSsoConnection(access: Access, input: { id: string }): Promise<void> {
+  const { orgId, context } = await authorizedContext(access, "platform:sso:manage");
+  await refuseStranding(context.db, orgId, input.id, []);
   await atomically(context, (tx) => removeSsoProvider(tx, { orgId, providerId: input.id }));
 }
 

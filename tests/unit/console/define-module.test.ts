@@ -82,6 +82,16 @@ describe("defineModule (feature 007, contracts/console.md)", () => {
     expect(refusal(fakeModule("notes", { accent: accent as `#${string}` })).problem).toMatch(/#rrggbb/);
   });
 
+  it.each(["general", "members", "modules"])(
+    "refuses the module id %s when the module has settings, whose tab the built-in one would hide",
+    async (id) => {
+      const { z } = await import("zod");
+      const app = appFor(id, { settings: { label: "Settings", schema: z.object({}), defaults: {} } });
+      expect(refusal(fakeModule(id, { app })).problem).toMatch(/settings tab/);
+      expect(() => defineModule(fakeModule(id, { app: appFor(id) }))).not.toThrow();
+    },
+  );
+
   it("refuses a custom settings tab without settings to edit", () => {
     const declaration = fakeModule("notes", { settingsTab: () => null });
     expect(refusal(declaration).problem).toMatch(/settings/);

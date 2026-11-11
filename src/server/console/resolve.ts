@@ -13,6 +13,7 @@ import { cache } from "react";
 
 import { and, eq } from "drizzle-orm";
 
+import { apps as appTable } from "../../db/schema/apps";
 import { orgMembers, orgs as orgTable } from "../../db/schema/identity";
 import type { IconComponent, Module } from "../../platform/module/define-module";
 import type { RequestIdentity } from "../auth/identity";
@@ -370,9 +371,21 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
   if (routeApp && !app) {
     // Someone whose current App became unreachable goes somewhere they can still reach (feature 005, FR-025). A shared
     // link to an App they can't reach is not found, so it reveals nothing (FR-010).
-    const wasCurrent = lastAppId !== null && !reachable.some((candidate) => candidate.id === lastAppId);
+    // Only the App they were last in counts, and only once they can't reach it.
+    let wasCurrent = false;
+    if (lastAppId !== null && !reachable.some((candidate) => candidate.id === lastAppId)) {
+      const [last] = await directoryInternalsOf(internals.directory)
+        .db.select({ id: appTable.id, slug: appTable.slug })
+        .from(appTable)
+        .where(and(eq(appTable.id, lastAppId), eq(appTable.orgId, found.id)))
+        .limit(1);
+      wasCurrent = last !== undefined && (last.slug === routeApp || last.id === routeApp);
+    }
     return wasCurrent ? { outcome: "redirect", to: `/${found.slug}?notice=app-unavailable` } : NOT_FOUND();
   }
+  // The org home usually just redirects into an App, so that's decided before the shell's checks.
+  const orgHome = route.kind === "org-home" ? await homeFor(orgAccess) : null;
+  if (orgHome?.kind === "app") return { outcome: "redirect", to: `/${found.slug}/${orgHome.slug}` };
   const navApp = app ?? reachable.find((candidate) => candidate.id === lastAppId) ?? null;
   const access = app ? createAccess(authz, identity, { appId: app.id }) : orgAccess;
   const checks = await shellChecks(internals, access, found.id, navApp);
@@ -404,7 +417,7 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
 
   switch (route.kind) {
     case "org-home": {
-      const home = await homeFor(orgAccess);
+      const home = orgHome ?? (await homeFor(orgAccess));
       if (home.kind === "app") return { outcome: "redirect", to: `/${found.slug}/${home.slug}` };
       const crumbs = [{ label: org.name }];
       if (home.kind === "no-access") {

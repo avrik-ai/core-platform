@@ -78,5 +78,7 @@ describe("org accent colors", () => {
     const error = await refusal(updateOrgSettings(access, { accentColor: "#1d4ed8", base }));
     expect(error.code).toBe("invalid");
     expect(error.detail?.fields?.[0]?.path).toBe("accentColor");
+    // Saving the settings as read, with no accent, still works there.
+    expect((await updateOrgSettings(access, { accentColor: null, base })).accentColor).toBeNull();
   });
 });

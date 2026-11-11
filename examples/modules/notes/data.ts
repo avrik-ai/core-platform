@@ -9,7 +9,7 @@ import { notFound } from "next/navigation";
 
 import { newId } from "@avrik/core-platform/db";
 import type { Access, ConsoleContext, ResourceRef } from "@avrik/core-platform/server";
-import { and, count, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 
 import { notesDb } from "./db/client";
 import { notebooks, noteRows } from "./db/schema";
@@ -98,17 +98,23 @@ export async function createNote(access: Access, appId: string, input: NoteInput
   return note;
 }
 
-/** The dashboard's numbers: notes in the App the person may read, and new notes per day for two weeks. */
+/**
+ * The dashboard's numbers: notes in the App the person may read, and of those, new notes per day for two weeks. Both
+ * count only what the person may read, so the chart doesn't reveal private notes.
+ */
 export async function noteStats(context: InApp) {
   const since = new Date(Date.now() - 13 * 86_400_000);
   since.setUTCHours(0, 0, 0, 0);
   const visible = await listNotes(context);
-  const days = await notesDb()
-    .select({ day: sql<string>`to_char(${noteRows.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`, n: count() })
+  const recent = await notesDb()
+    .select()
     .from(noteRows)
-    .where(and(eq(noteRows.appId, context.app.id), gte(noteRows.createdAt, since)))
-    .groupBy(sql`1`);
-  const byDay = new Map(days.map((row) => [row.day, Number(row.n)]));
+    .where(and(eq(noteRows.appId, context.app.id), gte(noteRows.createdAt, since)));
+  const byDay = new Map<string, number>();
+  for (const note of await context.access.filter("notes:note:read", recent, noteRef)) {
+    const day = note.createdAt.toISOString().slice(0, 10);
+    byDay.set(day, (byDay.get(day) ?? 0) + 1);
+  }
   const series = Array.from({ length: 14 }, (_, index) => {
     const day = new Date(since.getTime() + index * 86_400_000).toISOString().slice(0, 10);
     return { day: day.slice(5), notes: byDay.get(day) ?? 0 };
