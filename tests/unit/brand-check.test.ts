@@ -130,6 +130,8 @@ describe("checkBrandConfig (feature 007)", () => {
       exists,
     });
     expect(findings.map((finding) => finding.severity)).toEqual(["error", "warning", "error", "error"]);
-    expect(findings.map((finding) => finding.message).join(" ")).toMatch(/favicon[^]*--font-mono[^]*terms[^]*#fde047/);
+    expect(findings.map((finding) => finding.message).join(" ")).toMatch(
+      /favicon[\s\S]*--font-mono[\s\S]*terms[\s\S]*#fde047/,
+    );
   });
 });
