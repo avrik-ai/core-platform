@@ -25,6 +25,8 @@ export const demoModule = defineModuleAuthorization({
       },
     },
     Document: { label: "Document", description: "A document in a project." },
+    // The demo module's view of the cloud accounts available in an App (feature 006, task T015).
+    CloudAccount: { label: "Cloud account", description: "A cloud account the demo deploys to.", tags: false },
   },
   actions: {
     "demo:project:read": {
@@ -57,6 +59,12 @@ export const demoModule = defineModuleAuthorization({
       resourceType: "Document",
       level: "write",
     },
+    "demo:cloudaccount:deploy": {
+      label: "Deploy to cloud accounts",
+      description: "Use a cloud account available in the App to deploy.",
+      resourceType: "CloudAccount",
+      level: "write",
+    },
   },
   groups: {
     "demo:read-all": {
@@ -67,7 +75,7 @@ export const demoModule = defineModuleAuthorization({
   },
 });
 
-/** How the demo module appears in Apps (005 task T013): free, with a settings tab. */
+/** How the demo module appears in Apps (005 task T013): free, with a settings tab, and using cloud accounts (006). */
 export const demoApp = defineAppModule({
   id: "demo",
   label: "Demo",
@@ -80,6 +88,18 @@ export const demoApp = defineAppModule({
       notes: z.string().max(500).optional().describe("Notes"),
     }),
     defaults: { defaultEnvironment: "sandbox", maxProjects: 50 },
+  },
+  cloud: {
+    resourceType: "CloudAccount",
+    aws: {
+      permissions: [
+        {
+          actions: ["cloudformation:CreateStack", "cloudformation:DescribeStacks"],
+          label: "Deploy CloudFormation stacks",
+          description: "Create stacks and read their status.",
+        },
+      ],
+    },
   },
 });
 

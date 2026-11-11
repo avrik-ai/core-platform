@@ -190,3 +190,35 @@ export function expectWithin(label: string, started: number, limit: number) {
   console.log(`${label} (${test.info().project.name}): ${(elapsed / 1000).toFixed(1)} s`);
   expect(elapsed).toBeLessThan(limit);
 }
+
+/** A new 12-digit AWS account number. */
+export function awsAccount() {
+  return String(200_000_000_000 + Math.floor(Math.random() * 99_999_999_999));
+}
+
+/** Changes how a simulated AWS role answers from now on (006 research R16), through the test app's route. */
+export async function simulateRole(page: Page, roleArn: string, behavior: Record<string, unknown>) {
+  const response = await page.request.post("/api/test/cloud-simulator", { data: { roleArn, behavior } });
+  expect(response.status()).toBe(204);
+}
+
+/** Connects a simulated AWS account through the connect sheet, as a cloud admin (006 US1). Leaves its sheet open. */
+export async function connectThroughScreen(
+  page: Page,
+  input: { name: string; account: string; role?: string; apps?: string[] },
+) {
+  await page.goto("/admin/cloud/accounts");
+  await page.getByRole("button", { name: "Connect an account" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Name", { exact: true }).fill(input.name);
+  await sheet.getByLabel("AWS account number (optional)").fill(input.account);
+  if (input.apps?.length) {
+    await sheet.getByLabel("Only the Apps I choose").check();
+    for (const app of input.apps) await sheet.getByLabel(app, { exact: true }).check();
+  }
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await expect(sheet.getByText("External ID", { exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: "I've created the role" }).click();
+  await sheet.getByLabel("Role ARN").fill(`arn:aws:iam::${input.account}:role/${input.role ?? "avrik-access"}`);
+  await sheet.getByRole("button", { name: "Connect", exact: true }).click();
+}

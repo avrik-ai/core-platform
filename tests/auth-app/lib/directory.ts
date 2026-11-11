@@ -1,3 +1,3 @@
 import "server-only";
 
-export { directory } from "./authz";
+export { cloud, cloudSimulator, directory } from "./authz";

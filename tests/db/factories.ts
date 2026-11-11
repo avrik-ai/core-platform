@@ -67,7 +67,7 @@ export function factories(database: () => TestDatabase) {
         org_id: orgId,
         provider: "aws",
         external_id: unique("account"),
-        name: "Production",
+        name: unique("Production"),
         credential_ref: "secret://cloud/production",
         ...row,
       }),
