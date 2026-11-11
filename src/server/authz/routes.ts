@@ -12,8 +12,11 @@ import { z } from "zod";
 import { serviceAccounts } from "../../db/schema/access";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { teams } from "../../db/schema/teams";
+import type { RouteApi } from "../api/describe";
+import { type ErrorCode, errorResponse } from "../api/errors";
+import { limitOf, pageOf, wholeList } from "../api/paging";
 import { CorePlatformAdminError } from "../auth/admin";
-import { authenticateRequest, type RequestIdentity, unauthenticated } from "../auth/identity";
+import { authenticateRequest, unauthenticated } from "../auth/identity";
 import { internalsOf } from "../auth/internals";
 import { type Access, createAccess, notFoundResponse } from "./access";
 import { actorFor, assignRole, listAssignments, type PrincipalRef, requireAllowed, unassignRole } from "./admin";
@@ -33,6 +36,32 @@ import {
   savePermissionSet,
   updateRole,
 } from "./admin-sets";
+import {
+  assignBody,
+  assignmentPage,
+  assignmentSchema,
+  assignmentsQuery,
+  bundleSchema,
+  capabilitiesSchema,
+  createRoleBody,
+  decisionRecordSchema,
+  decisionsBody,
+  definitionSchema,
+  directorySchema,
+  effectivePermissionsSchema,
+  effectiveQuery,
+  explanationSchema,
+  idParams,
+  permissionSetDetailSchema,
+  permissionSetDraftSchema,
+  permissionSetPreviewSchema,
+  permissionSetSummarySchema,
+  roleSummarySchema,
+  rollbackBody,
+  savePermissionSetBody,
+  simulateBody,
+  updateRoleBody,
+} from "./api-schemas";
 import { BATCH_LIMIT, type DecisionRecord, recordDecisions } from "./audit";
 import { verifyBackendCredential } from "./backend-credentials";
 import type { ResourceRef } from "./declarations";
@@ -50,48 +79,39 @@ type Handler = (input: {
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
-/** Maps a refused admin action to its HTTP answer (contracts/http.md, "Common rules"). */
+/** Maps a refused admin action to its ErrorBody (contracts/http.md, "Common rules"; feature 008, research R9). */
 export function refusal(error: unknown): Response {
   if (!(error instanceof CorePlatformAdminError)) throw error;
+  const detail = error.detail ?? {};
   switch (error.code) {
     case "not-found":
       return notFoundResponse();
     case "invalid":
-      return json(
-        {
-          error: "invalid",
-          problems: error.detail?.problems ?? [error.message],
-          ...(error.detail?.fields ? { fields: error.detail.fields } : {}),
-          ...(error.detail?.reason ? { reason: error.detail.reason } : {}),
-        },
-        422,
-      );
-    case "stale":
-      return json({ error: "stale", message: error.message }, 409);
+      return errorResponse("invalid", error.message, {
+        problems: detail.problems ?? [error.message],
+        ...(detail.fields ? { fields: detail.fields } : {}),
+        ...(detail.field ? { field: detail.field } : {}),
+        // Feature 009: why a license key was refused.
+        ...(detail.reason ? { reason: detail.reason } : {}),
+      });
     case "taken":
-      return json(
-        { error: "taken", message: error.message, ...(error.detail?.field ? { field: error.detail.field } : {}) },
-        409,
-      );
+      return errorResponse("taken", error.message, detail.field ? { field: detail.field } : {});
+    case "escalation":
+      return errorResponse("escalation", error.message, { missing: detail.missing ?? [] });
+    case "stale":
     case "limit":
-      return json({ error: "limit", message: error.message }, 429);
     case "managed":
-      return json({ error: "managed", message: error.message }, 409);
+    case "provider-not-configured":
+    case "sso-required":
+    case "lockout":
+    // Feature 009's refusals (contracts/http.md, "New error codes").
     case "keys-disabled":
     case "seat-limit":
     case "app-limit":
     case "module-read-only":
-      return json({ error: error.code, message: error.message }, 409);
-    case "provider-not-configured":
-      return json({ error: "provider_not_configured", message: error.message }, 409);
-    case "sso-required":
-      return json({ error: "sso_required", message: error.message }, 403);
-    case "lockout":
-      return json({ error: "lockout", message: error.message }, 409);
-    case "escalation":
-      return json({ error: "escalation", message: error.message, missing: error.detail?.missing ?? [] }, 403);
+      return errorResponse(error.code.replaceAll("-", "_") as ErrorCode, error.message);
     default:
-      return json({ error: "invalid", problems: [error.message] }, 422);
+      return errorResponse("invalid", error.message, { problems: [error.message] });
   }
 }
 
@@ -122,14 +142,21 @@ export function originAllowed(internals: AuthzInternals, request: Request): bool
 export { ORG_HEADER, orgChanged } from "./org-changed";
 
 /** A route that needs a signed-in caller with a current org. */
-export function route(internals: AuthzInternals, method: string, path: string, handler: Handler): AuthzRoute {
+export function route(
+  internals: AuthzInternals,
+  method: string,
+  path: string,
+  handler: Handler,
+  api?: RouteApi,
+): AuthzRoute {
   return {
     method,
     path,
+    api,
     handle: async (request, params) => {
       const identity = await authenticateRequest(internals.auth, request);
       if (!identity) return unauthenticated();
-      if (!originAllowed(internals, request)) return json({ error: "forbidden_origin" }, 403);
+      if (!originAllowed(internals, request)) return errorResponse("forbidden_origin");
       const changed = orgChanged(identity, request);
       if (changed) return changed;
       if (!identity.orgId) return notFoundResponse();
@@ -197,39 +224,7 @@ function principalFrom(value: unknown): PrincipalRef {
 }
 
 const uuid = z.uuid();
-const uuidV7 = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-const policyIds = z.array(z.string().min(1).max(200)).max(1000);
-const resourceShape = z.object({
-  type: z.string().regex(/^[a-z][a-z0-9_]*::[A-Z][A-Za-z0-9]*$/),
-  id: z.string().min(1).max(200).optional(),
-});
-const recordSchema = z.object({
-  id: uuidV7,
-  org: uuid,
-  app: uuid.nullable().optional(),
-  at: z.iso.datetime({ offset: true }),
-  principal: z.object({ type: z.enum(["user", "service_account"]), id: uuid }),
-  action: z
-    .string()
-    .regex(/^[a-z][a-z0-9-]*:[a-z0-9:*-]+$/)
-    .max(200),
-  resource: resourceShape,
-  decision: z.enum(["allow", "deny"]),
-  policies: policyIds,
-  error: z.string().max(2000).nullable().optional(),
-  items: z
-    .array(
-      z.object({
-        resource: resourceShape.extend({ id: z.string().min(1).max(200) }),
-        decision: z.enum(["allow", "deny"]),
-        policies: policyIds,
-        error: z.string().max(2000).nullable().optional(),
-      }),
-    )
-    .min(1)
-    .max(200)
-    .optional(),
-});
+const recordSchema = decisionRecordSchema;
 
 /** The timestamp inside a UUIDv7, in milliseconds. */
 function uuidTime(id: string): number {
@@ -259,6 +254,15 @@ function backendRoutes(internals: AuthzInternals): AuthzRoute[] {
     {
       method: "GET",
       path: "/bundles/:orgId",
+      api: {
+        summary: "An org's authorization bundle, for a backend that decides locally",
+        description:
+          "Answers 304 when `If-None-Match` holds the bundle's current ETag. Backends poll this at least once a minute.",
+        auth: "backend",
+        params: z.object({ orgId: z.uuid() }),
+        responses: { 200: bundleSchema, 304: null },
+        errors: ["not_found"],
+      },
       handle: async (request, params) => {
         if (!(await verifyBackendCredential(internals.db, request))) return unauthenticated();
         const orgId = params.orgId as string;
@@ -279,6 +283,15 @@ function backendRoutes(internals: AuthzInternals): AuthzRoute[] {
     {
       method: "POST",
       path: "/decisions",
+      api: {
+        summary: "Record decisions a backend made, for the audit log",
+        description:
+          "All or nothing: one invalid record refuses the batch, and `problems` names each by its index. A resent record (the same id) counts once.",
+        auth: "backend",
+        body: decisionsBody,
+        responses: { 202: z.strictObject({ accepted: z.number().int().nonnegative() }) },
+        errors: ["invalid"],
+      },
       handle: async (request) => {
         const credential = await verifyBackendCredential(internals.db, request);
         if (!credential) return unauthenticated();
@@ -286,11 +299,15 @@ function backendRoutes(internals: AuthzInternals): AuthzRoute[] {
         try {
           body = await request.json();
         } catch {
-          return json({ error: "invalid", problems: [{ index: -1, reason: "The body must be JSON." }] }, 422);
+          return errorResponse("invalid", "The body must be JSON.", {
+            problems: [{ index: -1, reason: "The body must be JSON." }],
+          });
         }
         const records = (body as { records?: unknown })?.records;
         if (!Array.isArray(records) || records.length < 1 || records.length > 500) {
-          return json({ error: "invalid", problems: [{ index: -1, reason: "Send 1 to 500 records." }] }, 422);
+          return errorResponse("invalid", "Send 1 to 500 records.", {
+            problems: [{ index: -1, reason: "Send 1 to 500 records." }],
+          });
         }
         const now = Date.now();
         const problems: { index: number; reason: string }[] = [];
@@ -320,7 +337,9 @@ function backendRoutes(internals: AuthzInternals): AuthzRoute[] {
           if (!known.has(record.org)) problems.push({ index: record.index, reason: "unknown org" });
         });
         if (problems.length > 0)
-          return json({ error: "invalid", problems: problems.sort((a, b) => a.index - b.index) }, 422);
+          return errorResponse("invalid", "Some records aren't valid; nothing was recorded.", {
+            problems: problems.sort((a, b) => a.index - b.index),
+          });
 
         const userIds = [...new Set(parsed.filter((r) => r.principal.type === "user").map((r) => r.principal.id))];
         const accountIds = [
@@ -376,210 +395,462 @@ function backendRoutes(internals: AuthzInternals): AuthzRoute[] {
   ];
 }
 
+const READ: ErrorCode[] = ["not_found", "org_changed"];
+const CHANGE: ErrorCode[] = ["not_found", "invalid", "forbidden_origin", "org_changed"];
+
 export function registerRoutes(internals: AuthzInternals) {
   internals.routes.push(...backendRoutes(internals));
   internals.routes.push(
-    route(internals, "GET", "/definition", async () => json(definitionView(internals))),
-    route(internals, "GET", "/capabilities", async ({ access, url }) => {
-      const actions = (url.searchParams.get("actions") ?? "").split(",").filter(Boolean).slice(0, BATCH_LIMIT);
-      const app = url.searchParams.get("app");
-      const known = actions.filter((action) => internals.definition.actions.has(action));
-      const capabilities = await access.capabilities(
-        known,
-        app ? { type: "platform::App", id: app } : { type: "platform::Org" },
-      );
-      for (const action of actions) capabilities.allowed[action] ??= false;
-      return json(capabilities);
+    route(internals, "GET", "/definition", async () => json(definitionView(internals)), {
+      summary: "The installed modules' resource types, actions and groups",
+      auth: "any",
+      responses: { 200: definitionSchema },
+      errors: READ,
     }),
+    route(
+      internals,
+      "GET",
+      "/capabilities",
+      async ({ access, url }) => {
+        const actions = (url.searchParams.get("actions") ?? "").split(",").filter(Boolean).slice(0, BATCH_LIMIT);
+        const app = url.searchParams.get("app");
+        // An action that doesn't apply to the Org or App is false, as in production, not a developer's usage error.
+        const typeName = app ? "App" : "Org";
+        const known = actions.filter((action) =>
+          internals.definition.actions.get(action)?.resourceTypes.includes(typeName),
+        );
+        const capabilities = await access.capabilities(
+          known,
+          app ? { type: "platform::App", id: app } : { type: "platform::Org" },
+        );
+        for (const action of actions) capabilities.allowed[action] ??= false;
+        return json(capabilities);
+      },
+      {
+        summary: "Which of these actions the caller may take, in the org or one App",
+        auth: "any",
+        query: z.object({
+          actions: z.string().meta({ description: `Comma-separated action ids, at most ${BATCH_LIMIT}.` }),
+          app: z.uuid().optional().meta({ description: "Check in this App; the org when left out." }),
+        }),
+        responses: { 200: capabilitiesSchema },
+        errors: READ,
+      },
+    ),
     // People, teams, service accounts and Apps for the screens' pickers.
-    route(internals, "GET", "/directory", async ({ access, url }) => {
-      await requireAllowed(actorFor(access), "platform:role:read");
-      const orgId = access.identity.orgId as string;
-      const query = `%${(url.searchParams.get("q") ?? "")
-        .trim()
-        .toLowerCase()
-        .replaceAll(/[%_\\]/g, "")}%`;
-      const { db } = internals;
-      const [people, teamRows, accounts, appRows] = await Promise.all([
-        db
-          .select({ id: users.id, label: users.email, name: users.name })
-          .from(orgMembers)
-          .innerJoin(users, eq(users.id, orgMembers.userId))
-          .where(
-            and(
-              eq(orgMembers.orgId, orgId),
-              isNull(users.removedAt),
-              sql`(lower(${users.email}) like ${query} or lower(${users.name}) like ${query})`,
+    route(
+      internals,
+      "GET",
+      "/directory",
+      async ({ access, url }) => {
+        await requireAllowed(actorFor(access), "platform:role:read");
+        const orgId = access.identity.orgId as string;
+        const query = `%${(url.searchParams.get("q") ?? "")
+          .trim()
+          .toLowerCase()
+          .replaceAll(/[%_\\]/g, "")}%`;
+        const { db } = internals;
+        const [people, teamRows, accounts, appRows] = await Promise.all([
+          db
+            .select({ id: users.id, label: users.email, name: users.name })
+            .from(orgMembers)
+            .innerJoin(users, eq(users.id, orgMembers.userId))
+            .where(
+              and(
+                eq(orgMembers.orgId, orgId),
+                isNull(users.removedAt),
+                sql`(lower(${users.email}) like ${query} or lower(${users.name}) like ${query})`,
+              ),
+            )
+            .orderBy(users.email)
+            .limit(50),
+          db
+            .select({ id: teams.id, label: teams.name })
+            .from(teams)
+            .where(and(eq(teams.orgId, orgId), isNull(teams.removedAt), sql`lower(${teams.name}) like ${query}`))
+            .orderBy(teams.name)
+            .limit(50),
+          db
+            .select({ id: serviceAccounts.id, label: serviceAccounts.name })
+            .from(serviceAccounts)
+            .where(
+              and(
+                eq(serviceAccounts.orgId, orgId),
+                isNull(serviceAccounts.removedAt),
+                sql`lower(${serviceAccounts.name}) like ${query}`,
+              ),
+            )
+            .orderBy(serviceAccounts.name)
+            .limit(50),
+          appNames(db, orgId),
+        ]);
+        return json({
+          principals: [
+            ...people.map((p) => ({ type: "user", id: p.id, label: p.label, detail: p.name })),
+            ...teamRows.map((t) => ({ type: "team", id: t.id, label: t.label })),
+            ...accounts.map((a) => ({ type: "service_account", id: a.id, label: a.label })),
+          ],
+          apps: appRows,
+        });
+      },
+      {
+        summary: "People, teams, service accounts and Apps matching a search, for pickers",
+        auth: "any",
+        query: z.object({ q: z.string().optional() }),
+        responses: { 200: directorySchema },
+        errors: READ,
+      },
+    ),
+    // Every role and permission set the org can use, as one page (research R9).
+    route(
+      internals,
+      "GET",
+      "/roles",
+      async ({ access, url }) =>
+        json(
+          wholeList(
+            await listRoles(
+              access,
+              url.searchParams.get("module") ? { module: url.searchParams.get("module") as string } : {},
             ),
-          )
-          .orderBy(users.email)
-          .limit(50),
-        db
-          .select({ id: teams.id, label: teams.name })
-          .from(teams)
-          .where(and(eq(teams.orgId, orgId), isNull(teams.removedAt), sql`lower(${teams.name}) like ${query}`))
-          .orderBy(teams.name)
-          .limit(50),
-        db
-          .select({ id: serviceAccounts.id, label: serviceAccounts.name })
-          .from(serviceAccounts)
-          .where(
-            and(
-              eq(serviceAccounts.orgId, orgId),
-              isNull(serviceAccounts.removedAt),
-              sql`lower(${serviceAccounts.name}) like ${query}`,
-            ),
-          )
-          .orderBy(serviceAccounts.name)
-          .limit(50),
-        appNames(db, orgId),
-      ]);
-      return json({
-        principals: [
-          ...people.map((p) => ({ type: "user", id: p.id, label: p.label, detail: p.name })),
-          ...teamRows.map((t) => ({ type: "team", id: t.id, label: t.label })),
-          ...accounts.map((a) => ({ type: "service_account", id: a.id, label: a.label })),
-        ],
-        apps: appRows,
-      });
-    }),
-    route(internals, "GET", "/roles", async ({ access, url }) =>
-      json(
-        await listRoles(
-          access,
-          url.searchParams.get("module") ? { module: url.searchParams.get("module") as string } : {},
+          ),
         ),
-      ),
+      {
+        summary: "Every role the org can use, built-in and custom",
+        auth: "any",
+        query: z.object({ module: z.string().optional().meta({ description: "Only this module's built-in roles." }) }),
+        responses: { 200: pageOf(roleSummarySchema) },
+        errors: READ,
+      },
     ),
-    route(internals, "POST", "/roles", async ({ access, request }) => {
-      const body = await readJson(request);
-      return json(
-        await createRole(access, {
-          name: String(body.name ?? ""),
-          ...(typeof body.description === "string" ? { description: body.description } : {}),
-          scope: body.scope === "org" ? "org" : "app",
-          permissionSetIds: Array.isArray(body.permissionSetIds) ? body.permissionSetIds.map(String) : [],
-        }),
-        201,
-      );
-    }),
-    route(internals, "GET", "/roles/:id", async ({ access, params }) =>
-      json(await getRole(access, { id: params.id as string })),
+    route(
+      internals,
+      "POST",
+      "/roles",
+      async ({ access, request }) => {
+        const body = await readJson(request);
+        return json(
+          await createRole(access, {
+            name: String(body.name ?? ""),
+            ...(typeof body.description === "string" ? { description: body.description } : {}),
+            scope: body.scope === "org" ? "org" : "app",
+            permissionSetIds: Array.isArray(body.permissionSetIds) ? body.permissionSetIds.map(String) : [],
+          }),
+          201,
+        );
+      },
+      {
+        summary: "Create a custom role from permission sets",
+        auth: "any",
+        body: createRoleBody,
+        responses: { 201: roleSummarySchema },
+        errors: [...CHANGE, "taken"],
+      },
     ),
-    route(internals, "PATCH", "/roles/:id", async ({ access, params, request }) => {
-      const body = await readJson(request);
-      return json(
-        await updateRole(access, {
+    route(
+      internals,
+      "GET",
+      "/roles/:id",
+      async ({ access, params }) => json(await getRole(access, { id: params.id as string })),
+      {
+        summary: "A role",
+        auth: "any",
+        params: idParams,
+        responses: { 200: roleSummarySchema },
+        errors: READ,
+      },
+    ),
+    route(
+      internals,
+      "PATCH",
+      "/roles/:id",
+      async ({ access, params, request }) => {
+        const body = await readJson(request);
+        return json(
+          await updateRole(access, {
+            id: params.id as string,
+            ...(body.name !== undefined ? { name: String(body.name) } : {}),
+            ...(body.description !== undefined ? { description: String(body.description) } : {}),
+            ...(Array.isArray(body.permissionSetIds) ? { permissionSetIds: body.permissionSetIds.map(String) } : {}),
+          }),
+        );
+      },
+      {
+        summary: "Rename a custom role, or change its description or permission sets",
+        auth: "any",
+        params: idParams,
+        body: updateRoleBody,
+        responses: { 200: roleSummarySchema },
+        errors: [...CHANGE, "taken", "escalation", "lockout"],
+      },
+    ),
+    route(
+      internals,
+      "POST",
+      "/roles/:id/copy",
+      async ({ access, params, request }) => {
+        const body = await readJson(request);
+        return json(await copyRole(access, { id: params.id as string, name: String(body.name ?? "") }), 201);
+      },
+      {
+        summary: "Copy a role as a new custom role",
+        auth: "any",
+        params: idParams,
+        body: z.object({ name: z.string() }),
+        responses: { 201: roleSummarySchema },
+        errors: [...CHANGE, "taken"],
+      },
+    ),
+    route(
+      internals,
+      "DELETE",
+      "/roles/:id",
+      async ({ access, params, url }) => {
+        await removeRole(access, {
           id: params.id as string,
-          ...(body.name !== undefined ? { name: String(body.name) } : {}),
-          ...(body.description !== undefined ? { description: String(body.description) } : {}),
-          ...(Array.isArray(body.permissionSetIds) ? { permissionSetIds: body.permissionSetIds.map(String) } : {}),
+          confirmAssignments: intParam(url.searchParams.get("confirm")) ?? -1,
+        });
+        return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+      },
+      {
+        summary: "Remove a custom role and its assignments",
+        auth: "any",
+        params: idParams,
+        query: z.object({
+          confirm: z.coerce.number().int().min(0).meta({ description: "The number of assignments this removes." }),
         }),
-      );
-    }),
-    route(internals, "POST", "/roles/:id/copy", async ({ access, params, request }) => {
-      const body = await readJson(request);
-      return json(await copyRole(access, { id: params.id as string, name: String(body.name ?? "") }), 201);
-    }),
-    route(internals, "DELETE", "/roles/:id", async ({ access, params, url }) => {
-      await removeRole(access, {
-        id: params.id as string,
-        confirmAssignments: intParam(url.searchParams.get("confirm")) ?? -1,
-      });
-      return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
-    }),
-    route(internals, "GET", "/permission-sets", async ({ access, url }) => {
-      const kind = url.searchParams.get("kind");
-      return json(await listPermissionSets(access, kind === "role" || kind === "guardrail" ? { kind } : {}));
-    }),
-    route(internals, "GET", "/permission-sets/:id", async ({ access, params, url }) => {
-      const version = intParam(url.searchParams.get("version"));
-      return json(await getPermissionSet(access, { id: params.id as string, ...(version ? { version } : {}) }));
-    }),
-    route(internals, "POST", "/permission-sets/preview", async ({ access, request }) =>
-      json(await previewPermissionSet(access, (await readJson(request)) as PermissionSetDraft)),
+        responses: { 204: null },
+        errors: [...CHANGE, "lockout"],
+      },
     ),
-    route(internals, "PUT", "/permission-sets", async ({ access, request }) => {
-      const body = (await readJson(request)) as PermissionSetDraft & { baseVersion?: number | null };
-      return json(
-        await savePermissionSet(access, {
-          ...body,
-          baseVersion: typeof body.baseVersion === "number" ? body.baseVersion : null,
-        }),
-      );
-    }),
-    route(internals, "POST", "/permission-sets/:id/rollback", async ({ access, params, request }) => {
-      const body = await readJson(request);
-      return json(
-        await rollbackPermissionSet(access, {
-          id: params.id as string,
-          toVersion: Number(body.toVersion),
-          baseVersion: Number(body.baseVersion),
-        }),
-      );
-    }),
-    route(internals, "DELETE", "/permission-sets/:id", async ({ access, params }) => {
-      await removePermissionSet(access, { id: params.id as string });
-      return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
-    }),
+    route(
+      internals,
+      "GET",
+      "/permission-sets",
+      async ({ access, url }) => {
+        const kind = url.searchParams.get("kind");
+        return json(
+          wholeList(await listPermissionSets(access, kind === "role" || kind === "guardrail" ? { kind } : {})),
+        );
+      },
+      {
+        summary: "Every permission set and guardrail the org can use",
+        auth: "any",
+        query: z.object({ kind: z.enum(["role", "guardrail"]).optional() }),
+        responses: { 200: pageOf(permissionSetSummarySchema) },
+        errors: READ,
+      },
+    ),
+    route(
+      internals,
+      "GET",
+      "/permission-sets/:id",
+      async ({ access, params, url }) => {
+        const version = intParam(url.searchParams.get("version"));
+        return json(await getPermissionSet(access, { id: params.id as string, ...(version ? { version } : {}) }));
+      },
+      {
+        summary: "A permission set or guardrail, at its current or an earlier version",
+        auth: "any",
+        params: idParams,
+        query: z.object({ version: z.coerce.number().int().positive().optional() }),
+        responses: { 200: permissionSetDetailSchema },
+        errors: READ,
+      },
+    ),
+    route(
+      internals,
+      "POST",
+      "/permission-sets/preview",
+      async ({ access, request }) =>
+        json(await previewPermissionSet(access, (await readJson(request)) as PermissionSetDraft)),
+      {
+        summary: "Preview a permission set change: its summary, what changes, who it affects and any problems",
+        auth: "any",
+        body: permissionSetDraftSchema,
+        responses: { 200: permissionSetPreviewSchema },
+        errors: CHANGE,
+      },
+    ),
+    route(
+      internals,
+      "PUT",
+      "/permission-sets",
+      async ({ access, request }) => {
+        const body = (await readJson(request)) as PermissionSetDraft & { baseVersion?: number | null };
+        return json(
+          await savePermissionSet(access, {
+            ...body,
+            baseVersion: typeof body.baseVersion === "number" ? body.baseVersion : null,
+          }),
+        );
+      },
+      {
+        summary: "Create a permission set or guardrail, or save a new version of one",
+        auth: "any",
+        body: savePermissionSetBody,
+        responses: { 200: permissionSetDetailSchema },
+        errors: [...CHANGE, "taken", "stale", "escalation", "lockout"],
+      },
+    ),
+    route(
+      internals,
+      "POST",
+      "/permission-sets/:id/rollback",
+      async ({ access, params, request }) => {
+        const body = await readJson(request);
+        return json(
+          await rollbackPermissionSet(access, {
+            id: params.id as string,
+            toVersion: Number(body.toVersion),
+            baseVersion: Number(body.baseVersion),
+          }),
+        );
+      },
+      {
+        summary: "Save an earlier version of a permission set as its new current version",
+        auth: "any",
+        params: idParams,
+        body: rollbackBody,
+        responses: { 200: permissionSetDetailSchema },
+        errors: [...CHANGE, "taken", "stale", "escalation", "lockout"],
+      },
+    ),
+    route(
+      internals,
+      "DELETE",
+      "/permission-sets/:id",
+      async ({ access, params }) => {
+        await removePermissionSet(access, { id: params.id as string });
+        return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+      },
+      {
+        summary: "Remove a custom permission set or guardrail",
+        auth: "any",
+        params: idParams,
+        responses: { 204: null },
+        errors: [...CHANGE, "lockout"],
+      },
+    ),
   );
   internals.routes.push(
-    route(internals, "POST", "/simulate", async ({ access, request }) => {
-      const body = await readJson(request);
-      if (typeof body.action !== "string" || !body.resource || typeof body.resource !== "object") {
-        throw new CorePlatformAdminError("invalid", "Choose a principal, an action and a resource.");
-      }
-      return json(
-        await simulate(access, {
-          principal: principalFrom(body.principal),
-          action: body.action,
-          resource: body.resource as ResourceRef,
-        }),
-      );
-    }),
-    route(internals, "GET", "/effective", async ({ access, url }) => {
-      const principal = principalFrom({
-        type: url.searchParams.get("principalType"),
-        id: url.searchParams.get("principalId"),
-      });
-      const module = url.searchParams.get("module");
-      return json(
-        await effectivePermissions(access, {
-          principal,
-          appId: url.searchParams.get("app") || null,
-          ...(module ? { module } : {}),
-        }),
-      );
-    }),
+    route(
+      internals,
+      "POST",
+      "/simulate",
+      async ({ access, request }) => {
+        const body = await readJson(request);
+        if (typeof body.action !== "string" || !body.resource || typeof body.resource !== "object") {
+          throw new CorePlatformAdminError("invalid", "Choose a principal, an action and a resource.");
+        }
+        return json(
+          await simulate(access, {
+            principal: principalFrom(body.principal),
+            action: body.action,
+            resource: body.resource as ResourceRef,
+          }),
+        );
+      },
+      {
+        summary: "Simulate a decision for a principal, an action and a resource, with the reasons",
+        auth: "any",
+        body: simulateBody,
+        responses: { 200: explanationSchema },
+        errors: CHANGE,
+      },
+    ),
+    route(
+      internals,
+      "GET",
+      "/effective",
+      async ({ access, url }) => {
+        const principal = principalFrom({
+          type: url.searchParams.get("principalType"),
+          id: url.searchParams.get("principalId"),
+        });
+        const module = url.searchParams.get("module");
+        return json(
+          await effectivePermissions(access, {
+            principal,
+            appId: url.searchParams.get("app") || null,
+            ...(module ? { module } : {}),
+          }),
+        );
+      },
+      {
+        summary: "A principal's effective permissions, for the org or one App",
+        auth: "any",
+        query: effectiveQuery,
+        responses: { 200: effectivePermissionsSchema },
+        errors: [...READ, "invalid"],
+      },
+    ),
   );
   internals.routes.push(
-    route(internals, "GET", "/assignments", async ({ access, url }) => {
-      const type = url.searchParams.get("principalType");
-      const id = url.searchParams.get("principalId");
-      return json(
-        await listAssignments(access, {
-          ...(url.searchParams.get("role") ? { roleId: url.searchParams.get("role") as string } : {}),
-          ...(type && id ? { principal: { type: type as PrincipalRef["type"], id } } : {}),
-          ...(url.searchParams.get("app") ? { appId: url.searchParams.get("app") as string } : {}),
-          cursor: url.searchParams.get("cursor"),
-        }),
-      );
-    }),
-    route(internals, "POST", "/assignments", async ({ access, request }) => {
-      const body = await readJson(request);
-      const appId = body.appId === null || body.appId === undefined ? null : String(body.appId);
-      return json(
-        await assignRole(access, {
-          roleId: String(body.roleId ?? ""),
-          principal: principalFrom(body.principal),
-          appId,
-        }),
-        201,
-      );
-    }),
-    route(internals, "DELETE", "/assignments/:id", async ({ access, params }) => {
-      await unassignRole(access, { id: params.id as string });
-      return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
-    }),
+    route(
+      internals,
+      "GET",
+      "/assignments",
+      async ({ access, url }) => {
+        const type = url.searchParams.get("principalType");
+        const id = url.searchParams.get("principalId");
+        return json(
+          await listAssignments(access, {
+            ...(url.searchParams.get("role") ? { roleId: url.searchParams.get("role") as string } : {}),
+            ...(type && id ? { principal: { type: type as PrincipalRef["type"], id } } : {}),
+            ...(url.searchParams.get("app") ? { appId: url.searchParams.get("app") as string } : {}),
+            cursor: url.searchParams.get("cursor"),
+            limit: limitOf(url),
+          }),
+        );
+      },
+      {
+        summary: "Role assignments, by role, principal or App",
+        auth: "any",
+        query: assignmentsQuery,
+        responses: { 200: assignmentPage },
+        errors: READ,
+      },
+    ),
+    route(
+      internals,
+      "POST",
+      "/assignments",
+      async ({ access, request }) => {
+        const body = await readJson(request);
+        const appId = body.appId === null || body.appId === undefined ? null : String(body.appId);
+        return json(
+          await assignRole(access, {
+            roleId: String(body.roleId ?? ""),
+            principal: principalFrom(body.principal),
+            appId,
+          }),
+          201,
+        );
+      },
+      {
+        summary: "Assign a role to a user, team or service account, for the org or one App",
+        auth: "any",
+        body: assignBody,
+        responses: { 201: assignmentSchema },
+        errors: [...CHANGE, "taken", "escalation"],
+      },
+    ),
+    route(
+      internals,
+      "DELETE",
+      "/assignments/:id",
+      async ({ access, params }) => {
+        await unassignRole(access, { id: params.id as string });
+        return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+      },
+      {
+        summary: "Remove a role assignment",
+        auth: "any",
+        params: idParams,
+        responses: { 204: null },
+        errors: [...CHANGE, "lockout"],
+      },
+    ),
   );
 }

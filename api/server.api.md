@@ -67,6 +67,14 @@ export function addSsoConnection(access: Access, input: {
 // @public (undocumented)
 export function addTeamMembers(access: Access, input: z.input<typeof membersInput>): Promise<TeamDetail>;
 
+// @public
+export function applyAuditRetention(audit: CorePlatformAudit, options?: {
+    limit?: number | undefined;
+}): Promise<{
+    orgs: number;
+    removed: number;
+}>;
+
 // @public (undocumented)
 export type AppMemberRow = {
     principal: {
@@ -187,6 +195,99 @@ export type AttributeDeclaration = {
     }[];
 };
 
+// @public (undocumented)
+export type AuditExport = {
+    count: number;
+    stream: ReadableStream<Uint8Array>;
+    filename: string;
+};
+
+// Warning: (ae-forgotten-export) The symbol "CorePlatformAdminError" needs to be exported by the entry point index.d.ts
+//
+// @public
+export class AuditExportTooLargeError extends CorePlatformAdminError {
+    constructor(cap: number);
+}
+
+// @public (undocumented)
+export type AuditFilters = {
+    from?: string | undefined;
+    to?: string | undefined;
+    kind?: AuditKind | undefined;
+    actor?: {
+        type: "user" | "service_account" | "system";
+        id?: string | undefined;
+    } | undefined;
+    action?: string | undefined;
+    resourceType?: string | undefined;
+    resourceId?: string | undefined;
+    decision?: "allow" | "deny" | undefined;
+    appId?: string | undefined;
+    source?: string | undefined;
+};
+
+// @public (undocumented)
+export type AuditPage = {
+    items: AuditRecordSummary[];
+    next: string | null;
+    scope: "org" | {
+        apps: string[];
+    };
+};
+
+// @public (undocumented)
+export type AuditRecordDetail = AuditRecordSummary & {
+    reasons: {
+        role: string | null;
+        permissionSet: string | null;
+        rule: string | null;
+        effect: "allow" | "deny";
+    }[];
+    items: {
+        action: string;
+        resourceType: string;
+        resourceId: string;
+        allowed: boolean;
+        rules: string[];
+    }[];
+    details: Record<string, unknown>;
+};
+
+// @public (undocumented)
+export type AuditRecordSummary = {
+    id: string;
+    at: string;
+    kind: AuditKind;
+    actor: {
+        type: "user" | "service_account" | "system";
+        id: string | null;
+        label: string | null;
+    };
+    action: string;
+    actionLabel: string | null;
+    resource: {
+        type: string | null;
+        id: string | null;
+        label: string | null;
+    };
+    app: {
+        id: string;
+        name: string | null;
+    } | null;
+    decision: "allow" | "deny" | null;
+    source: string;
+    itemCount: number;
+};
+
+// @public (undocumented)
+export type AuditRetention = {
+    days: (typeof AUDIT_RETENTION_DAYS)[number] | null;
+    nextRunAfter: string | null;
+};
+
+// @public (undocumented)
+export type AuditRetentionDays = (typeof AUDIT_RETENTION_DAYS)[number];
+
 // @public
 export function authenticateRequest(auth: CorePlatformAuth, request: Request): Promise<RequestIdentity | null>;
 
@@ -268,6 +369,15 @@ export function checkCloudAccounts(cloud: object, input?: {
     unreachable: number;
 }>;
 
+// @public (undocumented)
+export function checkExpiringKeys(keys: CorePlatformKeys, options?: {
+    limit?: number | undefined;
+}): Promise<{
+    warned: number;
+    failed: number;
+    cleaned: number;
+}>;
+
 // @public
 export function cloudAccess(access: Access, input: {
     accountId: string;
@@ -287,7 +397,7 @@ export type CloudAccountDetails = CloudAccountSummary & {
 
 // @public (undocumented)
 export type CloudAccountList = {
-    accounts: CloudAccountSummary[];
+    items: CloudAccountSummary[];
     pending: CloudConnectionSummary[];
     next: string | null;
     canManage: boolean;
@@ -485,6 +595,8 @@ type Console_2 = {
     directory: CorePlatformDirectory;
     cloud: CorePlatformCloud | null;
     licensing: CorePlatformLicensing;
+    keys: CorePlatformKeys;
+    audit: CorePlatformAudit;
     RootLayout: (props: {
         children: ReactNode;
         className?: string;
@@ -565,6 +677,11 @@ export const copyRole: (access: Access, input: {
     id: string;
     name: string;
 }) => Promise<RoleSummary>;
+
+// @public (undocumented)
+export type CorePlatformAudit = {
+    directory: CorePlatformDirectory;
+};
 
 // @public (undocumented)
 export type CorePlatformAuth = {
@@ -677,6 +794,18 @@ export type CorePlatformDirectoryOptions = {
 };
 
 // @public (undocumented)
+export type CorePlatformKeys = {
+    directory: CorePlatformDirectory;
+};
+
+// @public (undocumented)
+export type CorePlatformKeysOptions = {
+    paths?: {
+        serviceAccounts?: string | undefined;
+    } | undefined;
+};
+
+// @public (undocumented)
 export type CorePlatformLicensing = {
     grant(input: {
         orgId: string;
@@ -714,6 +843,9 @@ export function createApp(access: Access, input: z.input<typeof createInput>): P
 export function createConsole(options: ConsoleOptions): Console_2;
 
 // @public (undocumented)
+export function createCorePlatformAudit(directory: CorePlatformDirectory): CorePlatformAudit;
+
+// @public (undocumented)
 export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePlatformAuth;
 
 // @public (undocumented)
@@ -724,6 +856,17 @@ export function createCorePlatformCloud(directory: CorePlatformDirectory, option
 
 // @public (undocumented)
 export function createCorePlatformDirectory(authz: CorePlatformAuthz, options?: CorePlatformDirectoryOptions): CorePlatformDirectory;
+
+// @public (undocumented)
+export function createCorePlatformKeys(directory: CorePlatformDirectory, options?: CorePlatformKeysOptions): CorePlatformKeys;
+
+// Warning: (ae-forgotten-export) The symbol "createInput_4" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export const createKey: (access: Access, serviceAccountId: string, input: z.input<typeof createInput_4>) => Promise<{
+    key: string;
+    summary: KeySummary;
+}>;
 
 // Warning: (ae-forgotten-export) The symbol "tokenInput" needs to be exported by the entry point index.d.ts
 //
@@ -763,6 +906,11 @@ export function createScimConnection(access: Access, input: {
     token: string;
     baseUrl: string;
 }>;
+
+// Warning: (ae-forgotten-export) The symbol "createInput_5" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export const createServiceAccount: (access: Access, input: z.input<typeof createInput_5>) => Promise<ServiceAccountSummary>;
 
 // Warning: (ae-forgotten-export) The symbol "createInput_3" needs to be exported by the entry point index.d.ts
 //
@@ -821,12 +969,21 @@ export type Explanation = {
 };
 
 // @public
+export function exportAuditRecords(access: Access, filters?: AuditFilters): Promise<AuditExport>;
+
+// @public
 export function getAccess(authz: object, scope?: RequestScope): Promise<Access>;
 
 // @public (undocumented)
 export function getApp(access: Access, input: {
     id: string;
 }): Promise<AppRow>;
+
+// @public
+export function getAuditRecord(access: Access, id: string): Promise<AuditRecordDetail>;
+
+// @public
+export function getAuditRetention(access: Access): Promise<AuditRetention>;
 
 // @public (undocumented)
 export function getCloudAccount(access: Access, input: {
@@ -897,6 +1054,9 @@ export const getRole: (access: Access, input: {
 }) => Promise<RoleSummary>;
 
 // @public (undocumented)
+export const getServiceAccount: (access: Access, id: string) => Promise<ServiceAccountDetails>;
+
+// @public (undocumented)
 export function getTeam(access: Access, input: {
     id: string;
 }): Promise<TeamDetail>;
@@ -958,6 +1118,26 @@ export type InviteResult = {
 // @public
 export type JsonWebKeySet = {
     keys: Record<string, unknown>[];
+};
+
+// @public (undocumented)
+export type KeyStatus = "active" | "expiring" | "overlap" | "expired" | "revoked" | "unusable";
+
+// @public (undocumented)
+export type KeySummary = {
+    id: string;
+    name: string;
+    prefix: string;
+    appId: string | null;
+    appName: string | null;
+    status: KeyStatus;
+    createdAt: string;
+    createdBy: string | null;
+    expiresAt: string | null;
+    lastUsedAt: string | null;
+    overlapEndsAt: string | null;
+    refusedLast24h: number;
+    lastRefusedHour: string | null;
 };
 
 // @public
@@ -1137,6 +1317,12 @@ export const listAssignments: (access: Access, input?: Parameters<typeof listAss
     next: string | null;
 }>;
 
+// @public
+export function listAuditRecords(access: Access, filters?: AuditFilters, page?: {
+    cursor?: string | null | undefined;
+    limit?: number | undefined;
+}): Promise<AuditPage>;
+
 // Warning: (ae-forgotten-export) The symbol "listInput" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -1176,6 +1362,11 @@ export const listRoles: (access: Access, input?: {
 
 // @public (undocumented)
 export function listScimConnections(access: Access): Promise<ScimConnectionRow[]>;
+
+// Warning: (ae-forgotten-export) The symbol "listInput_3" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export const listServiceAccounts: (access: Access, input?: z.input<typeof listInput_3>) => Promise<ServiceAccountList>;
 
 // @public (undocumented)
 export function listSsoConnections(access: Access): Promise<SsoConnectionRow[]>;
@@ -1368,6 +1559,7 @@ export type OrgSettings = {
     timezone: string | null;
     locale: string | null;
     accentColor: string | null;
+    auditRetentionDays: AuditRetentionDays | null;
     base: string;
 };
 
@@ -1535,6 +1727,15 @@ export type Profile = {
     locale: string | null;
 };
 
+// @public
+export class RateLimitedError extends Error {
+    constructor(retryAfter: number);
+    // (undocumented)
+    response(): Response;
+    // (undocumented)
+    readonly retryAfter: number;
+}
+
 // Warning: (ae-forgotten-export) The symbol "changeInput" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
@@ -1581,6 +1782,11 @@ export const removeRole: (access: Access, input: {
 }) => Promise<void>;
 
 // @public (undocumented)
+export const removeServiceAccount: (access: Access, id: string, input: {
+    confirmKeys: number;
+}) => Promise<void>;
+
+// @public (undocumented)
 export function removeSsoConnection(access: Access, input: {
     id: string;
 }): Promise<void>;
@@ -1603,6 +1809,11 @@ export type RequestIdentity = {
     orgId: string | null;
     appId: string | null;
     via: "session" | "api_key" | "personal_token" | "token";
+    credentialId?: string;
+    credentialLabel?: {
+        name: string;
+        prefix: string;
+    };
     sessionId?: string;
     ssoProviderId?: string;
     orgUnavailable?: boolean;
@@ -1683,6 +1894,9 @@ export function revokeInvitation(access: Access, input: {
 }): Promise<void>;
 
 // @public (undocumented)
+export const revokeKey: (access: Access, keyId: string) => Promise<KeySummary>;
+
+// @public (undocumented)
 export function revokeMyToken(identity: RequestIdentity, directory: CorePlatformDirectory, input: {
     id: string;
 }): Promise<void>;
@@ -1713,6 +1927,15 @@ export const rollbackPermissionSet: (access: Access, input: {
     toVersion: number;
     baseVersion: number;
 }) => Promise<PermissionSetDetail>;
+
+// Warning: (ae-forgotten-export) The symbol "rotateInput" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export const rotateKey: (access: Access, keyId: string, input: z.input<typeof rotateInput>) => Promise<{
+    key: string;
+    summary: KeySummary;
+    old: KeySummary;
+}>;
 
 // @public
 export function rotateMyToken(identity: RequestIdentity, directory: CorePlatformDirectory, input: {
@@ -1794,6 +2017,47 @@ export function searchPeopleForApp(access: Access, input: {
 })[]>;
 
 // @public
+export type ServiceAccountAssignment = {
+    id: string;
+    roleId: string;
+    roleName: string;
+    appId: string | null;
+    appName: string | null;
+};
+
+// @public (undocumented)
+export type ServiceAccountDetails = ServiceAccountSummary & {
+    keys: KeySummary[];
+    assignments: ServiceAccountAssignment[];
+    canManage: boolean;
+};
+
+// @public (undocumented)
+export type ServiceAccountList = {
+    items: ServiceAccountSummary[];
+    next: string | null;
+    canManageOrg: boolean;
+};
+
+// @public (undocumented)
+export type ServiceAccountSummary = {
+    id: string;
+    name: string;
+    description: string | null;
+    appId: string | null;
+    appName: string | null;
+    status: "active" | "disabled";
+    roles: {
+        roleName: string;
+        appName: string | null;
+    }[];
+    usableKeys: number;
+    lastUsedAt: string | null;
+    createdAt: string;
+    base: string;
+};
+
+// @public
 export type SesClient = {
     send(command: unknown): Promise<unknown>;
 };
@@ -1832,6 +2096,11 @@ export function setOrgLogo(access: Access, input: {
 export function setProfilePicture(identity: RequestIdentity, directory: CorePlatformDirectory, input: {
     image: Uint8Array | null;
 }): Promise<Profile>;
+
+// @public (undocumented)
+export const setServiceAccountStatus: (access: Access, id: string, input: {
+    status: "active" | "disabled";
+}) => Promise<ServiceAccountSummary>;
 
 // @public
 export function simulate(access: Access, input: {
@@ -1968,6 +2237,11 @@ export function updateProfile(identity: RequestIdentity, directory: CorePlatform
 // @public (undocumented)
 export const updateRole: (access: Access, input: Parameters<typeof updateRoleAs>[1]) => Promise<RoleSummary>;
 
+// Warning: (ae-forgotten-export) The symbol "updateInput_6" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export const updateServiceAccount: (access: Access, id: string, input: z.input<typeof updateInput_6>) => Promise<ServiceAccountSummary>;
+
 // @public
 export function updateSsoConnection(access: Access, input: {
     id: string;
@@ -2023,6 +2297,8 @@ export function verifyLicense(key: string, options: {
 
 // Warnings were encountered during analysis:
 //
+// types/server/audit/query.d.ts:30:5 - (ae-forgotten-export) The symbol "AuditKind" needs to be exported by the entry point index.d.ts
+// types/server/audit/retention.d.ts:15:5 - (ae-forgotten-export) The symbol "AUDIT_RETENTION_DAYS" needs to be exported by the entry point index.d.ts
 // types/server/auth/create-auth.d.ts:63:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:64:5 - (ae-forgotten-export) The symbol "Change" needs to be exported by the entry point index.d.ts
@@ -2033,11 +2309,11 @@ export function verifyLicense(key: string, options: {
 // types/server/cloud/providers/aws.d.ts:26:5 - (ae-forgotten-export) The symbol "AwsPartition" needs to be exported by the entry point index.d.ts
 // types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "ClientConfig" needs to be exported by the entry point index.d.ts
 // types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "AwsClient" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:27:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:29:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:31:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:33:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:67:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:29:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:31:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:33:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:35:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:73:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)

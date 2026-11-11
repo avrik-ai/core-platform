@@ -38,6 +38,17 @@ export const CLOUD_PENDING_LIMIT = 50;
 export const CLOUD_ACCOUNT_LIMIT = 500;
 export const CLOUD_TEST_RATE = 10;
 export const CLOUD_CHECK_HISTORY = 50;
+/** Service accounts, keys and the audit log (feature 008, data-model.md). */
+export const AUDIT_RETENTION_DAYS = [365, 730, 1095, 2555] as const;
+export const SERVICE_ACCOUNT_KEY_DAYS = [30, 90, 180, 365] as const;
+/** How long a rotated key keeps working, in seconds (research R4). */
+export const KEY_OVERLAPS = { none: 0, "1h": 3600, "1d": 86400, "7d": 604800 } as const;
+export const KEY_RATE_PER_MINUTE = 600;
+export const MAX_KEYS_PER_SERVICE_ACCOUNT = 10;
+export const MAX_SERVICE_ACCOUNTS_PER_ORG = 500;
+export const MAX_AUDIT_EXPORT_ROWS = 1_000_000;
+/** Keys expiring within this many days are "expiring" and get the warning email (FR-011). */
+export const KEY_EXPIRY_WARNING_DAYS = 7;
 export const CLOUD_CHECK_WARNINGS_LIMIT = 200;
 /** Licensing (feature 009, data-model.md). */
 export const LICENSE_EDITIONS = ["pro", "enterprise"] as const;

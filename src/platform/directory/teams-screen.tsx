@@ -77,7 +77,10 @@ function TeamSheet(props: { teamId: string; apiBase?: string; onClose: () => voi
   const { can } = useAccess();
   const team = useLoad(() => api<TeamDetail>(`/org/teams/${props.teamId}`), [props.teamId]);
   const roles = useLoad(
-    () => (can("platform:role:assign") ? api<RoleOption[]>("/authz/roles") : Promise.resolve([] as RoleOption[])),
+    () =>
+      can("platform:role:assign")
+        ? api<{ items: RoleOption[] }>("/authz/roles").then((page) => page.items)
+        : Promise.resolve([] as RoleOption[]),
     [],
   );
   const apps = useLoad(

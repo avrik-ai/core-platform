@@ -278,7 +278,10 @@ export function MembersScreen(props: DirectoryScreenProps = {}) {
     [],
   );
   const roles = useLoad(
-    () => (can("platform:user:manage") ? api<RoleOption[]>("/authz/roles") : Promise.resolve([] as RoleOption[])),
+    () =>
+      can("platform:user:manage")
+        ? api<{ items: RoleOption[] }>("/authz/roles").then((page) => page.items)
+        : Promise.resolve([] as RoleOption[]),
     [],
   );
   const apps = useLoad(

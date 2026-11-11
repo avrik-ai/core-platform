@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createServiceAccountKey } from "../../../src/server/auth/admin.ts";
 import { authorizeRequest, createAccess } from "../../../src/server/authz/access.ts";
 import { authzInternalsOf } from "../../../src/server/authz/internals.ts";
+import { apiCall } from "../api/call.ts";
 import { BASE_URL } from "../auth/helpers.ts";
 import { migratedDatabase } from "../helpers.ts";
 import {
@@ -150,13 +151,7 @@ describe("enforcement", () => {
     const { org } = await world();
     const account = await make.serviceAccount(org.id);
     const { key } = await createServiceAccountKey(admin(), { serviceAccountId: String(account.id), name: "No roles" });
-    const exchanged = await setup.auth.apiHandler.POST(
-      new Request(`${BASE_URL}/api/core-platform/v1/auth/token`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-        body: "{}",
-      }),
-    );
+    const exchanged = await apiCall(setup.auth, "POST", "/auth/token", { token: key, json: {} });
     expect(exchanged.status).toBe(200);
   });
 });

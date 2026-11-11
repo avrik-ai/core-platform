@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import type { IMAGE_KINDS, IMAGE_TYPES } from "../../db/schema/constants";
 import { images } from "../../db/schema/directory";
+import { errorResponse } from "../api/errors";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export const IMAGE_MAX_BYTES = 524_288;
@@ -90,8 +91,7 @@ export function pictureUrl(secret: string, baseURL: string, image: string | null
 export async function serveImage(db: CorePlatformDatabase, secret: string, id: string, url: URL): Promise<Response> {
   const exp = Number(url.searchParams.get("exp"));
   const sig = url.searchParams.get("sig") ?? "";
-  const notFound = () =>
-    Response.json({ error: "not_found" }, { status: 404, headers: { "cache-control": "no-store" } });
+  const notFound = () => errorResponse("not_found");
   if (!/^[0-9a-f-]{36}$/.test(id) || !verifyImageSignature(secret, id, exp, sig)) return notFound();
   const [row] = await db
     .select({ bytes: images.bytes, contentType: images.contentType })

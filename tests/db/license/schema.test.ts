@@ -119,7 +119,7 @@ describe("licensing schema", () => {
 
   describe("apps.modules_enabled_at", () => {
     it("is backfilled from the App's created_at for modules already on", async () => {
-      const sql = readFileSync(new URL("../../../src/db/migrations/0016_licensing.sql", import.meta.url), "utf8");
+      const sql = readFileSync(new URL("../../../src/db/migrations/0018_licensing.sql", import.meta.url), "utf8");
       const backfill = sql
         .split("--> statement-breakpoint")
         .find((statement) => statement.includes('UPDATE "core_platform"."apps" SET "modules_enabled_at"'));

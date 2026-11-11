@@ -218,6 +218,19 @@ export async function assignRoleAs(
     const label = await principalLabel(db, orgId, input.principal);
     const app = input.appId ? await appIn(db, orgId, input.appId) : null;
     if (!role || !label || (input.appId && !app)) throw notFound();
+    if (input.principal.type === "service_account") {
+      // An App's service account gets roles only in that App (feature 008, FR-001a); the database refuses it too.
+      const [owner] = await db
+        .select({ appId: serviceAccounts.appId })
+        .from(serviceAccounts)
+        .where(eq(serviceAccounts.id, input.principal.id));
+      if (owner?.appId && owner.appId !== input.appId) {
+        throw new CorePlatformAdminError(
+          "invalid",
+          `${label} belongs to one App, so it can only get roles in that App.`,
+        );
+      }
+    }
     if (role.scope === "org" && input.appId)
       throw new CorePlatformAdminError("invalid", `${role.name} can only be assigned for the whole org.`);
     if (role.scope === "app_only" && !input.appId)
@@ -310,10 +323,13 @@ export async function unassignRoleAs(actor: AdminActor, input: { id: string }): 
   });
 }
 
-/** An org's assignments, filtered, 100 per page in creation order (FR-022). */
+/**
+ * An org's assignments, filtered, in creation order (FR-022): `limit` per page, 1 to 100, and 100 when it's left out.
+ * The route's default is the API's 25 (feature 008, research R9).
+ */
 export async function listAssignmentsAs(
   actor: AdminActor,
-  input: { roleId?: string; principal?: PrincipalRef; appId?: string; cursor?: string | null } = {},
+  input: { roleId?: string; principal?: PrincipalRef; appId?: string; cursor?: string | null; limit?: number } = {},
 ): Promise<{ items: AssignmentSummary[]; next: string | null }> {
   const orgId = orgOf(actor);
   await requireAllowed(actor, "platform:role:read");
@@ -331,13 +347,14 @@ export async function listAssignmentsAs(
     filters.push(eq(column, input.principal.id));
   }
   if (input.cursor && isUuid(input.cursor)) filters.push(gt(roleAssignments.id, input.cursor));
+  const size = Math.min(Math.max(Math.floor(input.limit ?? 100), 1), 100) || 100;
   const rows = await db
     .select()
     .from(roleAssignments)
     .where(and(...filters))
     .orderBy(roleAssignments.id)
-    .limit(101);
-  const page = rows.slice(0, 100);
+    .limit(size + 1);
+  const page = rows.slice(0, size);
   const roleRows = page.length
     ? await db
         .select({ id: roles.id, name: roles.name })
@@ -365,7 +382,7 @@ export async function listAssignmentsAs(
       createdAt: row.createdAt.toISOString(),
     });
   }
-  return { items, next: rows.length > 100 ? (page.at(-1)?.id ?? null) : null };
+  return { items, next: rows.length > size ? (page.at(-1)?.id ?? null) : null };
 }
 
 export const assignRole = (access: Access, input: Parameters<typeof assignRoleAs>[1]) =>

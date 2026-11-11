@@ -14,8 +14,10 @@ const FORBIDDEN_PATHS = [
   /^package\/src\/ui\/catalog\//,
   // The Go verifier ships as its own module (github.com/avrik-ai/core-platform/go).
   /^package\/go\//,
+  // The examples, including the product starter (feature 008), are copied, never installed.
+  /^package\/examples\//,
 ];
-const ALLOWED_EXPORTS = ["./ui", "./ui/styles.css", "./platform", "./server", "./db", "./package.json"];
+const ALLOWED_EXPORTS = ["./ui", "./ui/styles.css", "./platform", "./server", "./db", "./api", "./package.json"];
 
 export function assertTarball(tarball: string) {
   const files = execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" }).trim().split("\n");

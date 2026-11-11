@@ -9,6 +9,7 @@ import "server-only";
 import { scim } from "@better-auth/scim";
 import { isAPIError } from "better-auth/api";
 import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { sessions } from "../../db/schema/auth";
@@ -24,10 +25,122 @@ import {
 } from "../../db/schema/scim";
 import { orgDomains } from "../../db/schema/sso";
 import { teamMembers, teams } from "../../db/schema/teams";
+import type { DescribedRoute, RawResponse, RouteApi } from "../api/describe";
 import { recordAuthEvent } from "./audit";
 import { hashesMatch, hashKey, parseScimToken } from "./credentials";
 import { emailDomain } from "./domains";
 import type { AuthEnvironment, AuthParts } from "./internals";
+
+// The SCIM endpoints, described for the API document (feature 008, research R8). Their bodies and errors are RFC 7644's,
+// not this API's, so the schemas stay generic.
+
+const scimResource = z
+  .object({})
+  .catchall(z.unknown())
+  .meta({ id: "ScimResource", description: "A SCIM resource or message, as RFC 7643 and RFC 7644 define it." });
+
+const scimJson = (description: string): RawResponse => ({ contentType: "application/scim+json", description });
+
+const listQuery = z.object({
+  filter: z.string().optional().meta({ description: 'A SCIM filter, such as `userName eq "ana@example.com"`.' }),
+  startIndex: z.coerce.number().int().min(1).optional(),
+  count: z.coerce.number().int().min(0).optional(),
+  attributes: z.string().optional(),
+  excludedAttributes: z.string().optional(),
+});
+
+const projectionQuery = z.object({
+  attributes: z.string().optional(),
+  excludedAttributes: z.string().optional(),
+});
+
+function scimRoutes(): DescribedRoute[] {
+  const endpoint = (method: string, path: string, api: Omit<RouteApi, "auth" | "errors">): DescribedRoute => ({
+    method,
+    path: `/scim/v2${path}`,
+    tag: "scim",
+    api: {
+      ...api,
+      auth: "scim",
+      description: `${api.description ? `${api.description} ` : ""}Bodies and errors are SCIM's (RFC 7644), in application/scim+json.`,
+      errors: [],
+    },
+  });
+  const routes: DescribedRoute[] = [
+    endpoint("GET", "/ServiceProviderConfig", {
+      summary: "The SCIM features this service supports",
+      responses: { 200: scimJson("The ServiceProviderConfig resource.") },
+    }),
+    endpoint("GET", "/Schemas", {
+      summary: "The SCIM schemas this service uses",
+      responses: { 200: scimJson("A ListResponse of Schema resources.") },
+    }),
+    endpoint("GET", "/Schemas/:id", {
+      summary: "One SCIM schema",
+      params: z.object({ id: z.string() }),
+      responses: { 200: scimJson("A Schema resource.") },
+    }),
+    endpoint("GET", "/ResourceTypes", {
+      summary: "The SCIM resource types this service serves",
+      responses: { 200: scimJson("A ListResponse of ResourceType resources.") },
+    }),
+    endpoint("GET", "/ResourceTypes/:id", {
+      summary: "One SCIM resource type",
+      params: z.object({ id: z.string() }),
+      responses: { 200: scimJson("A ResourceType resource.") },
+    }),
+  ];
+  for (const [kind, singular] of [
+    ["Users", "user"],
+    ["Groups", "group"],
+  ] as const) {
+    const params = z.object({ id: z.string() });
+    const effect = kind === "Users" ? "The person's org membership follows." : "The team and its members follow.";
+    routes.push(
+      endpoint("GET", `/${kind}`, {
+        summary: `List or filter the org's provisioned ${kind.toLowerCase()}`,
+        query: listQuery,
+        responses: { 200: scimJson(`A ListResponse of ${singular} resources.`) },
+      }),
+      endpoint("POST", `/${kind}`, {
+        summary: `Provision a ${singular}`,
+        description: effect,
+        query: projectionQuery,
+        body: scimResource,
+        responses: { 201: scimJson(`The created ${singular} resource.`) },
+      }),
+      endpoint("GET", `/${kind}/:id`, {
+        summary: `One provisioned ${singular}`,
+        params,
+        query: projectionQuery,
+        responses: { 200: scimJson(`The ${singular} resource.`) },
+      }),
+      endpoint("PUT", `/${kind}/:id`, {
+        summary: `Replace a provisioned ${singular}`,
+        description: effect,
+        params,
+        query: projectionQuery,
+        body: scimResource,
+        responses: { 200: scimJson(`The replaced ${singular} resource.`) },
+      }),
+      endpoint("PATCH", `/${kind}/:id`, {
+        summary: `Change part of a provisioned ${singular} with a PatchOp`,
+        description: effect,
+        params,
+        query: projectionQuery,
+        body: scimResource,
+        responses: { 200: scimJson(`The changed ${singular} resource.`), 204: null },
+      }),
+      endpoint("DELETE", `/${kind}/:id`, {
+        summary: `Deprovision a ${singular}`,
+        description: effect,
+        params,
+        responses: { 204: null },
+      }),
+    );
+  }
+  return routes;
+}
 
 const ALL_SCOPES = ["scim.users.read", "scim.users.write", "scim.groups.read", "scim.groups.write"] as const;
 
@@ -245,6 +358,7 @@ export function scimParts(environment: AuthEnvironment, parts: AuthParts) {
   parts.apiRoutes.push({
     method: "*",
     path: "/scim/v2/*",
+    routes: scimRoutes,
     handle: async (request) => {
       const instance = environment.instance.current;
       if (!instance) throw new Error("Authentication isn't ready yet.");

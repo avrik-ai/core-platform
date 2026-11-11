@@ -1,0 +1,60 @@
+/**
+ * Checks every installed dependency's license against the allow-list, and keeps the dependency section of
+ * THIRD_PARTY_NOTICES.md in step with the package's runtime dependencies (feature 008, FR-037, research R19). Also
+ * fails when the README stops saying the project doesn't accept external pull requests (constitution Principle VI).
+ *
+ * Usage: node scripts/check-licenses.ts [--write]
+ */
+
+import { exceptions, licenseAllowed, noticesSection, type PackageLicense, withSection } from "./licenses.ts";
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "..");
+const write = process.argv.includes("--write");
+
+type Listing = Record<string, { name: string; versions: string[]; license: string }[]>;
+
+function list(prod: boolean): PackageLicense[] {
+  const result = spawnSync("pnpm", ["licenses", "list", "--json", ...(prod ? ["--prod"] : [])], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (result.status !== 0) throw new Error(`pnpm licenses list failed: ${result.stderr}`);
+  const listing = JSON.parse(result.stdout) as Listing;
+  return Object.entries(listing).flatMap(([license, packages]) =>
+    packages.flatMap((entry) => entry.versions.map((version) => ({ name: entry.name, version, license }))),
+  );
+}
+
+const problems: string[] = [];
+const allowed = exceptions(root);
+for (const entry of list(false)) {
+  if (!licenseAllowed(entry.name, entry.license, allowed)) {
+    problems.push(`${entry.name}@${entry.version}: "${entry.license}" isn't allowed (scripts/licenses.ts)`);
+  }
+}
+
+const noticesPath = resolve(root, "THIRD_PARTY_NOTICES.md");
+const notices = readFileSync(noticesPath, "utf8");
+const expected = withSection(notices, noticesSection(list(true)));
+if (expected !== notices) {
+  if (write) writeFileSync(noticesPath, expected);
+  else
+    problems.push(
+      "THIRD_PARTY_NOTICES.md's dependency section is out of date. Run: node scripts/check-licenses.ts --write",
+    );
+}
+
+const readme = readFileSync(resolve(root, "README.md"), "utf8");
+if (!/External pull requests are not accepted/.test(readme)) {
+  problems.push("README.md must say the project is open source and doesn't accept external pull requests (FR-037)");
+}
+
+if (problems.length > 0) {
+  console.error(`check-licenses:\n${problems.map((problem) => `  ${problem}`).join("\n")}`);
+  process.exit(1);
+}
+console.log("check-licenses: every license is allowed, and the notices are up to date");

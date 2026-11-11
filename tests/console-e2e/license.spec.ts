@@ -260,7 +260,7 @@ test.describe("US4: seats and App limits", () => {
       headers,
     });
     expect(enable.status()).toBe(409);
-    expect((await enable.json()).error).toBe("app-limit");
+    expect((await enable.json()).error).toBe("app_limit");
     const invite = await page.request.post("/api/core-platform/v1/org/invitations", {
       data: {
         emails: [`reports-${Date.now()}@example.com`],

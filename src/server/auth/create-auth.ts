@@ -13,6 +13,8 @@ import { newId } from "../../db/ids";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { sessions } from "../../db/schema/auth";
 import { users } from "../../db/schema/identity";
+import { errorResponse, RateLimitedError } from "../api/errors";
+import { registerOpenApiRoute } from "../api/openapi-route";
 import { accountParts } from "./accounts";
 import { auditParts } from "./auth-audit";
 import type { BrandEmailOptions } from "./emails";
@@ -329,6 +331,7 @@ export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePl
     instance: {},
   };
   const parts = buildParts(environment);
+  registerOpenApiRoute(parts);
   const resolvedOptions = betterAuthOptions(environment, parts);
   const instance = betterAuth(resolvedOptions as never) as unknown as BetterAuthInstance;
   environment.instance.current = instance;
@@ -341,11 +344,17 @@ export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePl
       const route = parts.apiRoutes.find((candidate) =>
         candidate.path.endsWith("/*") ? path.startsWith(candidate.path.slice(0, -1)) : candidate.path === path,
       );
-      if (!route) return Response.json({ code: "NOT_FOUND", message: "Not found" }, { status: 404 });
-      if (route.method !== "*" && route.method !== request.method) {
-        return Response.json({ code: "METHOD_NOT_ALLOWED", message: "Method not allowed" }, { status: 405 });
+      // Every answer under /api/core-platform/v1 is the one error shape (feature 008, research R9).
+      if (!route) return errorResponse("not_found");
+      if (route.method !== "*" && route.method !== request.method) return errorResponse("method_not_allowed");
+      try {
+        return await route.handle(request);
+      } catch (error) {
+        // A service account key over its request limit, from a route without its own dispatcher (feature 008).
+        if (error instanceof RateLimitedError) return error.response();
+        console.error("[core-platform] API route failed", error instanceof Error ? error.message : error);
+        return errorResponse("internal");
       }
-      return route.handle(request);
     }),
     betterAuth: instance,
   };

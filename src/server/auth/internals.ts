@@ -19,6 +19,7 @@ import {
   scimUsers,
 } from "../../db/schema/scim";
 import { ssoProviders } from "../../db/schema/sso";
+import type { DescribedRoute, RouteApi } from "../api/describe";
 import type { BrandEmailOptions } from "./emails";
 import type { RequestIdentity } from "./identity";
 import type { Mailer } from "./mailer";
@@ -84,8 +85,18 @@ export type AuthParts = {
     ) => Promise<Record<string, unknown> | false>)[];
     sessionCreateAfter: ((session: Record<string, unknown>, context: unknown) => Promise<void>)[];
   };
-  /** Routes under /api/core-platform/v1, served by apiHandler. A path ending in "/*" matches everything below it. */
-  apiRoutes: { method: string; path: string; handle: RouteHandler }[];
+  /**
+   * Routes under /api/core-platform/v1, served by apiHandler. A path ending in "/*" matches everything below it. A
+   * group lists the routes it serves through `routes`, and a single route describes itself with `api` (feature 008).
+   */
+  apiRoutes: {
+    method: string;
+    path: string;
+    handle: RouteHandler;
+    tag?: string;
+    api?: RouteApi;
+    routes?: () => DescribedRoute[];
+  }[];
   /**
    * Ways to sign up when self sign-up is off: each says whether this sign-up may go ahead, such as one carrying a
    * pending invitation for the same address (feature 005, FR-004).

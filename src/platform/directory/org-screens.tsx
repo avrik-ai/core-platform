@@ -48,8 +48,18 @@ type OrgSettings = {
   timezone: string | null;
   locale: string | null;
   accentColor?: string | null;
+  /** Feature 008: how long audit records are kept, in days; null keeps them forever. */
+  auditRetentionDays?: number | null;
   base: string;
 };
+
+/** The audit log retention choices (AUDIT_RETENTION_DAYS), with Forever the default (008 FR-022). */
+const RETENTION = [
+  { days: 365, label: "1 year" },
+  { days: 730, label: "2 years" },
+  { days: 1095, label: "3 years" },
+  { days: 2555, label: "7 years" },
+] as const;
 
 const LOCALES = ["en-US", "en-GB", "de-DE", "fr-FR", "es-ES", "it-IT", "nl-NL", "pt-BR", "ja-JP", "zh-CN"];
 
@@ -97,7 +107,7 @@ function OwnershipDialog(props: { open: boolean; onOpenChange: (open: boolean) =
     event.preventDefault();
     setProblems([]);
     try {
-      const roles = await api<{ id: string; name: string; builtIn: boolean }[]>("/authz/roles");
+      const { items: roles } = await api<{ items: { id: string; name: string; builtIn: boolean }[] }>("/authz/roles");
       const owner = roles.find((role) => role.builtIn && role.name === "Org Owner");
       if (!owner) throw new Error("The Org Owner role isn't available.");
       await api("/authz/assignments", {
@@ -169,6 +179,7 @@ export function OrgSettingsScreen(props: DirectoryScreenProps & { customization?
     timezone: string;
     locale: string;
     accent: string;
+    retention: string;
   } | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
@@ -185,6 +196,7 @@ export function OrgSettingsScreen(props: DirectoryScreenProps & { customization?
         timezone: shown.timezone ?? "",
         locale: shown.locale ?? "",
         accent: shown.accentColor ?? "",
+        retention: shown.auditRetentionDays ? String(shown.auditRetentionDays) : "",
       });
   }, [shown, form]);
 
@@ -206,6 +218,7 @@ export function OrgSettingsScreen(props: DirectoryScreenProps & { customization?
           timezone: form.timezone || null,
           locale: form.locale || null,
           ...(props.customization ? { accentColor: form.accent.trim() || null } : {}),
+          auditRetentionDays: form.retention ? Number(form.retention) : null,
           base: shown.base,
         },
       });
@@ -332,6 +345,24 @@ export function OrgSettingsScreen(props: DirectoryScreenProps & { customization?
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="org-audit-retention">Audit log retention</FieldLabel>
+                <NativeSelect
+                  id="org-audit-retention"
+                  value={form.retention}
+                  onChange={(e) => setForm({ ...form, retention: e.target.value })}
+                >
+                  {RETENTION.map((choice) => (
+                    <NativeSelectOption key={choice.days} value={String(choice.days)}>
+                      {choice.label}
+                    </NativeSelectOption>
+                  ))}
+                  <NativeSelectOption value="">Forever</NativeSelectOption>
+                </NativeSelect>
+                <FieldDescription>
+                  Records older than this are removed daily. Changes take effect at the next run.
+                </FieldDescription>
               </Field>
               {props.customization ? (
                 <Field>

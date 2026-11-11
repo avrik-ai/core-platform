@@ -20,7 +20,8 @@ It needs Docker and pnpm, takes about 10 minutes, and tests a copy of what git w
 `--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `db` (database tests on Postgres 16
 and 18), `go` (the Go verifier, which needs Go 1.26 or later), `consumer`, `e2e`, `auth-e2e` (authentication screens
 against Postgres), `console-e2e` (the reference console against Postgres), `console-timings` (the console's timing
-targets, run alone), `visual` and `clean-checkout`.
+targets, run alone), `visual`, `clean-checkout` and `release` (a release rehearsal against local registries, and the
+product starter run from it with one `docker compose up`).
 
 ## Quick start: the console and the playground
 
@@ -246,6 +247,12 @@ pnpm core-platform brand check brand/theme.css
 It exits 1 on a contrast failure, or 0 with `--allow-contrast-failures`. Unknown tokens and `--spacing` only warn.
 Brands are responsible for their own contrast: the package still renders colors that fail.
 
+## Product repos
+
+A product repo pins one published version and runs with one `docker compose up`: Postgres, the platform's migrations,
+the product's, the seed, then the product's console and backend. [`examples/product`](examples/product) is the starter
+products copy, and [docs/products.md](docs/products.md) covers the pin, live editing and deploy pipelines.
+
 ## Releases
 
 This package follows [semantic versioning](https://semver.org), and [CHANGELOG.md](CHANGELOG.md) records every version.
@@ -262,17 +269,26 @@ Maintainers:
 3. After an intended API change, run `pnpm api:update` and commit the result.
 4. Breaking changes need migration notes in the changeset.
 
-To release, a maintainer runs these from an up-to-date `main`:
+To release, a maintainer runs one command from an up-to-date `main`, with no hosted CI:
 
 ```bash
-pnpm ci:local
-pnpm changeset version
-git add package.json CHANGELOG.md .changeset
-git commit --message "chore: release <version>"
-git tag v<version>
-npm publish --access public
-git push origin HEAD --tags
+pnpm release
 ```
+
+It refuses, publishing nothing, unless the branch is `main`, clean and equal to `origin/main`, changesets are pending,
+the version isn't published anywhere yet, you're logged in to npm, ghcr.io and the GitHub CLI, arm64 emulation is
+installed and every license is allowed. Then it runs `pnpm ci:local`, versions with Changesets and commits
+`chore: release vX.Y.Z` with your git identity, tags `vX.Y.Z` and `go/vX.Y.Z`, publishes the package, pushes the
+image `ghcr.io/avrik-ai/core-platform` for linux/amd64 and linux/arm64, pushes `main` and the tags, and creates the
+GitHub release with the changelog, `openapi.json` and the image's SBOMs. Every part carries the same version. Each step
+checks first whether it's done, so after a failure, run it again to finish only what's missing. Published versions are
+never overwritten.
+
+- **Emulation**, once per machine: `docker run --privileged --rm tonistiigi/binfmt --install arm64`.
+- **The GitHub CLI** is `gh`, or the command in `GH`, such as `GH="mise exec gh@2.81.0 -- gh"`.
+- **Rehearsing**: `pnpm release --rehearsal --npm-registry <url> --image-registry <host:port> --goproxy <dir>
+  --out <dir>` does the same against local registries. `pnpm ci:local --only=release` runs one end to end in a
+  scratch copy and checks what it published.
 
 Before the first release, confirm control of the `@avrik` npm scope and review the public names in `COMPONENTS.md` and
 `api/`, because those become hard to change once published.

@@ -8,6 +8,7 @@ import { and, eq, isNull } from "drizzle-orm";
 
 import { sessions } from "../../db/schema/auth";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
+import { errorResponse } from "../api/errors";
 import type { CorePlatformAuth } from "./create-auth";
 import { type AuthInternals, internalsOf } from "./internals";
 
@@ -22,6 +23,13 @@ export type RequestIdentity = {
   /** Set only for credentials limited to one App. */
   appId: string | null;
   via: "session" | "api_key" | "personal_token" | "token";
+  /**
+   * The api_keys id of the key or personal token used, directly or through a short-lived token's `cid` (feature 008,
+   * research R5).
+   */
+  credentialId?: string;
+  /** A service account key's name and prefix, which audit records include (feature 008, FR-010). */
+  credentialLabel?: { name: string; prefix: string };
   sessionId?: string;
   /** Set when the session came from SSO. */
   ssoProviderId?: string;
@@ -164,7 +172,11 @@ export async function requireSession(
   return identity;
 }
 
-/** For route handlers. Accepts a session cookie, and with US4, an API key, a personal token or a short-lived token. */
+/**
+ * For route handlers. Accepts a session cookie, and with US4, an API key, a personal token or a short-lived token.
+ * Throws RateLimitedError for a service account key over its request limit (feature 008, FR-013a): answer it with
+ * `error.response()`.
+ */
 export async function authenticateRequest(auth: CorePlatformAuth, request: Request): Promise<RequestIdentity | null> {
   const internals = internalsOf(auth);
   for (const resolve of internals.parts.credentialResolvers) {
@@ -176,8 +188,5 @@ export async function authenticateRequest(auth: CorePlatformAuth, request: Reque
 
 /** A 401 response with a WWW-Authenticate header, for route handlers when authenticateRequest returns null. */
 export function unauthenticated(): Response {
-  return Response.json(
-    { code: "UNAUTHENTICATED", message: "Sign in, or send a valid API key or token." },
-    { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="core-platform"' } },
-  );
+  return errorResponse("unauthenticated", undefined, {}, { "www-authenticate": 'Bearer realm="core-platform"' });
 }

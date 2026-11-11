@@ -5,6 +5,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   jsonb,
   text,
   timestamp,
@@ -25,7 +26,13 @@ import {
   slugCheck,
   updatedAt,
 } from "./columns";
-import { CLOUD_REGION_PATTERN, ORG_EDITIONS, ORG_MEMBER_STATUSES, USER_STATUSES } from "./constants";
+import {
+  AUDIT_RETENTION_DAYS,
+  CLOUD_REGION_PATTERN,
+  ORG_EDITIONS,
+  ORG_MEMBER_STATUSES,
+  USER_STATUSES,
+} from "./constants";
 
 export const users = corePlatform.table(
   "users",
@@ -83,6 +90,8 @@ export const orgs = corePlatform.table(
     cloudTemplateModules: text("cloud_template_modules").array(),
     /** The org's accent color, "#rrggbb", applied when the console's brand allows org customization (feature 007). */
     accentColor: text("accent_color"),
+    /** How long the org's audit records are kept, in days; NULL means forever (feature 008, FR-022). */
+    auditRetentionDays: integer("audit_retention_days"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
@@ -97,6 +106,10 @@ export const orgs = corePlatform.table(
     ),
     check("orgs_restorable_only_removed", sql`${t.restorableUntil} is null or ${t.removedAt} is not null`),
     check("orgs_accent_color_valid", sql`${t.accentColor} is null or ${t.accentColor} ~ '^#[0-9a-f]{6}$'`),
+    check(
+      "orgs_audit_retention_days_allowed",
+      sql`${t.auditRetentionDays} is null or ${t.auditRetentionDays} in (${sql.raw(AUDIT_RETENTION_DAYS.join(", "))})`,
+    ),
     index("orgs_restorable_slug_idx").on(t.slug).where(sql`${t.restorableUntil} is not null`),
     slugCheck("orgs_slug_valid", t.slug),
     oneOfCheck("orgs_edition_allowed", t.edition, ORG_EDITIONS),

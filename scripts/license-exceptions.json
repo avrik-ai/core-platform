@@ -1,0 +1,24 @@
+{
+  "exceptions": [
+    {
+      "name": "@img/sharp-libvips-linux-x64",
+      "license": "LGPL-3.0-or-later",
+      "reason": "libvips, a native library Next's image optimizer loads dynamically and unmodified; installed only on demand by sharp"
+    },
+    {
+      "name": "@img/sharp-libvips-linux-arm64",
+      "license": "LGPL-3.0-or-later",
+      "reason": "libvips for arm64, as above"
+    },
+    {
+      "name": "@img/sharp-libvips-linuxmusl-x64",
+      "license": "LGPL-3.0-or-later",
+      "reason": "libvips for musl, as above"
+    },
+    {
+      "name": "geist",
+      "license": "SIL OPEN FONT LICENSE",
+      "reason": "The Geist fonts (OFL-1.1), shipped unmodified as fonts"
+    }
+  ]
+}

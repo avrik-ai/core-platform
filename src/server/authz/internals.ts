@@ -5,6 +5,7 @@
 import "server-only";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
+import type { RouteApi } from "../api/describe";
 import type { CorePlatformAuth } from "../auth/create-auth";
 import type { RouteHandler } from "../auth/internals";
 import type { ModuleAuthorization } from "./declarations";
@@ -16,6 +17,8 @@ export type AuthzRoute = {
   /** A path under /authz, with ":name" segments, such as "/roles/:id". */
   path: string;
   handle: (request: Request, params: Record<string, string>) => Promise<Response>;
+  /** The route's description for the API document (feature 008, research R8). */
+  api?: RouteApi | undefined;
 };
 
 export type AuthzInternals = {

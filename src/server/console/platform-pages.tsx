@@ -7,6 +7,7 @@ import "server-only";
 
 import type { ReactNode } from "react";
 
+import { AuditLogScreen } from "../../platform/audit/audit-log-screen";
 import { AccessProvider } from "../../platform/authz/access-provider";
 import { PermissionSetsScreen } from "../../platform/authz/permission-sets-screen";
 import { RolesScreen } from "../../platform/authz/roles-screen";
@@ -25,6 +26,7 @@ import {
   ProfileScreen,
 } from "../../platform/directory/settings-screens";
 import { TeamsScreen } from "../../platform/directory/teams-screen";
+import { ServiceAccountsScreen } from "../../platform/keys/service-accounts-screen";
 import { LicenseScreen } from "../../platform/license/license-screen";
 import { OrgTenantScreen } from "../../platform/security/org-tenant-screen";
 import { SingleSignOnScreen } from "../../platform/security/single-sign-on-screen";
@@ -112,6 +114,10 @@ export const ADMIN_SCREENS: Record<string, AdminScreen> = {
       </Tabs>
     ),
   },
+  // Feature 008's screen asks the server which service accounts the person manages, the org's or their Apps'.
+  "org/service-accounts": { capabilities: [], render: () => <ServiceAccountsScreen /> },
+  // So does the audit log: the org's records, or only the reader's Apps'.
+  "security/audit": { capabilities: [], render: () => <AuditLogScreen /> },
   // Feature 006's screens ask the server what the person may manage, so they need no capabilities here.
   "cloud/accounts": {
     capabilities: [],

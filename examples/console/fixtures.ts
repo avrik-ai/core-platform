@@ -11,6 +11,8 @@ export const FIXTURE_PEOPLE = {
   securityAdmin: { email: "security@example.com", name: "Sam Security" },
   userAdmin: { email: "useradmin@example.com", name: "Uma Useradmin" },
   noRoles: { email: "noroles@example.com", name: "Nico Noroles" },
+  /** App Admin of Sales only: sees the Admin items allowed per App (feature 008, FR-038). */
+  appAdminInSales: { email: "appadmin@example.com", name: "Abe Appadmin" },
   otherOrg: { email: "other@example.com", name: "Otto Other" },
 } as const;
 

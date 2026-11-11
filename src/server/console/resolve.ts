@@ -26,7 +26,7 @@ import type { OrgSnapshot } from "../authz/snapshot";
 import { homeFor, myApps, myOrgs } from "../directory/home";
 import { directoryInternalsOf } from "../directory/internals";
 import { type LicenseNotice, type LicenseTermsView, licenseNoticesFor, licenseTerms } from "../license/shell";
-import { probeFor } from "./gates";
+import { appliesToOrgAndApps, probeFor } from "./gates";
 import type { ConsoleInternals } from "./internals";
 import { ADMIN_GROUPS, type AdminItem, matchRoute, type RouteMatch, SETTINGS_MENU } from "./routes";
 
@@ -181,6 +181,9 @@ function orgProbe(definition: ConsoleInternals["authz"]["definition"], action: s
   return probeFor(definition, action, null) ?? (app ? probeFor(definition, action, app.id) : null);
 }
 
+/** At most this many Apps are probed for an Admin item allowed only per App. */
+const APP_PROBE_LIMIT = 200;
+
 /**
  * One batch decision for every menu item, and the module states, for the shell (research R7). For a paid module
  * that's locked, out of seats or over its App limit, the items are decided without the license gate as well, so they
@@ -191,6 +194,8 @@ async function shellChecks(
   access: Access,
   orgId: string,
   app: { id: string } | null,
+  /** For Admin items allowed only per App: the Apps the person can reach. */
+  appIds: string[],
 ): Promise<Checks> {
   const { definition } = internals.authz;
   const authz = authzInternalsOf(internals.authz);
@@ -233,6 +238,17 @@ async function shellChecks(
     const gated = GATED.has(orgStates[module.id] as ModuleState);
     for (const item of module.admin) add(item.action, "org", gated);
   }
+  // Admin items whose action can be granted per App are also checked on each App the person can reach, in the same
+  // batch, so the shell stays one audit record (feature 008, research R2). Inside an App, the page's access limits
+  // these probes to that App.
+  const perAppActions = [
+    ...new Set(internals.table.admin.flatMap((item) => [item.action, ...(item.alternative ? [item.alternative] : [])])),
+  ].filter((action) => appliesToOrgAndApps(definition, action));
+  for (const action of perAppActions) {
+    for (const id of appIds.slice(0, APP_PROBE_LIMIT)) {
+      pairs.set(`${action}@app:${id}`, { action, resource: { type: "platform::App", id } });
+    }
+  }
 
   const entries = [...pairs.entries()];
   const results = entries.length
@@ -242,6 +258,10 @@ async function shellChecks(
       )
     : [];
   const allowed = new Map(entries.map(([key], index) => [key, results[index] === true]));
+  for (const action of perAppActions) {
+    if (appIds.some((id) => allowed.get(`${action}@app:${id}`) === true)) allowed.set(`${action}@org`, true);
+  }
+
   return { allowed, states, orgStates, snapshot };
 }
 
@@ -472,7 +492,8 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
   if (orgHome?.kind === "app") return { outcome: "redirect", to: `/${found.slug}/${orgHome.slug}` };
   const navApp = app ?? reachable.find((candidate) => candidate.id === lastAppId) ?? null;
   const access = app ? createAccess(authz, identity, { appId: app.id }) : orgAccess;
-  const checks = await shellChecks(internals, access, found.id, navApp);
+  const reachableAppIds = reachable.map((candidate) => candidate.id);
+  const checks = await shellChecks(internals, access, found.id, navApp, reachableAppIds);
   const homeTab = homeTabOf(route);
   const shell = buildShell(internals, {
     identity,
@@ -524,7 +545,12 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
       return allowed(route.item.label);
     case "admin": {
       const { item } = route;
-      const ok = (await check(item.action, null)) || (item.alternative ? await check(item.alternative, null) : false);
+      // An action granted only per App counts when the shell's batch allowed it on one of the person's Apps (feature
+      // 008, research R2).
+      const allowedHere = async (action: string) =>
+        (await check(action, null)) ||
+        (appliesToOrgAndApps(internals.authz.definition, action) && checks.allowed.get(`${action}@org`) === true);
+      const ok = (await allowedHere(item.action)) || (item.alternative ? await allowedHere(item.alternative) : false);
       return ok ? allowed(item.label) : NOT_FOUND(shell);
     }
     case "module-admin": {

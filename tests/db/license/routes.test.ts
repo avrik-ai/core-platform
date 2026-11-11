@@ -58,7 +58,7 @@ describe("license routes (contracts/http.md)", () => {
     }
   });
 
-  it("refuses a cross-site request that carries a session cookie, and a stale org with 409 org-changed", async () => {
+  it("refuses a cross-site request that carries a session cookie, and a stale org with 409 org_changed", async () => {
     const { member, call } = await person("platform:org-owner");
     for (const route of CONTRACT.filter((item) => !item.startsWith("GET"))) {
       const [method = "PUT"] = route.split(" ");
@@ -69,7 +69,7 @@ describe("license routes (contracts/http.md)", () => {
       "x-core-platform-org": "00000000-0000-7000-8000-000000000000",
     });
     expect(changed.status).toBe(409);
-    expect((await changed.json()).code).toBe("org-changed");
+    expect((await changed.json()).error).toBe("org_changed");
   });
 
   it("answers with no-store and writes each mutating route's audit action", async () => {

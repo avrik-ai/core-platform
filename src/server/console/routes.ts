@@ -70,7 +70,7 @@ export const ADMIN_MENU: readonly AdminItem[] = [
     label: "Service accounts and API keys",
     path: "org/service-accounts",
     action: "platform:apikey:manage",
-    provided: false,
+    provided: true,
   },
   { group: "Security", label: "Roles", path: "security/roles", action: "platform:role:read", provided: true },
   { group: "Security", label: "Policies", path: "security/policies", action: "platform:policy:manage", provided: true },
@@ -95,7 +95,7 @@ export const ADMIN_MENU: readonly AdminItem[] = [
     action: "platform:auth:manage",
     provided: false,
   },
-  { group: "Security", label: "Audit log", path: "security/audit", action: "platform:audit:read", provided: false },
+  { group: "Security", label: "Audit log", path: "security/audit", action: "platform:audit:read", provided: true },
   {
     group: "Cloud Settings",
     label: "Cloud accounts",

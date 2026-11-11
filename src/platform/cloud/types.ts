@@ -76,7 +76,7 @@ export type CloudAccountDetails = CloudAccount & {
 };
 
 export type CloudAccountList = {
-  accounts: CloudAccount[];
+  items: CloudAccount[];
   pending: CloudConnection[];
   next: string | null;
   canManage: boolean;

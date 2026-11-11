@@ -1,0 +1,4 @@
+# The console is its own pnpm project, outside any workspace above it.
+allowBuilds:
+  esbuild: true
+  sharp: true

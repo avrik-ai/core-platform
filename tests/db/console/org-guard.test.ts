@@ -1,6 +1,6 @@
 /**
  * The second-tab guard (feature 007, task T048, research R5): a session request carrying `x-core-platform-org` for
- * another org than the session's current one answers 409 org-changed and changes nothing. Without the header, or with
+ * another org than the session's current one answers 409 org_changed and changes nothing. Without the header, or with
  * the current org, requests behave as before.
  */
 import { beforeAll, describe, expect, it } from "vitest";
@@ -33,11 +33,11 @@ describe("x-core-platform-org", () => {
     "/api/core-platform/v1/me/orgs",
   ];
 
-  it.each(routes)("answers 409 org-changed on %s when the header names another org", async (path) => {
+  it.each(routes)("answers 409 org_changed on %s when the header names another org", async (path) => {
     const { person, other } = await member();
     const response = await person.get(`${BASE_URL}${path}`, { headers: { "x-core-platform-org": String(other.id) } });
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ code: "org-changed" });
+    expect(await response.json()).toMatchObject({ error: "org_changed", message: expect.any(String) });
   });
 
   it.each(routes)("behaves as before on %s without the header, or with the current org", async (path) => {

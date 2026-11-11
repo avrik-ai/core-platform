@@ -21,6 +21,7 @@ function inserts(): Insert[] {
     app: newId(),
     cloudAccount: newId(),
     serviceAccount: newId(),
+    serviceAccountKey: newId(),
     policy: newId(),
     role: newId(),
     appRole: newId(),
@@ -343,7 +344,24 @@ function inserts(): Insert[] {
       table: "core_platform.api_keys",
       sql: `insert into core_platform.api_keys (id, org_id, service_account_id, app_id, name, key_prefix, key_hash)
             values ($1, $2, $3, $4, 'Ingest', $5, $6)`,
-      values: () => [newId(), ids.org, ids.serviceAccount, ids.app, `acp_${suffix}`, `sha256:${newId()}${newId()}`],
+      values: () => [
+        ids.serviceAccountKey,
+        ids.org,
+        ids.serviceAccount,
+        ids.app,
+        `acp_${suffix}`,
+        `sha256:${newId()}${newId()}`,
+      ],
+    },
+    {
+      table: "core_platform.api_key_rate",
+      sql: `insert into core_platform.api_key_rate (key_id, window_start, count) values ($1, date_trunc('minute', now()), 3)`,
+      values: () => [ids.serviceAccountKey],
+    },
+    {
+      table: "core_platform.api_key_refusals",
+      sql: `insert into core_platform.api_key_refusals (key_id, hour, count) values ($1, date_trunc('hour', now()), 1)`,
+      values: () => [ids.serviceAccountKey],
     },
     {
       table: "core_platform.audit_log",

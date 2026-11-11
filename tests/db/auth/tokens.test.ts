@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createPersonalToken, createServiceAccountKey, revokePersonalToken } from "../../../src/server/auth/admin.ts";
 import { authenticateRequest } from "../../../src/server/auth/identity.ts";
 import { internalsOf } from "../../../src/server/auth/internals.ts";
+import { apiCall } from "../api/call.ts";
 import { factories, outcome, PG } from "../factories.ts";
 import { migratedDatabase } from "../helpers.ts";
 import { BASE_URL, browser, createTestAuth, type TestAuth, withClock } from "./helpers.ts";
@@ -27,14 +28,9 @@ describe("keys, personal tokens and short-lived tokens", () => {
   const admin = (setup: TestAuth) => ({ db: internalsOf(setup.auth).environment.db, baseURL: BASE_URL });
   const bearer = (value: string) =>
     new Request(`${BASE_URL}/api/things`, { headers: { authorization: `Bearer ${value}` } });
-  const exchange = (setup: TestAuth, credential: string, body: unknown = {}) =>
-    setup.auth.apiHandler.POST(
-      new Request(`${BASE_URL}/api/core-platform/v1/auth/token`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${credential}`, "content-type": "application/json" },
-        body: JSON.stringify(body),
-      }),
-    );
+  // Through apiCall(), which checks each answer against the route's description (feature 008).
+  const exchange = async (setup: TestAuth, credential: string, body: unknown = {}) =>
+    (await apiCall(setup.auth, "POST", "/auth/token", { token: credential, json: body })).response;
 
   async function world(setup: TestAuth) {
     const org = await make.org();
@@ -141,7 +137,10 @@ describe("keys, personal tokens and short-lived tokens", () => {
       );
       await make.orgMember(org.id, user?.id);
       await person.get(setup.mail.lastTo("exchange@example.com")?.links[0] ?? "");
-      const response = await person.post("/api/core-platform/v1/auth/token", { appId: app.id });
+      const { response } = await apiCall(setup.auth, "POST", "/auth/token", {
+        json: { appId: app.id },
+        headers: { cookie: person.headers().get("cookie") ?? "", origin: BASE_URL },
+      });
       expect(response.status).toBe(200);
       const claims = decodeJwt(((await response.json()) as { token: string }).token);
       expect(claims).toMatchObject({ sub: user?.id, sub_type: "user", org: org.id, app: app.id, via: "session" });
@@ -161,7 +160,7 @@ describe("keys, personal tokens and short-lived tokens", () => {
       const setup = createTestAuth(database());
       const { key } = await world(setup);
       await exchange(setup, key);
-      const response = await setup.auth.apiHandler.GET(new Request(`${BASE_URL}/api/core-platform/v1/auth/jwks`));
+      const { response } = await apiCall(setup.auth, "GET", "/auth/jwks");
       expect(response.status).toBe(200);
       expect(response.headers.get("cache-control")).toContain("max-age");
       const { keys } = (await response.json()) as { keys: Record<string, unknown>[] };

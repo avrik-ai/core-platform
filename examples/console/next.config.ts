@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
   agentRules: false,
   // cedar-wasm loads its .wasm file from beside its own code, so it must not be bundled (004 research R2).
   serverExternalPackages: ["@cedar-policy/cedar-wasm"],
+  // The published image runs the standalone server, with only the files it traces (feature 008, research R16).
+  ...(process.env.CORE_PLATFORM_STANDALONE === "1" ? { output: "standalone" as const } : {}),
 };
 
 export default nextConfig;

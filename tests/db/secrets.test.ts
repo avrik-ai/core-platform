@@ -2,10 +2,15 @@
  * US4, SC-009: no column can hold a plain API key or cloud credential (FR-012, FR-013). Feature 008 repeats the scan
  * once it creates real keys.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { createPersonalToken } from "../../src/server/auth/admin.ts";
+import { internalsOf } from "../../src/server/auth/internals.ts";
+import { apiCall } from "./api/call.ts";
+import { BASE_URL } from "./auth/helpers.ts";
 import { factories, outcome, PG } from "./factories.ts";
 import { migratedDatabase } from "./helpers.ts";
+import { createTestKeys, keysWorlds, type TestKeys } from "./keys/helpers.ts";
 import { randomBytes } from "node:crypto";
 
 describe("secrets in storage", () => {
@@ -26,6 +31,8 @@ describe("secrets in storage", () => {
       "accounts.password", // a scrypt hash (FR-003)
       "accounts.refresh_token", // encrypted, like access_token
       "accounts.refresh_token_expires_at", // a time
+      "api_key_rate.key_id", // an api_keys id, not key material (feature 008 research R6)
+      "api_key_refusals.key_id", // an api_keys id, not key material (feature 008 research R6)
       "api_keys.key_hash", // a SHA-256 (feature 003 research R13)
       "api_keys.key_prefix", // the non-secret part
       "authz_versions.key", // an org id or "builtins", not a secret (feature 004)
@@ -101,6 +108,79 @@ describe("secrets in storage", () => {
         );
         expect(found, `${table_name}.${column_name}`).toEqual([]);
       }
+    }
+  });
+
+  it("shows a service account key only when it's created or rotated, and nowhere else (feature 008, SC-006)", async () => {
+    let setup: TestKeys | undefined;
+    const worlds = keysWorlds(database, () => setup as TestKeys);
+    setup = createTestKeys(database());
+    await setup.authz.syncBuiltIns();
+    const logged: string[] = [];
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+        logged.push(args.map((arg) => (arg instanceof Error ? `${arg.message} ${arg.stack}` : String(arg))).join(" "));
+      }),
+    );
+    try {
+      const { org, owner } = await worlds.org();
+      const { token } = await createPersonalToken(
+        { db: internalsOf(setup.directory.auth).environment.db, baseURL: BASE_URL },
+        {
+          userId: String(owner.id),
+          orgId: String(org.id),
+          name: "Admin",
+          expiresAt: new Date(Date.now() + 86_400_000),
+          viaSsoSession: false,
+        },
+      );
+      const call = (method: string, path: string, json?: unknown, credential = token) =>
+        apiCall(setup.directory.auth, method, path, { token: credential, ...(json === undefined ? {} : { json }) });
+      const later: string[] = [];
+      const account = (await call("POST", "/service-accounts", { name: "Secretive" })).body as { id: string };
+      const created = (await call("POST", `/service-accounts/${account.id}/keys`, { name: "First", days: 30 }))
+        .body as { key: string; summary: { id: string } };
+      const rotated = (
+        await call("POST", `/service-accounts/${account.id}/keys/${created.summary.id}/rotate`, { overlap: "1h" })
+      ).body as { key: string; summary: { id: string } };
+      const secrets = [created.key, rotated.key].map((key) => key.slice(13));
+      // Using the keys, exchanging them, and every later answer, errors included.
+      later.push((await call("GET", "/service-accounts", undefined, created.key)).text);
+      later.push((await call("GET", `/service-accounts/${account.id}`)).text);
+      later.push((await call("GET", "/service-accounts")).text);
+      later.push(
+        (await call("POST", `/service-accounts/${account.id}/keys/${created.summary.id}/rotate`, { overlap: "1h" }))
+          .text,
+      );
+      later.push((await call("POST", `/service-accounts/${account.id}/keys`, { name: "First", days: 30 })).text);
+      later.push((await call("DELETE", `/service-accounts/${account.id}/keys/${created.summary.id}`)).text);
+      later.push((await call("GET", "/service-accounts", undefined, created.key)).text);
+      later.push((await call("GET", "/service-accounts", undefined, `${rotated.key.slice(0, -1)}x`)).text);
+      const exchanged = await setup.directory.auth.apiHandler.POST(
+        new Request(`${BASE_URL}/api/core-platform/v1/auth/token`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${rotated.key}`, "content-type": "application/json" },
+          body: "{}",
+        }),
+      );
+      later.push(await exchanged.text());
+      for (const text of later) for (const secret of secrets) expect(text).not.toContain(secret);
+      for (const line of logged) for (const secret of secrets) expect(line).not.toContain(secret);
+
+      const columns = await database().query<{ table_name: string; column_name: string }>(`
+        select table_name, column_name from information_schema.columns
+         where table_schema = 'core_platform' and data_type in ('text', 'jsonb', 'uuid')`);
+      for (const { table_name, column_name } of columns) {
+        for (const secret of secrets) {
+          const found = await database().query(
+            `select 1 from core_platform.${table_name} where ${column_name}::text like '%' || $1 || '%' limit 1`,
+            [secret],
+          );
+          expect(found, `${table_name}.${column_name}`).toEqual([]);
+        }
+      }
+    } finally {
+      for (const spy of spies) spy.mockRestore();
     }
   });
 });

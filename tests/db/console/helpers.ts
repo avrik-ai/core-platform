@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import type { CorePlatformDatabase } from "../../../src/db/migrate.ts";
 import { defineModule, type Module } from "../../../src/platform/module/define-module.ts";
+import { simulatedAwsProvider } from "../../../src/server/cloud/providers/simulated.ts";
 import { type Console, type ConsoleOptions, createConsole } from "../../../src/server/console/create-console.ts";
 import { consoleInternalsOf } from "../../../src/server/console/internals.ts";
 import { resolveFor } from "../../../src/server/console/resolve.ts";
@@ -50,16 +51,18 @@ export type TestConsole = { cp: Console; mail: ReturnType<typeof memoryMailer>; 
 export function createTestConsole(
   database: TestDatabase,
   modules: Module[] = testModules(),
-  extra: Partial<Pick<ConsoleOptions, "licensing">> = {},
+  /** `cloud` adds the simulated provider; `licensing` is feature 009's console option. */
+  options: { cloud?: boolean; licensing?: ConsoleOptions["licensing"] } = {},
 ): TestConsole {
   const mail = memoryMailer();
   const cp = createConsole({
-    ...extra,
+    ...(options.licensing ? { licensing: options.licensing } : {}),
     brand: defineBrand({ name: "Test Console" }),
     landing: load,
     modules,
     database: database.db as unknown as CorePlatformDatabase,
     auth: { baseURL: BASE_URL, secret: TEST_SECRET, mailer: mail, selfSignUp: true },
+    ...(options.cloud ? { cloud: { providers: [simulatedAwsProvider()] } } : {}),
   });
   return { cp, mail, database };
 }

@@ -12,12 +12,14 @@ import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from "jose";
 import { z } from "zod";
 
 import { newId } from "../../db/ids";
-import { serviceAccounts } from "../../db/schema/access";
+import { apiKeys, serviceAccounts } from "../../db/schema/access";
 import { apps } from "../../db/schema/apps";
 import { jwks } from "../../db/schema/auth";
 import { users } from "../../db/schema/identity";
+import { ERROR_STATUS, type ErrorCode, errorResponse } from "../api/errors";
+import { consumeKeyRate } from "../keys/rate";
 import { recordAuthEvent } from "./audit";
-import { bearerKey, verifyCredential } from "./credentials";
+import { bearerKey, resolveKeyIdentity, verifyCredential } from "./credentials";
 import { type RequestIdentity, resolveSessionIdentityWith } from "./identity";
 import type { AuthEnvironment, AuthInternals, AuthParts } from "./internals";
 
@@ -38,6 +40,8 @@ export type TokenClaims = {
   app: string | null;
   modules: string[];
   via: "session" | "api_key" | "personal_token";
+  /** The api_keys id of the key or personal token exchanged; absent for sessions (feature 008, research R5). */
+  cid?: string;
   iat: number;
   exp: number;
   jti: string;
@@ -46,13 +50,47 @@ export type TokenClaims = {
 function unauthenticated(message = "Send a valid session, API key or personal token."): never {
   throw new APIError(
     "UNAUTHORIZED",
-    { code: "UNAUTHENTICATED", message },
+    { error: "unauthenticated", message },
     { "WWW-Authenticate": 'Bearer realm="core-platform"' },
   );
 }
 
 function notFound(): never {
-  throw new APIError("NOT_FOUND", { code: "NOT_FOUND", message: "Not found" });
+  throw new APIError("NOT_FOUND", { error: "not_found", message: "Not found." });
+}
+
+/** The error code for a status Better Auth answered with itself, such as its 429 or a body it couldn't parse. */
+const STATUS_CODES: Record<number, ErrorCode> = {
+  400: "invalid",
+  401: "unauthenticated",
+  403: "forbidden_origin",
+  404: "not_found",
+  405: "method_not_allowed",
+  422: "invalid",
+  429: "rate_limited",
+};
+
+/**
+ * Rewraps a failed exchange as the one error shape (feature 008, research R9): Better Auth's own answers, such as its
+ * rate limiter's 429 with `X-Retry-After`, become `{ error, message }`, with `retryAfter` and `Retry-After`.
+ */
+async function asErrorBody(response: Response): Promise<Response> {
+  if (response.ok) return response;
+  const body = (await response.json().catch(() => ({}))) as { error?: unknown; message?: unknown };
+  const code =
+    typeof body.error === "string" && body.error in ERROR_STATUS
+      ? (body.error as ErrorCode)
+      : (STATUS_CODES[response.status] ?? (response.status >= 500 ? "internal" : "invalid"));
+  const message = typeof body.message === "string" && body.message ? body.message : undefined;
+  const headers: Record<string, string> = {};
+  const challenge = response.headers.get("www-authenticate");
+  if (challenge) headers["www-authenticate"] = challenge;
+  const extra: Record<string, unknown> = {};
+  if (code === "rate_limited") {
+    const retry = Number(response.headers.get("x-retry-after") ?? response.headers.get("retry-after"));
+    extra.retryAfter = Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : 60;
+  }
+  return errorResponse(code, message, extra, headers);
 }
 
 /** Forwards a versioned-API request to the Better Auth endpoint that serves it. */
@@ -90,6 +128,23 @@ function publicKeys(environment: AuthEnvironment) {
   };
 }
 
+const shortLivedTokenSchema = z
+  .strictObject({
+    token: z.string().meta({ description: "An EdDSA-signed JWT." }),
+    expiresAt: z.iso.datetime({ offset: true }),
+  })
+  .meta({ id: "ShortLivedToken" });
+
+const jsonWebKeySetSchema = z
+  .strictObject({
+    keys: z.array(
+      z
+        .object({ kid: z.string(), kty: z.literal("OKP"), crv: z.literal("Ed25519"), x: z.string(), alg: z.string() })
+        .loose(),
+    ),
+  })
+  .meta({ id: "JsonWebKeySet" });
+
 export function tokenParts(environment: AuthEnvironment, parts: AuthParts) {
   const jwtOptions = {
     jwt: { issuer: environment.baseURL, audience: environment.baseURL, expirationTime: "15m" },
@@ -114,6 +169,7 @@ export function tokenParts(environment: AuthEnvironment, parts: AuthParts) {
       let subject: { sub: string; type: "user" | "service_account"; label?: string };
       let orgId: string;
       let credentialApp: string | null = null;
+      let credentialId: string | null = null;
       let via: TokenClaims["via"];
       if (key) {
         const credential = await verifyCredential(environment.db, key);
@@ -124,6 +180,7 @@ export function tokenParts(environment: AuthEnvironment, parts: AuthParts) {
             : { sub: credential.principal.serviceAccountId, type: "service_account", label: credential.principal.name };
         orgId = credential.orgId;
         credentialApp = credential.appId;
+        credentialId = credential.keyId;
         via = credential.via;
       } else {
         if (!(await getSessionFromCtx(ctx))) unauthenticated();
@@ -157,6 +214,7 @@ export function tokenParts(environment: AuthEnvironment, parts: AuthParts) {
         app: appId,
         modules,
         via,
+        ...(credentialId ? { cid: credentialId } : {}),
         jti: newId(),
         iat,
         exp: iat + TOKEN_LIFETIME_SECONDS,
@@ -185,10 +243,34 @@ export function tokenParts(environment: AuthEnvironment, parts: AuthParts) {
   });
 
   parts.apiRoutes.push(
-    { method: "POST", path: "/auth/token", handle: forward(environment, "/core-platform/token") },
+    {
+      method: "POST",
+      path: "/auth/token",
+      tag: "auth",
+      api: {
+        summary: "Exchange a session, a service account key or a personal token for a 15-minute token",
+        description:
+          "Send the key or personal token as `Authorization: Bearer`, or call with a session. The token names the org, and the App when `appId` is given or the credential is limited to one. Backends verify it with the keys at /auth/jwks.",
+        auth: "any",
+        body: z.object({
+          appId: z.uuid().optional().meta({ description: "Limit the token to this App of the org." }),
+        }),
+        responses: { 200: shortLivedTokenSchema },
+        errors: ["not_found", "invalid", "forbidden_origin", "rate_limited"],
+      },
+      handle: async (request) => asErrorBody(await forward(environment, "/core-platform/token")(request)),
+    },
     {
       method: "GET",
       path: "/auth/jwks",
+      tag: "auth",
+      api: {
+        summary: "The public keys that verify short-lived tokens, as a JSON Web Key Set",
+        description:
+          "Retired keys stay published for 30 days. Cache it for up to 5 minutes, and refetch for an unknown `kid`.",
+        auth: "none",
+        responses: { 200: jsonWebKeySetSchema },
+      },
       handle: async (request) => {
         const response = await forward(environment, "/jwks")(request);
         const cached = new Response(response.body, response);
@@ -205,12 +287,8 @@ export function tokenParts(environment: AuthEnvironment, parts: AuthParts) {
     if (!header) return undefined;
     const value = /^Bearer\s+(\S+)$/i.exec(header)?.[1];
     if (!value) return null;
-    if (value.startsWith("acp_")) {
-      const credential = await verifyCredential(environment.db, value);
-      return credential
-        ? { principal: credential.principal, orgId: credential.orgId, appId: credential.appId, via: credential.via }
-        : null;
-    }
+    if (value.startsWith("acp_")) return resolveKeyIdentity(environment.db, value);
+    let claims: TokenClaims;
     try {
       const kid = JSON.parse(Buffer.from(value.split(".")[0] ?? "", "base64url").toString()).kid as string | undefined;
       const set = await keys(kid);
@@ -221,33 +299,59 @@ export function tokenParts(environment: AuthEnvironment, parts: AuthParts) {
         algorithms: ["EdDSA"],
         clockTolerance: CLOCK_TOLERANCE_SECONDS,
       });
-      const claims = payload as unknown as TokenClaims;
-      if (claims.sub_type === "user") {
-        const [user] = await environment.db
-          .select({ email: users.email, name: users.name })
-          .from(users)
-          .where(eq(users.id, claims.sub));
-        if (!user) return null;
-        return {
-          principal: { type: "user", userId: claims.sub, email: user.email, name: user.name },
-          orgId: claims.org,
-          appId: claims.app,
-          via: "token",
-        };
-      }
-      const [account] = await environment.db
-        .select({ name: serviceAccounts.name })
-        .from(serviceAccounts)
-        .where(eq(serviceAccounts.id, claims.sub));
-      if (!account) return null;
-      return {
-        principal: { type: "service_account", serviceAccountId: claims.sub, name: account.name },
-        orgId: claims.org,
-        appId: claims.app,
-        via: "token",
-      };
+      claims = payload as unknown as TokenClaims;
     } catch {
       return null;
     }
+    // The console refuses at once what backends accept until `exp` (feature 008, research R5): a revoked, expired or
+    // rotated-past-overlap credential named by `cid`, and a disabled or removed service account.
+    let credential: { name: string; prefix: string; serviceAccount: boolean } | null = null;
+    if (claims.cid !== undefined) {
+      if (typeof claims.cid !== "string" || !z.uuid().safeParse(claims.cid).success) return null;
+      const [key] = await environment.db
+        .select({
+          name: apiKeys.name,
+          prefix: apiKeys.keyPrefix,
+          serviceAccountId: apiKeys.serviceAccountId,
+          userId: apiKeys.userId,
+          revokedAt: apiKeys.revokedAt,
+          expiresAt: apiKeys.expiresAt,
+        })
+        .from(apiKeys)
+        .where(eq(apiKeys.id, claims.cid));
+      if (!key || key.revokedAt || (key.expiresAt && key.expiresAt.getTime() <= Date.now())) return null;
+      if ((key.serviceAccountId ?? key.userId) !== claims.sub) return null;
+      credential = { name: key.name, prefix: key.prefix, serviceAccount: key.serviceAccountId !== null };
+    }
+    const fromCredential = claims.cid ? { credentialId: claims.cid } : {};
+    if (claims.sub_type === "user") {
+      const [user] = await environment.db
+        .select({ email: users.email, name: users.name })
+        .from(users)
+        .where(eq(users.id, claims.sub));
+      if (!user) return null;
+      return {
+        principal: { type: "user", userId: claims.sub, email: user.email, name: user.name },
+        orgId: claims.org,
+        appId: claims.app,
+        via: "token",
+        ...fromCredential,
+      };
+    }
+    const [account] = await environment.db
+      .select({ name: serviceAccounts.name, status: serviceAccounts.status, removedAt: serviceAccounts.removedAt })
+      .from(serviceAccounts)
+      .where(eq(serviceAccounts.id, claims.sub));
+    if (!account || account.removedAt || account.status !== "active") return null;
+    // Requests with tokens exchanged for a key count against the key's limit (FR-013a).
+    if (claims.cid && credential?.serviceAccount) await consumeKeyRate(environment.db, claims.cid);
+    return {
+      principal: { type: "service_account", serviceAccountId: claims.sub, name: account.name },
+      orgId: claims.org,
+      appId: claims.app,
+      via: "token",
+      ...fromCredential,
+      ...(credential ? { credentialLabel: { name: credential.name, prefix: credential.prefix } } : {}),
+    };
   });
 }

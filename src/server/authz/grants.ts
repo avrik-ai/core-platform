@@ -101,6 +101,9 @@ export function missingGrants(
         locations = scope === null ? rule.scope.appIds : rule.scope.appIds.includes(scope) ? [scope] : [];
       } else locations = [scope];
       for (const location of locations) {
+        // A rule on the Org itself takes effect only where the role is assigned for the whole org: assigned for one
+        // App, it grants nothing on the Org, so there's nothing to hold (feature 008: App Admins assigning App Admin).
+        if (type.cedarType === "platform::Org" && location !== null) continue;
         const app = type.cedarType === "platform::Org" ? null : (location ?? ANY_APP);
         const ids =
           rule.scope.kind === "resources"

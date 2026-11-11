@@ -15,6 +15,14 @@ import type { AuthzDefinition } from "../authz/schema";
 
 export const PROBE_ID = "*";
 
+/** Whether `action` is a platform action that can be granted for the whole org or for one App (feature 008, R2). */
+export function appliesToOrgAndApps(definition: AuthzDefinition, action: string): boolean {
+  const declared = definition.actions.get(action);
+  return (
+    declared?.module === "platform" && declared.resourceTypes.includes("Org") && declared.resourceTypes.includes("App")
+  );
+}
+
 /** The resource to check `action` against, in an App or at the org (appId null). Null when none fits. */
 export function probeFor(definition: AuthzDefinition, action: string, appId: string | null): ResourceRef | null {
   const declared = definition.actions.get(action);

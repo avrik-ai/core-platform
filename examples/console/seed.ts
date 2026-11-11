@@ -160,6 +160,7 @@ export async function seedExample(db: Db, setup: ExampleSetup, env: Record<strin
   await assign(DEMO.orgId, ids.notesViewerInSales, "notes:viewer", appIds.sales as string);
   await assign(DEMO.orgId, ids.securityAdmin, "platform:security-admin");
   await assign(DEMO.orgId, ids.userAdmin, "platform:user-admin");
+  await assign(DEMO.orgId, ids.appAdminInSales, "platform:app-admin", appIds.sales as string);
   await assign(DEMO.orgId, ids.otherOrg, "notes:viewer", appIds.sales as string);
   await assign(otherId, ids.otherOrg, "platform:org-owner");
 

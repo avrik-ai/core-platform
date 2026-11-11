@@ -4,6 +4,7 @@
  * (specs/007-module-system-console-shell/contracts/console.md, shell.md).
  */
 
+export { AuditLogScreen, type AuditLogScreenProps } from "./audit/audit-log-screen";
 export { ChooseOrgScreen } from "./auth/choose-org-screen";
 export type { AuthScreenPaths, AuthScreenProps, SocialProvider } from "./auth/client";
 export { ForgotPasswordScreen } from "./auth/forgot-password-screen";
@@ -41,6 +42,7 @@ export {
 } from "./directory/settings-screens";
 export { AppSwitcher, type AppSwitcherProps, OrgSwitcher, type OrgSwitcherProps } from "./directory/switchers";
 export { TeamsScreen } from "./directory/teams-screen";
+export { ServiceAccountsScreen, type ServiceAccountsScreenProps } from "./keys/service-accounts-screen";
 export { type LicenseViewData, useLicenseApi } from "./license/api";
 export { LicenseScreen, type LicenseScreenProps, StageBadge } from "./license/license-screen";
 export {

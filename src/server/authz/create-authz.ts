@@ -4,12 +4,13 @@
  */
 import "server-only";
 
+import { mountRoutes } from "../api/mount";
 import type { CorePlatformAuth } from "../auth/create-auth";
 import { internalsOf } from "../auth/internals";
 import { ensureReady } from "./access";
 import type { ModuleAuthorization } from "./declarations";
 import { configureSlots } from "./engine";
-import { type AuthzInternals, matchRoute, registerAuthz } from "./internals";
+import { type AuthzInternals, registerAuthz } from "./internals";
 import { registerRoutes } from "./routes";
 import { type AuthzDefinition, buildDefinition } from "./schema";
 import { SnapshotCache } from "./snapshot";
@@ -54,25 +55,13 @@ export function createCorePlatformAuthz(auth: CorePlatformAuth, options: CorePla
   registerAuthz(authz, internals);
   registerRoutes(internals);
 
-  const prefix = new URL("/api/core-platform/v1/authz", auth003.environment.baseURL).pathname;
-  auth003.parts.apiRoutes.push({
-    method: "*",
-    path: "/authz/*",
-    handle: async (request) => {
-      const path = new URL(request.url).pathname.slice(prefix.length) || "/";
-      const match = matchRoute(internals.routes, request.method, path);
-      if (match === "method") return Response.json({ error: "method_not_allowed" }, { status: 405 });
-      if (!match)
-        return Response.json({ error: "not_found" }, { status: 404, headers: { "cache-control": "no-store" } });
-      try {
-        const response = await match.route.handle(request, match.params);
-        response.headers.set("cache-control", response.headers.get("cache-control") ?? "no-store");
-        return response;
-      } catch (error) {
-        console.error("[core-platform] authorization route failed", error);
-        return Response.json({ error: "internal" }, { status: 500, headers: { "cache-control": "no-store" } });
-      }
-    },
+  mountRoutes(auth003.parts, {
+    baseURL: auth003.environment.baseURL,
+    groups: ["/authz"],
+    under: "/authz",
+    routes: internals.routes,
+    tag: "authz",
+    label: "authorization",
   });
   return authz;
 }

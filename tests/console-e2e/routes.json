@@ -149,6 +149,13 @@
     },
     {
       "kind": "admin",
+      "address": "/{org}/admin/org/service-accounts",
+      "module": null,
+      "action": "platform:apikey:manage",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
       "address": "/{org}/admin/security/roles",
       "module": null,
       "action": "platform:role:read",
@@ -173,6 +180,13 @@
       "address": "/{org}/admin/security/sso",
       "module": null,
       "action": "platform:sso:manage",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
+      "address": "/{org}/admin/security/audit",
+      "module": null,
+      "action": "platform:audit:read",
       "at": "org"
     },
     {
@@ -363,7 +377,7 @@
       "label": "Service accounts and API keys",
       "path": "org/service-accounts",
       "action": "platform:apikey:manage",
-      "provided": false
+      "provided": true
     },
     {
       "group": "Security",
@@ -405,7 +419,7 @@
       "label": "Audit log",
       "path": "security/audit",
       "action": "platform:audit:read",
-      "provided": false
+      "provided": true
     },
     {
       "group": "Cloud Settings",

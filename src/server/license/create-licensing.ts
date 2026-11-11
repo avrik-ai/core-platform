@@ -5,8 +5,8 @@
  */
 import "server-only";
 
+import { mountRoutes } from "../api/mount";
 import { internalsOf } from "../auth/internals";
-import { matchRoute } from "../authz/internals";
 import type { CorePlatformDirectory } from "../directory/create-directory";
 import { directoryInternalsOf } from "../directory/internals";
 import { type Grant, grantEntitlement, listGrants, revokeEntitlement } from "./grants";
@@ -49,23 +49,13 @@ export function createCorePlatformLicensing(
   registerLicensing(directory.auth, internals);
   registerRoutes(internals);
 
-  const prefix = new URL("/api/core-platform/v1", auth003.environment.baseURL).pathname;
-  const handle = async (request: Request) => {
-    const path = new URL(request.url).pathname.slice(prefix.length) || "/";
-    const match = matchRoute(internals.routes, request.method, path);
-    if (match === "method") return Response.json({ error: "method_not_allowed" }, { status: 405 });
-    if (!match) return Response.json({ error: "not_found" }, { status: 404, headers: { "cache-control": "no-store" } });
-    try {
-      const response = await match.route.handle(request, match.params);
-      if (!response.headers.has("cache-control")) response.headers.set("cache-control", "no-store");
-      return response;
-    } catch (error) {
-      console.error("[core-platform] license route failed", error instanceof Error ? error.message : error);
-      return Response.json({ error: "internal" }, { status: 500, headers: { "cache-control": "no-store" } });
-    }
-  };
-  auth003.parts.apiRoutes.push({ method: "*", path: GROUP, handle });
-  auth003.parts.apiRoutes.push({ method: "*", path: `${GROUP}/*`, handle });
+  mountRoutes(auth003.parts, {
+    baseURL: auth003.environment.baseURL,
+    groups: [GROUP],
+    routes: internals.routes,
+    tag: "license",
+    label: "license",
+  });
 
   const knownModule = (moduleId: string) => directoryInternals.modules.has(moduleId);
   const db = directoryInternals.db;

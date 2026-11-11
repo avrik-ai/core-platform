@@ -1,5 +1,5 @@
 {
-  "id": "7e336752-fbea-43c3-a2a3-65e35a9b1c0b",
+  "id": "7e679661-30f0-4af3-9255-ee26a730ca2e",
   "prevId": "5ba21c95-b582-463c-b8d7-aa60b79438d7",
   "version": "7",
   "dialect": "postgresql",
@@ -137,6 +137,116 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "core_platform.api_key_rate": {
+      "name": "api_key_rate",
+      "schema": "core_platform",
+      "columns": {
+        "key_id": {
+          "name": "key_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "window_start": {
+          "name": "window_start",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "api_key_rate_key_id_api_keys_id_fk": {
+          "name": "api_key_rate_key_id_api_keys_id_fk",
+          "tableFrom": "api_key_rate",
+          "tableTo": "api_keys",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "key_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "api_key_rate_count_valid": {
+          "name": "api_key_rate_count_valid",
+          "value": "\"core_platform\".\"api_key_rate\".\"count\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "core_platform.api_key_refusals": {
+      "name": "api_key_refusals",
+      "schema": "core_platform",
+      "columns": {
+        "key_id": {
+          "name": "key_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hour": {
+          "name": "hour",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "api_key_refusals_key_id_api_keys_id_fk": {
+          "name": "api_key_refusals_key_id_api_keys_id_fk",
+          "tableFrom": "api_key_refusals",
+          "tableTo": "api_keys",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "key_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "api_key_refusals_key_id_hour_pk": {
+          "name": "api_key_refusals_key_id_hour_pk",
+          "columns": [
+            "key_id",
+            "hour"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "api_key_refusals_count_valid": {
+          "name": "api_key_refusals_count_valid",
+          "value": "\"core_platform\".\"api_key_refusals\".\"count\" >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "core_platform.api_keys": {
       "name": "api_keys",
       "schema": "core_platform",
@@ -214,6 +324,36 @@
           "notNull": true,
           "default": false
         },
+        "replaced_by_id": {
+          "name": "replaced_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expiry_warned_at": {
+          "name": "expiry_warned_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_type": {
+          "name": "created_by_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_id": {
+          "name": "created_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_label": {
+          "name": "created_by_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -229,7 +369,30 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "api_keys_service_account_name_unique": {
+          "name": "api_keys_service_account_name_unique",
+          "columns": [
+            {
+              "expression": "service_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"name\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"core_platform\".\"api_keys\".\"service_account_id\" is not null and \"core_platform\".\"api_keys\".\"revoked_at\" is null and \"core_platform\".\"api_keys\".\"replaced_by_id\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "api_keys_org_id_orgs_id_fk": {
           "name": "api_keys_org_id_orgs_id_fk",
@@ -325,6 +488,22 @@
           "name": "api_keys_personal_expiry",
           "value": "\"core_platform\".\"api_keys\".\"user_id\" is null or (\"core_platform\".\"api_keys\".\"expires_at\" is not null and \"core_platform\".\"api_keys\".\"expires_at\" <= \"core_platform\".\"api_keys\".\"created_at\" + interval '1 year')"
         },
+        "api_keys_service_account_expiry": {
+          "name": "api_keys_service_account_expiry",
+          "value": "\"core_platform\".\"api_keys\".\"service_account_id\" is null or \"core_platform\".\"api_keys\".\"created_by_type\" is null or (\"core_platform\".\"api_keys\".\"expires_at\" is not null and \"core_platform\".\"api_keys\".\"expires_at\" <= \"core_platform\".\"api_keys\".\"created_at\" + interval '1 year')"
+        },
+        "api_keys_replaced_not_self": {
+          "name": "api_keys_replaced_not_self",
+          "value": "\"core_platform\".\"api_keys\".\"replaced_by_id\" is distinct from \"core_platform\".\"api_keys\".\"id\""
+        },
+        "api_keys_created_by_type_allowed": {
+          "name": "api_keys_created_by_type_allowed",
+          "value": "\"core_platform\".\"api_keys\".\"created_by_type\" is null or \"core_platform\".\"api_keys\".\"created_by_type\" in ('user', 'service_account', 'system')"
+        },
+        "api_keys_created_by_label_length": {
+          "name": "api_keys_created_by_label_length",
+          "value": "\"core_platform\".\"api_keys\".\"created_by_label\" is null or (char_length(\"core_platform\".\"api_keys\".\"created_by_label\") between 0 and 320)"
+        },
         "api_keys_key_prefix_length": {
           "name": "api_keys_key_prefix_length",
           "value": "char_length(\"core_platform\".\"api_keys\".\"key_prefix\") between 8 and 32"
@@ -383,13 +562,6 @@
         },
         "module_config": {
           "name": "module_config",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "modules_enabled_at": {
-          "name": "modules_enabled_at",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
@@ -488,10 +660,6 @@
         "apps_module_config_object": {
           "name": "apps_module_config_object",
           "value": "jsonb_typeof(\"core_platform\".\"apps\".\"module_config\") = 'object'"
-        },
-        "apps_modules_enabled_at_object": {
-          "name": "apps_modules_enabled_at_object",
-          "value": "jsonb_typeof(\"core_platform\".\"apps\".\"modules_enabled_at\") = 'object'"
         }
       },
       "isRLSEnabled": false
@@ -755,6 +923,40 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_log_org_app_at_idx": {
+          "name": "audit_log_org_app_at_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "app_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"core_platform\".\"audit_log\".\"org_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1879,18 +2081,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "grace_days": {
-          "name": "grace_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "read_only_days": {
-          "name": "read_only_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1943,18 +2133,6 @@
         "entitlements_limits_object": {
           "name": "entitlements_limits_object",
           "value": "jsonb_typeof(\"core_platform\".\"entitlements\".\"limits\") = 'object'"
-        },
-        "entitlements_grace_days_range": {
-          "name": "entitlements_grace_days_range",
-          "value": "\"core_platform\".\"entitlements\".\"grace_days\" is null or \"core_platform\".\"entitlements\".\"grace_days\" between 0 and 365"
-        },
-        "entitlements_read_only_days_range": {
-          "name": "entitlements_read_only_days_range",
-          "value": "\"core_platform\".\"entitlements\".\"read_only_days\" is null or \"core_platform\".\"entitlements\".\"read_only_days\" between 0 and 365"
-        },
-        "entitlements_limits_shape": {
-          "name": "entitlements_limits_shape",
-          "value": "(\"core_platform\".\"entitlements\".\"limits\" - 'seats' - 'apps') = '{}'::jsonb and (case when \"core_platform\".\"entitlements\".\"limits\" -> 'seats' is null then true when jsonb_typeof(\"core_platform\".\"entitlements\".\"limits\" -> 'seats') <> 'number' then false else (\"core_platform\".\"entitlements\".\"limits\" ->> 'seats')::numeric >= 1 and (\"core_platform\".\"entitlements\".\"limits\" ->> 'seats')::numeric = trunc((\"core_platform\".\"entitlements\".\"limits\" ->> 'seats')::numeric) end) and (case when \"core_platform\".\"entitlements\".\"limits\" -> 'apps' is null then true when jsonb_typeof(\"core_platform\".\"entitlements\".\"limits\" -> 'apps') <> 'number' then false else (\"core_platform\".\"entitlements\".\"limits\" ->> 'apps')::numeric >= 1 and (\"core_platform\".\"entitlements\".\"limits\" ->> 'apps')::numeric = trunc((\"core_platform\".\"entitlements\".\"limits\" ->> 'apps')::numeric) end)"
         }
       },
       "isRLSEnabled": false
@@ -2071,26 +2249,25 @@
       },
       "isRLSEnabled": false
     },
-    "core_platform.installation": {
-      "name": "installation",
+    "core_platform.installation_settings": {
+      "name": "installation_settings",
       "schema": "core_platform",
       "columns": {
         "id": {
           "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "singleton": {
-          "name": "singleton",
           "type": "boolean",
-          "primaryKey": false,
+          "primaryKey": true,
           "notNull": true,
           "default": true
         },
-        "created_at": {
-          "name": "created_at",
+        "audit_retention_days": {
+          "name": "audit_retention_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
@@ -2100,20 +2277,16 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "installation_singleton_unique": {
-          "name": "installation_singleton_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "singleton"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "installation_singleton_true": {
-          "name": "installation_singleton_true",
-          "value": "\"core_platform\".\"installation\".\"singleton\""
+        "installation_settings_single_row": {
+          "name": "installation_settings_single_row",
+          "value": "\"core_platform\".\"installation_settings\".\"id\""
+        },
+        "installation_settings_audit_retention_days_allowed": {
+          "name": "installation_settings_audit_retention_days_allowed",
+          "value": "\"core_platform\".\"installation_settings\".\"audit_retention_days\" is null or \"core_platform\".\"installation_settings\".\"audit_retention_days\" in (365, 730, 1095, 2555)"
         }
       },
       "isRLSEnabled": false
@@ -2507,263 +2680,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "core_platform.license_notices": {
-      "name": "license_notices",
-      "schema": "core_platform",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "module_id": {
-          "name": "module_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "claimed_at": {
-          "name": "claimed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "license_notices_org_id_orgs_id_fk": {
-          "name": "license_notices_org_id_orgs_id_fk",
-          "tableFrom": "license_notices",
-          "tableTo": "orgs",
-          "schemaTo": "core_platform",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "license_notices_claim_unique": {
-          "name": "license_notices_claim_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "org_id",
-            "module_id",
-            "kind",
-            "ends_at"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "license_notices_module_id_valid": {
-          "name": "license_notices_module_id_valid",
-          "value": "\"core_platform\".\"license_notices\".\"module_id\" ~ '^[a-z][a-z0-9-]{0,62}$'"
-        },
-        "license_notices_kind_allowed": {
-          "name": "license_notices_kind_allowed",
-          "value": "\"core_platform\".\"license_notices\".\"kind\" in ('expiring-30', 'expiring-7', 'expiring-1', 'grace', 'read-only', 'locked')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "core_platform.licenses": {
-      "name": "licenses",
-      "schema": "core_platform",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "license_id": {
-          "name": "license_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "customer": {
-          "name": "customer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "edition": {
-          "name": "edition",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "claims": {
-          "name": "claims",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_by": {
-          "name": "added_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "licenses_org_unique": {
-          "name": "licenses_org_unique",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"core_platform\".\"licenses\".\"org_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "licenses_installation_unique": {
-          "name": "licenses_installation_unique",
-          "columns": [
-            {
-              "expression": "(\"org_id\" is null)",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"core_platform\".\"licenses\".\"org_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "licenses_org_id_orgs_id_fk": {
-          "name": "licenses_org_id_orgs_id_fk",
-          "tableFrom": "licenses",
-          "tableTo": "orgs",
-          "schemaTo": "core_platform",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "licenses_added_by_users_id_fk": {
-          "name": "licenses_added_by_users_id_fk",
-          "tableFrom": "licenses",
-          "tableTo": "users",
-          "schemaTo": "core_platform",
-          "columnsFrom": [
-            "added_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "licenses_license_id_length": {
-          "name": "licenses_license_id_length",
-          "value": "char_length(\"core_platform\".\"licenses\".\"license_id\") between 1 and 100"
-        },
-        "licenses_customer_length": {
-          "name": "licenses_customer_length",
-          "value": "char_length(\"core_platform\".\"licenses\".\"customer\") between 1 and 200"
-        },
-        "licenses_edition_allowed": {
-          "name": "licenses_edition_allowed",
-          "value": "\"core_platform\".\"licenses\".\"edition\" in ('pro', 'enterprise')"
-        },
-        "licenses_claims_object": {
-          "name": "licenses_claims_object",
-          "value": "jsonb_typeof(\"core_platform\".\"licenses\".\"claims\") = 'object'"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "core_platform.module_registry": {
       "name": "module_registry",
       "schema": "core_platform",
@@ -2844,95 +2760,6 @@
         "module_registry_resource_types_array": {
           "name": "module_registry_resource_types_array",
           "value": "jsonb_typeof(\"core_platform\".\"module_registry\".\"resource_types\") = 'array'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "core_platform.module_seats": {
-      "name": "module_seats",
-      "schema": "core_platform",
-      "columns": {
-        "org_id": {
-          "name": "org_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "module_id": {
-          "name": "module_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "assigned_at": {
-          "name": "assigned_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "assigned_by": {
-          "name": "assigned_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "module_seats_assigned_by_users_id_fk": {
-          "name": "module_seats_assigned_by_users_id_fk",
-          "tableFrom": "module_seats",
-          "tableTo": "users",
-          "schemaTo": "core_platform",
-          "columnsFrom": [
-            "assigned_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "module_seats_member_fk": {
-          "name": "module_seats_member_fk",
-          "tableFrom": "module_seats",
-          "tableTo": "org_members",
-          "schemaTo": "core_platform",
-          "columnsFrom": [
-            "org_id",
-            "user_id"
-          ],
-          "columnsTo": [
-            "org_id",
-            "user_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "module_seats_pkey": {
-          "name": "module_seats_pkey",
-          "columns": [
-            "org_id",
-            "module_id",
-            "user_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "module_seats_module_id_valid": {
-          "name": "module_seats_module_id_valid",
-          "value": "\"core_platform\".\"module_seats\".\"module_id\" ~ '^[a-z][a-z0-9-]{0,62}$'"
         }
       },
       "isRLSEnabled": false
@@ -3237,6 +3064,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "audit_retention_days": {
+          "name": "audit_retention_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3349,6 +3182,10 @@
         "orgs_accent_color_valid": {
           "name": "orgs_accent_color_valid",
           "value": "\"core_platform\".\"orgs\".\"accent_color\" is null or \"core_platform\".\"orgs\".\"accent_color\" ~ '^#[0-9a-f]{6}$'"
+        },
+        "orgs_audit_retention_days_allowed": {
+          "name": "orgs_audit_retention_days_allowed",
+          "value": "\"core_platform\".\"orgs\".\"audit_retention_days\" is null or \"core_platform\".\"orgs\".\"audit_retention_days\" in (365, 730, 1095, 2555)"
         },
         "orgs_slug_valid": {
           "name": "orgs_slug_valid",
@@ -5256,6 +5093,12 @@
           "notNull": true,
           "default": "'active'"
         },
+        "app_id": {
+          "name": "app_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5299,6 +5142,28 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "service_accounts_org_app_idx": {
+          "name": "service_accounts_org_app_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "app_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"core_platform\".\"service_accounts\".\"removed_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -5312,6 +5177,22 @@
           ],
           "columnsTo": [
             "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "service_accounts_app_same_org_fk": {
+          "name": "service_accounts_app_same_org_fk",
+          "tableFrom": "service_accounts",
+          "tableTo": "apps",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "app_id",
+            "org_id"
+          ],
+          "columnsTo": [
+            "id",
+            "org_id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"

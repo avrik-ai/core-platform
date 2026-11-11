@@ -37,6 +37,7 @@ import {
 } from "../../ui/index";
 import { useLoad } from "../authz/api";
 import { LoadError, Loading, Nothing, Problems } from "../directory/parts";
+import { ShowOnceSecret } from "../shared/show-once-secret";
 import {
   type ConnectionCheck,
   messagesOf,
@@ -409,11 +410,9 @@ export function SingleSignOnScreen(props: SingleSignOnScreenProps = {}) {
               <Button type="submit">Create token</Button>
             </form>
             {created ? (
-              <div role="status" className="rounded-md border p-3 text-sm" data-testid="scim-token">
-                <p className="font-medium">Copy the token now. It won't be shown again.</p>
-                <p className="mt-1 font-mono text-xs break-all">{created.token}</p>
-                <p className="text-muted-foreground mt-1 text-xs break-all">SCIM base URL: {created.baseUrl}</p>
-              </div>
+              <ShowOnceSecret secret={created.token} label="the token" title="Copy the token now" testId="scim-token">
+                <span className="text-xs break-all">SCIM base URL: {created.baseUrl}</span>
+              </ShowOnceSecret>
             ) : null}
             {tokens.status === "error" ? (
               <LoadError message={tokens.error ?? ""} onRetry={tokens.reload} />

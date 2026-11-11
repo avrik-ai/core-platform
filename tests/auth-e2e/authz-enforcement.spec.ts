@@ -51,7 +51,7 @@ test("a viewer can't delete by calling the route directly, and an editor can", a
 
   const refused = await page.request.delete(`/api/demo/projects/${appA}--p2?app=${appA}`);
   expect(refused.status()).toBe(404);
-  expect(await refused.json()).toEqual({ error: "not_found" });
+  expect(await refused.json()).toMatchObject({ error: "not_found" });
   await page.reload();
   await expect(page.getByTestId("project-name")).toHaveText("Borealis");
 

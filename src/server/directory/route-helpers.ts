@@ -1,6 +1,8 @@
 /** Route builders for feature 005's HTTP routes (contracts/http.md): org, identity and public routes. */
 import "server-only";
 
+import type { RouteApi } from "../api/describe";
+import { errorResponse } from "../api/errors";
 import type { RequestIdentity } from "../auth/identity";
 import { authenticateRequest, unauthenticated } from "../auth/identity";
 import { type Access, createAccess, notFoundResponse } from "../authz/access";
@@ -21,14 +23,16 @@ export function orgRoute(
   method: string,
   path: string,
   handler: (input: Context & { access: Access }) => Promise<Response>,
+  api?: RouteApi,
 ): AuthzRoute {
   return {
     method,
     path,
+    api,
     handle: async (request, params) => {
       const identity = await authenticateRequest(internals.auth, request);
       if (!identity) return unauthenticated();
-      if (!originAllowed(internals.authz, request)) return json({ error: "forbidden_origin" }, 403);
+      if (!originAllowed(internals.authz, request)) return errorResponse("forbidden_origin");
       const changed = orgChanged(identity, request);
       if (changed) return changed;
       if (!identity.orgId) return notFoundResponse();
@@ -50,17 +54,18 @@ export function identityRoute(
   internals: DirectoryInternals,
   method: string,
   path: string,
-  options: { sessionOnly: boolean },
+  options: { sessionOnly: boolean; api?: RouteApi },
   handler: (input: Context & { identity: RequestIdentity }) => Promise<Response>,
 ): AuthzRoute {
   return {
     method,
     path,
+    api: options.api,
     handle: async (request, params) => {
       const identity = await authenticateRequest(internals.auth, request);
       if (!identity || identity.principal.type !== "user") return unauthenticated();
       if (options.sessionOnly && identity.via !== "session") return unauthenticated();
-      if (!originAllowed(internals.authz, request)) return json({ error: "forbidden_origin" }, 403);
+      if (!originAllowed(internals.authz, request)) return errorResponse("forbidden_origin");
       const changed = orgChanged(identity, request);
       if (changed) return changed;
       try {
@@ -73,10 +78,16 @@ export function identityRoute(
 }
 
 /** No credential: invitation lookups by their secret, and signed image links. */
-export function publicRoute(method: string, path: string, handler: (input: Context) => Promise<Response>): AuthzRoute {
+export function publicRoute(
+  method: string,
+  path: string,
+  handler: (input: Context) => Promise<Response>,
+  api?: RouteApi,
+): AuthzRoute {
   return {
     method,
     path,
+    api,
     handle: async (request, params) => {
       try {
         return await handler({ request, params, url: new URL(request.url) });

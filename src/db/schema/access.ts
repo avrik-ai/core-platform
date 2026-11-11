@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   foreignKey,
+  index,
   integer,
   jsonb,
   text,
@@ -48,6 +49,8 @@ export const serviceAccounts = corePlatform.table(
     name: text("name").notNull(),
     description: text("description"),
     status: text("status", { enum: SERVICE_ACCOUNT_STATUSES }).notNull().default("active"),
+    /** The App it belongs to, fixed at creation; NULL means the org (feature 008, research R1). */
+    appId: uuid("app_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
@@ -60,6 +63,12 @@ export const serviceAccounts = corePlatform.table(
       .on(t.orgId, sql`lower(${t.name})`)
       .where(sql`${t.removedAt} is null`),
     unique("service_accounts_id_org_unique").on(t.id, t.orgId),
+    foreignKey({
+      name: "service_accounts_app_same_org_fk",
+      columns: [t.appId, t.orgId],
+      foreignColumns: [apps.id, apps.orgId],
+    }),
+    index("service_accounts_org_app_idx").on(t.orgId, t.appId).where(sql`${t.removedAt} is null`),
   ],
 );
 
@@ -292,6 +301,17 @@ export const apiKeys = corePlatform.table(
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     /** A personal token created from an SSO session (FR-022c). */
     createdWithSso: boolean("created_with_sso").notNull().default(false),
+    /**
+     * The key that replaced this one when it was rotated (feature 008, research R4). Its foreign key is deferrable and
+     * lives in migration 0017, because the old key names the new one before the new one is inserted.
+     */
+    replacedById: uuid("replaced_by_id"),
+    /** When the 7-day expiry warning was claimed (FR-011). */
+    expiryWarnedAt: timestamp("expiry_warned_at", { withTimezone: true }),
+    /** Who created the key, for the list (FR-006). NULL for keys made before feature 008. */
+    createdByType: text("created_by_type", { enum: AUDIT_ACTOR_TYPES }),
+    createdById: uuid("created_by_id"),
+    createdByLabel: text("created_by_label"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -302,6 +322,22 @@ export const apiKeys = corePlatform.table(
       "api_keys_personal_expiry",
       sql`${t.userId} is null or (${t.expiresAt} is not null and ${t.expiresAt} <= ${t.createdAt} + interval '1 year')`,
     ),
+    // Service account keys expire within a year (feature 008, FR-004). Keys written by feature 008's code always record
+    // who created them; older application versions don't, and stay accepted so the change is additive. Migration 0016
+    // also gives every existing key an expiry.
+    check(
+      "api_keys_service_account_expiry",
+      sql`${t.serviceAccountId} is null or ${t.createdByType} is null or (${t.expiresAt} is not null and ${t.expiresAt} <= ${t.createdAt} + interval '1 year')`,
+    ),
+    check("api_keys_replaced_not_self", sql`${t.replacedById} is distinct from ${t.id}`),
+    check(
+      "api_keys_created_by_type_allowed",
+      sql`${t.createdByType} is null or ${t.createdByType} in ('user', 'service_account', 'system')`,
+    ),
+    maxLengthCheck("api_keys_created_by_label_length", t.createdByLabel, 320),
+    uniqueIndex("api_keys_service_account_name_unique")
+      .on(t.serviceAccountId, sql`lower(${t.name})`)
+      .where(sql`${t.serviceAccountId} is not null and ${t.revokedAt} is null and ${t.replacedById} is null`),
     maxLengthCheck("api_keys_key_prefix_length", t.keyPrefix, 32, 8),
     maxLengthCheck("api_keys_key_hash_length", t.keyHash, 512, 32),
     check("api_keys_hash_not_key", sql`strpos(${t.keyHash}, ${t.keyPrefix}) = 0`),
