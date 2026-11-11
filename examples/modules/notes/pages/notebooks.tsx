@@ -1,7 +1,7 @@
 import type { ModulePageProps } from "@avrik/core-platform/server";
 
 import { listNotebooks, listNotes } from "../data";
-import { NotebooksList } from "../views/notebooks-list";
+import { NotebooksList } from "../views/lazy";
 
 export default async function NotebooksPage({ context }: ModulePageProps) {
   const [notebooks, notes] = await Promise.all([listNotebooks(context), listNotes(context)]);

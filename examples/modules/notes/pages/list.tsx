@@ -2,7 +2,7 @@
 import type { ModulePageProps } from "@avrik/core-platform/server";
 
 import { listNotebooks, listNotes } from "../data";
-import { NotesTable } from "../views/notes-table";
+import { NotesTable } from "../views/lazy";
 
 const NEW_NOTE_PROBE = (appId: string) => ({ type: "notes::Note", id: "*", appId, attributes: {} });
 

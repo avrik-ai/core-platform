@@ -230,6 +230,27 @@
       "module": "notes",
       "action": "notes:retention:manage",
       "at": "org"
+    },
+    {
+      "kind": "module-page",
+      "address": "/{org}/{app}/reports/reports",
+      "module": "reports",
+      "action": "reports:report:read",
+      "at": "app"
+    },
+    {
+      "kind": "module-admin",
+      "address": "/{org}/admin/m/reports/org",
+      "module": "reports",
+      "action": "reports:report:read",
+      "at": "org"
+    },
+    {
+      "kind": "module-page",
+      "address": "/{org}/{app}/status/status",
+      "module": "status",
+      "action": "status:health:read",
+      "at": "app"
     }
   ],
   "settings": [
@@ -393,6 +414,40 @@
       "dashboard": {
         "action": "notes:note:read"
       }
+    },
+    {
+      "id": "reports",
+      "label": "Reports",
+      "licensed": true,
+      "nav": [
+        {
+          "label": "Reports",
+          "page": "reports",
+          "action": "reports:report:read"
+        }
+      ],
+      "admin": [
+        {
+          "label": "Org reports",
+          "path": "org",
+          "action": "reports:report:read"
+        }
+      ],
+      "dashboard": null
+    },
+    {
+      "id": "status",
+      "label": "Status",
+      "licensed": false,
+      "nav": [
+        {
+          "label": "Status",
+          "page": "status",
+          "action": "status:health:read"
+        }
+      ],
+      "admin": [],
+      "dashboard": null
     }
   ]
 }

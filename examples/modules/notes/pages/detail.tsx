@@ -2,7 +2,7 @@
 import type { ModulePageProps } from "@avrik/core-platform/server";
 
 import { getNote, listNotebooks } from "../data";
-import { NoteDetail } from "../views/note-detail";
+import { NoteDetail } from "../views/lazy";
 
 export async function noteTitle({ context, params }: ModulePageProps) {
   return (await getNote(context, String(params.id))).title;

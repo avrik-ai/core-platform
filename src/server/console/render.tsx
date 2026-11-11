@@ -155,40 +155,50 @@ async function shellFrame(internals: ConsoleInternals, shell: ShellData, childre
       appId={shell.inApp ? (shell.app?.id ?? null) : null}
       lastAppId={shell.lastAppId}
     >
-      <SidebarProvider defaultOpen={open} style={{ "--sidebar-width": "calc(var(--spacing) * 68)" } as never}>
-        <ConsoleSidebar
-          brand={{ orgLogo: internals.brand.orgCustomization ? shell.org.logo : null }}
-          org={shell.org}
-          app={shell.app}
-          modules={shell.modules.map((module) => ({
-            id: module.id,
-            label: module.label,
-            icon: <module.icon className="size-4" />,
-            accent: module.accent,
-            items: module.items.map((item) => ({
-              label: item.label,
-              href: item.href,
-              current: item.current,
-              icon: item.icon ? <item.icon className="size-4" /> : undefined,
-            })),
-          }))}
-          admin={shell.admin.map((group) => ({ group: group.group, items: group.items.map(plain) }))}
-          settings={shell.settings.map(plain)}
-          user={{ ...shell.user, image: null }}
-          links={links}
-          canCreateOrgs={orgCreationAllowed(internals.directory)}
-        />
-        <SidebarInset className="min-w-0 overflow-x-clip">
-          <ConsoleHeader
-            breadcrumbs={<Breadcrumbs items={shell.crumbs} />}
-            palette={<CommandPalette items={paletteItems(shell)} orgSlug={shell.org.slug} />}
-            actions={<ThemeToggle />}
+      <AccessProvider
+        capabilities={{ at: "", allowed: {} }}
+        modules={Object.fromEntries(
+          internals.modules.map((module) => [
+            module.id,
+            { state: shell.moduleStates[module.id] ?? "off", label: module.label },
+          ]),
+        )}
+      >
+        <SidebarProvider defaultOpen={open} style={{ "--sidebar-width": "calc(var(--spacing) * 68)" } as never}>
+          <ConsoleSidebar
+            brand={{ orgLogo: internals.brand.orgCustomization ? shell.org.logo : null }}
+            org={shell.org}
+            app={shell.app}
+            modules={shell.modules.map((module) => ({
+              id: module.id,
+              label: module.label,
+              icon: <module.icon className="size-4" />,
+              accent: module.accent,
+              items: module.items.map((item) => ({
+                label: item.label,
+                href: item.href,
+                current: item.current,
+                icon: item.icon ? <item.icon className="size-4" /> : undefined,
+              })),
+            }))}
+            admin={shell.admin.map((group) => ({ group: group.group, items: group.items.map(plain) }))}
+            settings={shell.settings.map(plain)}
+            user={{ ...shell.user, image: null }}
+            links={links}
+            canCreateOrgs={orgCreationAllowed(internals.directory)}
           />
-          <div className="min-h-0 min-w-0 flex-1 p-4 md:p-6" data-testid="console-content">
-            {children}
-          </div>
-        </SidebarInset>
-      </SidebarProvider>
+          <SidebarInset className="min-w-0 overflow-x-clip">
+            <ConsoleHeader
+              breadcrumbs={<Breadcrumbs items={shell.crumbs} />}
+              palette={<CommandPalette items={paletteItems(shell)} orgSlug={shell.org.slug} />}
+              actions={<ThemeToggle />}
+            />
+            <div className="min-h-0 min-w-0 flex-1 p-4 md:p-6" data-testid="console-content">
+              {children}
+            </div>
+          </SidebarInset>
+        </SidebarProvider>
+      </AccessProvider>
     </ConsoleContextProvider>
   );
 }

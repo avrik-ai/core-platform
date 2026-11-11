@@ -3,7 +3,7 @@ import type { ModulePageProps } from "@avrik/core-platform/server";
 
 import { createNoteAction } from "../actions";
 import { listNotebooks } from "../data";
-import { NoteForm } from "../views/note-form";
+import { NoteForm } from "../views/lazy";
 
 export default async function NewNotePage({ context }: ModulePageProps) {
   const notebooks = await listNotebooks(context);

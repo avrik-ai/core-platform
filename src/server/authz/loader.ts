@@ -69,14 +69,26 @@ export function locationProblem(
 }
 
 /**
- * The enablement gate (feature 005, FR-020, research R9): a module's action on a resource in an App where the module
- * isn't on is denied as not found. Org-level resources and platform actions aren't gated. The granting limit's witness
+ * The module gates. Enablement (feature 005, FR-020, research R9): a module's action on a resource in an App where the
+ * module isn't on is denied as not found. Entitlement (feature 007): a paid module's action without an entitlement. Org-level resources and platform actions aren't gated. The granting limit's witness
  * checks skip it, since giving a module's role in an App doesn't need the module on there.
  */
-export function moduleProblem(snapshot: OrgSnapshot, action: string, appId: string | null): string | null {
-  if (appId === null) return null;
+export function moduleProblem(
+  snapshot: OrgSnapshot,
+  action: string,
+  appId: string | null,
+  now: number = Date.now(),
+): string | null {
   const module = action.slice(0, action.indexOf(":"));
   if (module === "platform" || module === "") return null;
+  // The entitlement gate (feature 007, research R8): a paid module's actions need an unexpired entitlement, at org-level
+  // resources too. Expiry is compared with the clock, so time passing needs no new snapshot.
+  if (snapshot.paidModules?.has(module)) {
+    if (!snapshot.entitlements.has(module)) return "module-not-entitled";
+    const expires = snapshot.entitlements.get(module);
+    if (expires !== null && expires !== undefined && !(expires > now)) return "module-not-entitled";
+  }
+  if (appId === null) return null;
   return snapshot.appModules.get(appId)?.has(module) ? null : "module-off";
 }
 

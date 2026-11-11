@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/cedar-policy/cedar-go"
 	"github.com/cedar-policy/cedar-go/types"
@@ -58,15 +59,22 @@ func (s *snapshot) locationProblem(in loadInput) string {
 	return ""
 }
 
-// moduleProblem is feature 005's enablement gate (src/server/authz/loader.ts): a module's action on a resource in an
-// App where the module isn't on is not found. Org-level resources and platform actions aren't gated.
+// moduleProblem is the module gates (src/server/authz/loader.ts). Entitlement (feature 007): a paid module's action
+// without an unexpired entitlement is not found, at org-level resources too. Enablement (feature 005): a module's
+// action on a resource in an App where the module isn't on is not found. Platform actions aren't gated.
 func (s *snapshot) moduleProblem(in loadInput) string {
-	app := in.Resource.AppID
-	if app == "" {
-		return ""
-	}
 	module, _, found := strings.Cut(in.Action, ":")
 	if !found || module == "platform" || module == "" {
+		return ""
+	}
+	if s.paidModules[module] {
+		expires, entitled := s.entitlements[module]
+		if !entitled || (!expires.IsZero() && !expires.After(time.Now())) {
+			return "module-not-entitled"
+		}
+	}
+	app := in.Resource.AppID
+	if app == "" {
 		return ""
 	}
 	if s.appModules[app][module] {

@@ -12,7 +12,7 @@ export { ResetPasswordScreen } from "./auth/reset-password-screen";
 export { SignInScreen, type SignInScreenProps } from "./auth/sign-in-screen";
 export { SignUpScreen, type SignUpScreenProps } from "./auth/sign-up-screen";
 export { VerifyEmailScreen } from "./auth/verify-email-screen";
-export { AccessProvider, Can, type Capabilities, Gate, useAccess } from "./authz/access-provider";
+export { AccessProvider, Can, type Capabilities, Gate, type ModuleStates, useAccess } from "./authz/access-provider";
 export type { PrincipalRef, ScreenProps as AuthzScreenProps } from "./authz/api";
 export { PermissionSetsScreen } from "./authz/permission-sets-screen";
 export { RolesScreen } from "./authz/roles-screen";

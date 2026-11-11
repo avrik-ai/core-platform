@@ -2,6 +2,7 @@ package authz
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/cedar-policy/cedar-go"
 )
@@ -22,9 +23,13 @@ type Bundle struct {
 	Apps           []string            `json:"apps"`
 	// AppModules lists each live App's enabled modules (feature 005). A module's actions are denied in other Apps.
 	AppModules map[string][]string `json:"appModules"`
-	Disabled   BundleDisabled      `json:"disabled"`
-	Actions    []BundleAction      `json:"actions"`
-	Labels     BundleLabels        `json:"labels"`
+	// PaidModules lists modules that need an entitlement (feature 007). Absent in older bundles: no entitlement gate.
+	PaidModules []string `json:"paidModules,omitempty"`
+	// Entitlements maps a module id to its expiry (RFC 3339), or null for none.
+	Entitlements map[string]*string `json:"entitlements,omitempty"`
+	Disabled     BundleDisabled     `json:"disabled"`
+	Actions      []BundleAction     `json:"actions"`
+	Labels       BundleLabels       `json:"labels"`
 }
 
 // BundleGuardrail is one guardrail policy and the Apps it covers: ["all"] or App ids, decoded from "all" or a list.
@@ -99,12 +104,15 @@ type BundleLabels struct {
 
 // snapshot is a bundle with its policies parsed and lookups built, once per bundle version.
 type snapshot struct {
-	bundle        *Bundle
-	policies      map[string]*cedar.Policy
-	teamsByUser   map[string][]string
-	disabled      map[string]map[string]bool
-	apps          map[string]bool
-	appModules    map[string]map[string]bool
+	bundle      *Bundle
+	policies    map[string]*cedar.Policy
+	teamsByUser map[string][]string
+	disabled    map[string]map[string]bool
+	apps        map[string]bool
+	appModules  map[string]map[string]bool
+	paidModules map[string]bool
+	// entitlements maps a module to its expiry; the zero time means no expiry.
+	entitlements  map[string]time.Time
 	actionParents map[string][]string
 }
 
@@ -136,6 +144,21 @@ func newSnapshot(bundle *Bundle) (*snapshot, error) {
 	}
 	for app, modules := range bundle.AppModules {
 		s.appModules[app] = set(modules)
+	}
+	if bundle.PaidModules != nil {
+		s.paidModules = set(bundle.PaidModules)
+	}
+	s.entitlements = make(map[string]time.Time, len(bundle.Entitlements))
+	for module, expires := range bundle.Entitlements {
+		if expires == nil {
+			s.entitlements[module] = time.Time{}
+			continue
+		}
+		at, err := time.Parse(time.RFC3339, *expires)
+		if err != nil {
+			return nil, fmt.Errorf("authz: entitlement for %s has an invalid expiry: %w", module, err)
+		}
+		s.entitlements[module] = at
 	}
 	for id, text := range bundle.Policies {
 		var policy cedar.Policy
