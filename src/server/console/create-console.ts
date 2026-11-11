@@ -18,6 +18,7 @@ import type { Metadata, Viewport } from "next";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { ConsoleDeclarationError, type Loader, type Module } from "../../platform/module/define-module";
 import type { Brand } from "../../ui/brand/define-brand";
+import { type CorePlatformAudit, createCorePlatformAudit } from "../audit/create-audit";
 import { type CorePlatformAuth, type CorePlatformAuthOptions, createCorePlatformAuth } from "../auth/create-auth";
 import { type Access, getAccess } from "../authz/access";
 import { type CorePlatformAuthz, createCorePlatformAuthz } from "../authz/create-authz";
@@ -29,6 +30,7 @@ import {
   type CorePlatformDirectoryOptions,
   createCorePlatformDirectory,
 } from "../directory/create-directory";
+import { type CorePlatformKeys, createCorePlatformKeys } from "../keys/create-keys";
 import { brandEmailOptions, moduleAccents } from "./brand";
 import { probeFor } from "./gates";
 import { type ConsoleInternals, registerConsole } from "./internals";
@@ -68,6 +70,10 @@ export type Console = {
   directory: CorePlatformDirectory;
   /** Feature 006's cloud accounts, when the console was given `cloud`. */
   cloud: CorePlatformCloud | null;
+  /** Feature 008's service accounts and keys; schedule `checkExpiringKeys(cp.keys)` daily. */
+  keys: CorePlatformKeys;
+  /** Feature 008's audit log; schedule `applyAuditRetention(cp.audit)` daily. */
+  audit: CorePlatformAudit;
   /** `className` goes on <body>, such as the product's next/font variables. */
   RootLayout: (props: { children: ReactNode; className?: string }) => Promise<ReactNode>;
   ShellLayout: (props: { children: ReactNode; params: PathParams }) => Promise<ReactNode>;
@@ -151,6 +157,9 @@ export function createConsole(options: ConsoleOptions): Console {
   const cloud = options.cloud
     ? createCorePlatformCloud(directory, { ...options.cloud, paths: { accounts: "/{org}/admin/cloud/accounts" } })
     : null;
+  // Feature 008: service accounts and keys, and the audit log, for the Admin items and their API routes.
+  const keys = createCorePlatformKeys(directory, { paths: { serviceAccounts: "/{org}/admin/org/service-accounts" } });
+  const audit = createCorePlatformAudit(directory);
 
   const internals: ConsoleInternals = {
     brand: options.brand,
@@ -175,6 +184,8 @@ export function createConsole(options: ConsoleOptions): Console {
     authz,
     directory,
     cloud,
+    keys,
+    audit,
     // The render layer loads on first use, so seeds, CLIs and tests that only need auth, authz and the directory never
     // load React client components outside Next.js.
     // biome-ignore lint/correctness/noComponentHookFactories: created once per console, when console.ts is imported, not per render

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createServiceAccountKey } from "../../../src/server/auth/admin.ts";
 import { internalsOf } from "../../../src/server/auth/internals.ts";
+import { apiCall } from "../api/call.ts";
 import { factories } from "../factories.ts";
 import { migratedDatabase } from "../helpers.ts";
 import { BASE_URL, createTestAuth, type TestAuth, withClock } from "./helpers.ts";
@@ -44,6 +45,12 @@ describe("token fixtures", () => {
     clock = withClock(time);
   };
   const exchange = async (setup: TestAuth, base: string, key: string) => {
+    if (base === BASE_URL) {
+      // Through apiCall(), which checks the answer against the route's description (feature 008).
+      const called = await apiCall(setup.auth, "POST", "/auth/token", { token: key, json: {} });
+      expect(called.status).toBe(200);
+      return (called.body as { token: string }).token;
+    }
     const response = await setup.auth.apiHandler.POST(
       new Request(`${base}/api/core-platform/v1/auth/token`, {
         method: "POST",
@@ -54,8 +61,7 @@ describe("token fixtures", () => {
     expect(response.status).toBe(200);
     return ((await response.json()) as { token: string }).token;
   };
-  const publishedKeys = async (setup: TestAuth) =>
-    (await setup.auth.apiHandler.GET(new Request(`${BASE_URL}/api/core-platform/v1/auth/jwks`))).json();
+  const publishedKeys = async (setup: TestAuth) => (await apiCall(setup.auth, "GET", "/auth/jwks")).body;
 
   it("are signed by the real signer and match the claim format", async () => {
     const setup = createTestAuth(database());

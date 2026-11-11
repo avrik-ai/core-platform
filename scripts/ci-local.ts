@@ -10,8 +10,10 @@
  * The snapshot has no git history, so jobs get CORE_PLATFORM_GIT_DIR pointing at this repository's .git, for checks
  * that compare with main or with released tags.
  *
- * Usage: node scripts/ci-local.ts [--only=check,changeset,db,go,consumer,e2e,auth-e2e,console-e2e,console-timings,visual,clean-checkout]
+ * Usage: node scripts/ci-local.ts [--only=check,changeset,db,go,consumer,e2e,auth-e2e,console-e2e,console-timings,visual,clean-checkout,release]
  */
+
+import { runReleaseJob } from "./ci-release.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   closeSync,
@@ -42,6 +44,8 @@ export const JOB_NAMES = [
   "console-timings",
   "visual",
   "clean-checkout",
+  // A release rehearsal against local registries, and the product starter run from it (feature 008, scripts/ci-release.ts).
+  "release",
 ] as const;
 
 /** The db job runs every database test on the oldest and newest supported Postgres (research R2). */
@@ -89,7 +93,7 @@ export function changesAffectPackage(changedFiles: string[]): boolean {
 }
 
 /** Copies tracked and new files, leaving out anything git ignores, as a fresh checkout would have them. */
-function snapshot(destination: string) {
+export function snapshot(destination: string) {
   const listed = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
     cwd: root,
     encoding: "utf8",
@@ -127,9 +131,34 @@ function runLogged(command: string, args: string[], cwd: string, logPath: string
   return result.status ?? 1;
 }
 
+/** Waits until every one-off task's container has exited, at most 5 minutes. */
+async function tasksExited(copy: string, tasks: readonly string[]): Promise<boolean> {
+  const deadline = Date.now() + 300_000;
+  while (Date.now() < deadline) {
+    const listed = spawnSync(
+      "docker",
+      ["compose", "-p", COMPOSE_PROJECT, "ps", "-a", "--format", "{{.Service}} {{.State}}"],
+      { cwd: copy, encoding: "utf8" },
+    ).stdout;
+    const states = new Map(
+      listed
+        .trim()
+        .split("\n")
+        .map((line) => line.trim().split(" ") as [string, string]),
+    );
+    if (tasks.every((task) => states.get(task) === "exited")) return true;
+    await new Promise((done) => setTimeout(done, 2000));
+  }
+  return false;
+}
+
 function runCheckJob(copy: string, logPath: string) {
   for (const args of [["check"], ["test"], ["check:package"]]) {
     if (runLogged("pnpm", args, copy, logPath) !== 0) return { passed: false, note: `pnpm ${args[0]} failed` };
+  }
+  // Breaking API changes need a major changeset (feature 008, FR-027). oasdiff runs in Docker, so not in pnpm check.
+  if (runLogged("node", ["scripts/check-openapi.ts"], copy, logPath) !== 0) {
+    return { passed: false, note: "a breaking API change without a major changeset (scripts/check-openapi.ts)" };
   }
   return { passed: true };
 }
@@ -331,9 +360,11 @@ async function runCleanCheckoutJob(copy: string, logPath: string) {
     const response = await fetch("http://localhost:3001/components/button");
     if (!response.ok) return { passed: false, note: `the playground returned ${response.status}` };
     // The one-off tasks finished, and the demo data is there (FR-034, SC-008). `up --wait` can return while seed is
-    // still running, and a running container reports exit code 0, so wait for the tasks to exit first.
-    if (compose(["wait", "migrate", "migrate-notes", "seed", "seed-example"]) !== 0)
-      return { passed: false, note: "a migrate or seed task didn't finish cleanly" };
+    // still running, and a running container reports exit code 0, so wait for the tasks to exit first. `compose wait`
+    // can't be used: it answers "no containers" when the tasks have already exited.
+    if (!(await tasksExited(copy, CLEAN_CHECKOUT_TASKS))) {
+      return { passed: false, note: "a migrate or seed task didn't finish within 5 minutes" };
+    }
     const signedIn = await consoleSignInCheck("http://localhost:3000");
     if (!signedIn.passed) return signedIn;
     const exits = spawnSync(
@@ -441,6 +472,11 @@ async function main() {
     }
     if (jobs.includes("clean-checkout")) {
       await timed("clean-checkout", () => runCleanCheckoutJob(copy, join(logs, "clean-checkout.log")));
+    }
+    if (jobs.includes("release")) {
+      const releaseWork = join(work, "release");
+      mkdirSync(releaseWork);
+      await timed("release", () => runReleaseJob(releaseWork, join(logs, "release.log"), snapshot));
     }
   } finally {
     rmSync(work, { recursive: true, force: true });

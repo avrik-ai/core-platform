@@ -6,6 +6,7 @@ import "server-only";
 
 import { cache } from "react";
 
+import { errorResponse, RateLimitedError } from "../api/errors";
 import { authenticateRequest, type RequestIdentity, requireSession, unauthenticated } from "../auth/identity";
 import { type AuditActor, AuditWriteError, BATCH_LIMIT, type DecisionReason, recordDecisions } from "./audit";
 import { syncBuiltIns } from "./builtins";
@@ -279,6 +280,7 @@ export function createAccess(
         details: {
           via: identity.via,
           ...(identity.appId ? { credentialApp: identity.appId } : {}),
+          ...(identity.credentialLabel ? { key: identity.credentialLabel } : {}),
           ...(result.errors.length ? { error: result.errors.join("; ") } : {}),
           ...(result.notFound ? { notFound: true } : {}),
         },
@@ -333,7 +335,11 @@ export function createAccess(
                 ...(result.errors.length ? { error: result.errors.join("; ") } : {}),
               };
             }),
-            details: { via: identity.via, ...(identity.appId ? { credentialApp: identity.appId } : {}) },
+            details: {
+              via: identity.via,
+              ...(identity.appId ? { credentialApp: identity.appId } : {}),
+              ...(identity.credentialLabel ? { key: identity.credentialLabel } : {}),
+            },
           },
         ]);
       } catch (error) {
@@ -436,8 +442,9 @@ export async function requireAccess(
   return access;
 }
 
+/** The 404 every denial answers with, the same as for a missing record (constitution Principle II). */
 export function notFoundResponse(): Response {
-  return Response.json({ error: "not_found" }, { status: 404, headers: { "cache-control": "no-store" } });
+  return errorResponse("not_found");
 }
 
 /** For route handlers: the access, or a 401 or 404 Response to return as is. */
@@ -449,7 +456,14 @@ export async function authorizeRequest(
   scope: RequestScope = {},
 ): Promise<{ access: Access } | Response> {
   const internals = authzInternalsOf(authz);
-  const identity = await authenticateRequest(internals.auth, request);
+  let identity: RequestIdentity | null;
+  try {
+    identity = await authenticateRequest(internals.auth, request);
+  } catch (error) {
+    // A service account key over its request limit (feature 008, FR-013a).
+    if (error instanceof RateLimitedError) return error.response();
+    throw error;
+  }
   if (!identity) return unauthenticated();
   const changed = orgChanged(identity, request);
   if (changed) return changed;

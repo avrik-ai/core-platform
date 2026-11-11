@@ -371,12 +371,12 @@ func (a *Authorizer) Filter(ctx context.Context, caller *auth.Claims, action str
 }
 
 // NotFound writes the 404 a denied request must get, the same as for a resource that doesn't exist (constitution
-// Principle II).
+// Principle II), in the platform's error shape.
 func NotFound(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNotFound)
-	_, _ = w.Write([]byte(`{"error":"not_found"}`))
+	_, _ = w.Write([]byte(`{"error":"not_found","message":"Not found."}`))
 }
 
 // Close sends spooled decision records and stops refreshing.

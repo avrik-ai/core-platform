@@ -5,16 +5,13 @@
  */
 import "server-only";
 
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 
-import { roleAssignments } from "../../db/schema/access";
 import { cloudAccounts } from "../../db/schema/apps";
-import { orgMembers, orgs, users } from "../../db/schema/identity";
-import { teamMembers } from "../../db/schema/teams";
+import { orgs } from "../../db/schema/identity";
 import { renderEmail } from "../auth/emails";
-import { decideOne, ensureReady, snapshotFor } from "../authz/access";
-import { BATCH_LIMIT, recordDecisions } from "../authz/audit";
 import { recordChange } from "../directory/common";
+import { recipientsAllowed } from "../shared/recipients";
 import type { CloudAccountRow } from "./common";
 import type { CloudInternals } from "./internals";
 
@@ -27,90 +24,13 @@ export async function cloudAdminRecipients(
   internals: CloudInternals,
   orgId: string,
 ): Promise<{ id: string; email: string; name: string }[]> {
-  const db = internals.db;
-  const direct = db
-    .select({ userId: roleAssignments.userId })
-    .from(roleAssignments)
-    .where(
-      and(eq(roleAssignments.orgId, orgId), isNull(roleAssignments.appId), eq(roleAssignments.principalType, "user")),
-    );
-  const viaTeams = db
-    .select({ userId: teamMembers.userId })
-    .from(teamMembers)
-    .innerJoin(
-      roleAssignments,
-      and(
-        eq(roleAssignments.teamId, teamMembers.teamId),
-        eq(roleAssignments.orgId, orgId),
-        isNull(roleAssignments.appId),
-      ),
-    )
-    .where(eq(teamMembers.orgId, orgId));
-  const candidates = await db
-    .selectDistinct({ id: users.id, email: users.email, name: users.name })
-    .from(users)
-    .innerJoin(orgMembers, and(eq(orgMembers.userId, users.id), eq(orgMembers.orgId, orgId)))
-    .where(
-      and(
-        eq(orgMembers.status, "active"),
-        isNull(users.removedAt),
-        or(inArray(users.id, direct), inArray(users.id, viaTeams)),
-      ),
-    )
-    .orderBy(users.email)
-    .limit(BATCH_LIMIT);
-  if (candidates.length === 0) return [];
-  await ensureReady(internals.authz);
-  const snapshot = await snapshotFor(internals.authz, orgId);
-  const decisions = [];
-  for (const candidate of candidates) {
-    const result = await decideOne(
-      internals.authz,
-      {
-        identity: {
-          principal: { type: "user", userId: candidate.id, email: candidate.email, name: candidate.name },
-          orgId,
-          appId: null,
-          via: "session",
-        },
-        scope: {},
-        action: MANAGE,
-        resource: { type: "platform::Org" },
-      },
-      snapshot,
-    );
-    decisions.push({ candidate, result });
-  }
-  // One batch record, as feature 004 records batches (constitution Principle III).
-  await recordDecisions(db, [
-    {
-      orgId,
-      appId: null,
-      actor: { type: "system", label: "cloud account emails" },
-      source: "console",
-      action: MANAGE,
-      resourceType: null,
-      resourceId: null,
-      allowed: decisions.some((d) => d.result.allowed),
-      policies: decisions.flatMap((d) => d.result.policies),
-      items: decisions.map(({ candidate, result }) => ({
-        action: MANAGE,
-        resourceType: "platform::User",
-        resourceId: candidate.id,
-        allowed: result.allowed,
-        policies: result.policies,
-      })),
-      details: {
-        purpose: "cloud account failure and recovery email recipients",
-        candidates: decisions.length,
-        allowed: decisions.filter((d) => d.result.allowed).length,
-      },
-    },
-  ]);
-  return decisions
-    .filter((d) => d.result.allowed)
-    .map((d) => d.candidate)
-    .slice(0, RECIPIENT_LIMIT);
+  return recipientsAllowed({ db: internals.db, authz: internals.authz }, orgId, {
+    action: MANAGE,
+    resource: { type: "platform::Org" },
+    label: "cloud account emails",
+    purpose: "cloud account failure and recovery email recipients",
+    limit: RECIPIENT_LIMIT,
+  });
 }
 
 /**

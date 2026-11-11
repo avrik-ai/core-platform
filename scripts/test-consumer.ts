@@ -13,10 +13,9 @@ import {
   assertTarball,
   assertTreeShaking,
 } from "../tests/consumer/assert-package.ts";
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { freePort, Registry, waitFor } from "./verdaccio.ts";
+import { spawn, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -39,31 +38,6 @@ function run(command: string, args: string[], cwd: string, env: Record<string, s
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed with exit code ${result.status}`);
 }
 
-function freePort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const server = createServer();
-    server.once("error", fail);
-    server.listen(0, () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => done(port));
-    });
-  });
-}
-
-async function waitFor(url: string, timeoutMs = 60_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(url);
-      if (response.ok) return;
-    } catch {
-      // Not listening yet.
-    }
-    await new Promise((done) => setTimeout(done, 250));
-  }
-  throw new Error(`Timed out waiting for ${url}`);
-}
-
 /** Rewrites a tarball's version, optionally changing its files, so one pack can stand in for several releases. */
 function retag(tarball: string, version: string, work: string, change?: (packageDir: string) => void) {
   const dir = mkdtempSync(join(work, "retag-"));
@@ -83,50 +57,6 @@ function retag(tarball: string, version: string, work: string, change?: (package
 function addAnExport(packageDir: string) {
   const barrel = join(packageDir, "src/ui/index.ts");
   writeFileSync(barrel, `${readFileSync(barrel, "utf8")}\nexport const addedInMinor = true;\n`);
-}
-
-class Registry {
-  url = "";
-  private process: ChildProcess | undefined;
-  private npmrc = "";
-
-  async start(work: string) {
-    const port = await freePort();
-    const dir = join(work, "registry");
-    mkdirSync(dir, { recursive: true });
-    const configPath = join(dir, "verdaccio.yaml");
-    cpSync(join(root, "tests/consumer/verdaccio.yaml"), configPath);
-    // An explicit address, because `localhost` resolves to IPv4 or IPv6 first depending on the machine.
-    this.url = `http://127.0.0.1:${port}`;
-    this.process = spawn(bin("verdaccio"), ["--config", configPath, "--listen", `127.0.0.1:${port}`], {
-      stdio: "ignore",
-      cwd: dir,
-    });
-    await waitFor(`${this.url}/-/ping`);
-    // A throwaway user on this temporary registry, which is deleted with the work directory.
-    const response = await fetch(`${this.url}/-/user/org.couchdb.user:consumer-test`, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "consumer-test", password: randomUUID() }),
-    });
-    if (!response.ok) throw new Error(`Could not create a registry user: ${response.status}`);
-    const { token } = (await response.json()) as { token: string };
-    this.npmrc = join(dir, ".npmrc");
-    writeFileSync(this.npmrc, `@avrik:registry=${this.url}/\n//127.0.0.1:${port}/:_authToken=${token}\n`);
-    console.log(`\nLocal registry at ${this.url}`);
-  }
-
-  publish(tarball: string) {
-    run("npm", ["publish", tarball, "--registry", this.url, "--userconfig", this.npmrc, "--access", "public"], root);
-  }
-
-  writeNpmrc(directory: string) {
-    writeFileSync(join(directory, ".npmrc"), `@avrik:registry=${this.url}/\n`);
-  }
-
-  stop() {
-    this.process?.kill();
-  }
 }
 
 function installedVersion(app: string) {

@@ -75,7 +75,7 @@ export function useApi(apiBase = "/api/core-platform/v1") {
           status: response.status,
           error: String(body.error ?? "failed"),
           ...(body as object),
-          ...(body.code === "org-changed" ? { message: orgChangedMessage(orgName) } : {}),
+          ...(body.error === "org_changed" ? { message: orgChangedMessage(orgName) } : {}),
         });
       return body as T;
     },

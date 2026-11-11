@@ -282,7 +282,7 @@ func unauthorized(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", `Bearer realm="core-platform"`)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusUnauthorized)
-	_ = json.NewEncoder(w).Encode(map[string]string{"code": "UNAUTHENTICATED", "message": "Send a valid token."})
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": "unauthenticated", "message": "Send a valid token."})
 }
 
 // ClaimsFromContext returns the claims Middleware verified for this request.

@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createServiceAccountKey } from "../../../src/server/auth/admin.ts";
 import { createBackendCredential, revokeBackendCredential } from "../../../src/server/authz/backend-credentials.ts";
 import { authzInternalsOf } from "../../../src/server/authz/internals.ts";
+import { apiCall } from "../api/call.ts";
 import { BASE_URL } from "../auth/helpers.ts";
 import { migratedDatabase } from "../helpers.ts";
 import { builtInRole, createTestAuthz, type TestAuthz, worlds } from "./helpers.ts";
@@ -23,18 +24,15 @@ describe("backend routes", () => {
     key = (await createBackendCredential(database().db as never, { name: "Compliance backend" })).key;
   });
 
-  const call = (path: string, init: { method?: string; key?: string; etag?: string; json?: unknown } = {}) =>
-    setup.auth.apiHandler[(init.method ?? "GET") as "GET"](
-      new Request(`${BASE_URL}/api/core-platform/v1/authz${path}`, {
-        method: init.method ?? "GET",
-        headers: {
-          ...(init.key !== "" ? { authorization: `Bearer ${init.key ?? key}` } : {}),
-          ...(init.etag ? { "if-none-match": init.etag } : {}),
-          ...(init.json ? { "content-type": "application/json" } : {}),
-        },
-        ...(init.json ? { body: JSON.stringify(init.json) } : {}),
-      }),
-    );
+  // Every call goes through apiCall(), which checks each answer against the route's description (feature 008).
+  const call = async (path: string, init: { method?: string; key?: string; etag?: string; json?: unknown } = {}) =>
+    (
+      await apiCall(setup.auth, init.method ?? "GET", `/authz${path}`, {
+        ...(init.key !== "" ? { token: init.key ?? key } : {}),
+        ...(init.etag ? { headers: { "if-none-match": init.etag } } : {}),
+        ...(init.json ? { json: init.json } : {}),
+      })
+    ).response;
 
   it("serves an org's bundle with an ETag, 304 when unchanged, and a new ETag after a change", async () => {
     const { org, user } = await world();

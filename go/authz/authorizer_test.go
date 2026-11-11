@@ -340,7 +340,7 @@ func TestFilterWritesOneRecordPerBatch(t *testing.T) {
 func TestNotFound(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	NotFound(recorder)
-	if recorder.Code != http.StatusNotFound || recorder.Body.String() != `{"error":"not_found"}` {
+	if recorder.Code != http.StatusNotFound || recorder.Body.String() != `{"error":"not_found","message":"Not found."}` {
 		t.Fatalf("got %d %q", recorder.Code, recorder.Body.String())
 	}
 }

@@ -4,6 +4,18 @@
  */
 import "server-only";
 
+export { RateLimitedError } from "./api/errors";
+export { type CorePlatformAudit, createCorePlatformAudit } from "./audit/create-audit";
+export { type AuditExport, AuditExportTooLargeError, exportAuditRecords } from "./audit/export";
+export type { AuditFilters } from "./audit/query";
+export {
+  type AuditPage,
+  type AuditRecordDetail,
+  type AuditRecordSummary,
+  getAuditRecord,
+  listAuditRecords,
+} from "./audit/records";
+export { type AuditRetention, applyAuditRetention, getAuditRetention } from "./audit/retention";
 /** The connection settings addSsoConnection and updateSsoConnection take (feature 003's types). */
 export type { OidcProviderConfig, SamlProviderConfig } from "./auth/admin";
 export {
@@ -202,6 +214,7 @@ export {
   setModuleEnabled,
 } from "./directory/modules";
 export {
+  type AuditRetentionDays,
   cancelOrgDeletion,
   createOrg,
   getOrgSettings,
@@ -224,6 +237,21 @@ export {
   type TeamRow,
   updateTeam,
 } from "./directory/teams";
+export type { KeyStatus, KeySummary, ServiceAccountSummary } from "./keys/common";
+export { type CorePlatformKeys, type CorePlatformKeysOptions, createCorePlatformKeys } from "./keys/create-keys";
+export { checkExpiringKeys } from "./keys/expiry";
+export { createKey, revokeKey, rotateKey } from "./keys/keys";
+export {
+  createServiceAccount,
+  getServiceAccount,
+  listServiceAccounts,
+  removeServiceAccount,
+  type ServiceAccountAssignment,
+  type ServiceAccountDetails,
+  type ServiceAccountList,
+  setServiceAccountStatus,
+  updateServiceAccount,
+} from "./keys/service-accounts";
 export type { ConnectionCheck } from "./security/connection-test";
 export { addDomain, listOrgDomains, type OrgDomainRow, removeDomain, verifyDomain } from "./security/domains";
 export {

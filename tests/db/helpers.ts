@@ -94,6 +94,8 @@ export function migratedDatabase(): () => TestDatabase {
 
 export const PLATFORM_TABLES = [
   "accounts",
+  "api_key_rate",
+  "api_key_refusals",
   "api_keys",
   "apps",
   "audit_log",
@@ -105,6 +107,7 @@ export const PLATFORM_TABLES = [
   "cloud_connections",
   "entitlements",
   "images",
+  "installation_settings",
   "invitations",
   "jwks",
   "module_registry",

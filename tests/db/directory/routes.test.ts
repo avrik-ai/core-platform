@@ -7,10 +7,15 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { createPersonalToken } from "../../../src/server/auth/admin.ts";
 import { internalsOf } from "../../../src/server/auth/internals.ts";
+import { switchOrg } from "../../../src/server/auth/orgs.ts";
 import { directoryInternalsOf } from "../../../src/server/directory/internals.ts";
+import { apiCall } from "../api/call.ts";
 import { BASE_URL, browser } from "../auth/helpers.ts";
 import { migratedDatabase } from "../helpers.ts";
-import { auditActions, builtInRole, createTestDirectory, type TestDirectory, worlds } from "./helpers.ts";
+import { auditActions, builtInRole, createTestDirectory, inviteToken, type TestDirectory, worlds } from "./helpers.ts";
+
+const PASSWORD = "correct horse battery staple";
+const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7]);
 
 /** Routes a member with no roles may use: their own records, and a list that's checked item by item. */
 const OPEN_TO_MEMBERS = new Set(["GET /apps", "GET /me/apps", "GET /me/home"]);
@@ -42,17 +47,9 @@ describe("directory routes", () => {
       )
     ).token;
 
+  /** Through apiCall, so every answer is checked against its route's description (feature 008, FR-025). */
   const call = (token: string, method: string, path: string, json?: unknown) =>
-    setup.directory.auth.apiHandler[method as "GET"](
-      new Request(`${BASE_URL}/api/core-platform/v1${path}`, {
-        method,
-        headers: {
-          authorization: `Bearer ${token}`,
-          ...(json === undefined ? {} : { "content-type": "application/json" }),
-        },
-        ...(json === undefined || method === "GET" ? {} : { body: JSON.stringify(json) }),
-      }),
-    );
+    apiCall(setup.directory.auth, method, path, { token, ...(json === undefined ? {} : { json }) });
 
   it("answers 404 from every org route to a member without the action, with no-store caching", async () => {
     const { org, user, appA } = await world();
@@ -79,15 +76,15 @@ describe("directory routes", () => {
       let path = route.path.replace(/:(\w+)/g, (_, name: string) => ids[name] ?? "x");
       if (route.path.startsWith("/org/teams/")) path = path.replace(String(appA.id), String(team.id));
       if (route.path.startsWith("/org/invitations/")) path = path.replace(String(appA.id), String(invitation?.id));
-      const response = await call(token, route.method, path, route.method === "GET" ? undefined : {});
-      expect(response.status, key).toBe(404);
+      const { status, response } = await call(token, route.method, path, route.method === "GET" ? undefined : {});
+      expect(status, key).toBe(404);
       expect(response.headers.get("cache-control"), key).toBe("no-store");
       checked.push(key);
     }
     expect(checked.length).toBeGreaterThan(30);
     for (const key of OPEN_TO_MEMBERS) {
-      const response = await call(token, key.split(" ")[0] ?? "GET", key.split(" ")[1] ?? "/");
-      expect(response.status, key).toBe(200);
+      const { status } = await call(token, key.split(" ")[0] ?? "GET", key.split(" ")[1] ?? "/");
+      expect(status, key).toBe(200);
     }
   });
 
@@ -110,9 +107,9 @@ describe("directory routes", () => {
     await make.orgMember(org.id, member.id);
     const token = await tokenFor(user.id, org.id);
     const ok = async (method: string, path: string, json?: unknown) => {
-      const response = await call(token, method, path, json);
-      expect(response.status, `${method} ${path}`).toBeLessThan(300);
-      return response.status === 204 ? null : ((await response.json()) as Record<string, unknown>);
+      const { status, body } = await call(token, method, path, json);
+      expect(status, `${method} ${path}`).toBeLessThan(300);
+      return status === 204 ? null : (body as Record<string, unknown>);
     };
     const invited = (await ok("POST", "/org/invitations", {
       emails: [`sweep-${Date.now()}@example.com`],
@@ -189,5 +186,133 @@ describe("directory routes", () => {
       [org.id],
     );
     expect(switched).toBeDefined();
+  });
+
+  it("answers the session routes, lists and lookups as their descriptions say (feature 008, FR-025)", async () => {
+    const open = createTestDirectory(database(), { orgs: { allowCreation: true } });
+    const auth = open.directory.auth;
+    const signedIn = async (email: string, name: string) => {
+      const person = browser(auth);
+      await person.post("/sign-up/email", { email, password: PASSWORD, name });
+      await person.get(open.mail.lastTo(email)?.links[0] ?? "");
+      const [user] = await database().query<{ id: string }>("select id from core_platform.users where email = $1", [
+        email,
+      ]);
+      const as = (method: string, path: string, options: Parameters<typeof apiCall>[3] = {}) =>
+        apiCall(auth, method, path, {
+          ...options,
+          headers: { cookie: person.headers().get("cookie") ?? "", origin: BASE_URL, ...options.headers },
+        });
+      return { id: String(user?.id), as };
+    };
+    const ok = async (
+      call: Promise<{ status: number; body: unknown }>,
+      status = 200,
+    ): Promise<Record<string, unknown> & { items: Record<string, unknown>[] }> => {
+      const result = await call;
+      expect(result.status, JSON.stringify(result.body)).toBe(status);
+      return result.body as never;
+    };
+
+    const stamp = Date.now();
+    const owner = await signedIn(`routes-owner-${stamp}@example.com`, "Route Owner");
+    const org = await make.org();
+    await make.orgMember(org.id, owner.id);
+    await assign({ org: org.id, role: builtInRole("platform:org-owner"), user: owner.id });
+    const [session] = await database().query("select id from core_platform.sessions where user_id = $1", [owner.id]);
+    await switchOrg(auth, String(session?.id), String(org.id));
+    const team = await make.team(org.id);
+    await make.teamMember(team.id, org.id, owner.id);
+
+    // The person's own settings.
+    await ok(owner.as("GET", "/me/profile"));
+    await ok(owner.as("PATCH", "/me/profile", { json: { name: "Route Owner 2", timezone: "UTC" } }));
+    const pictured = await ok(
+      owner.as("PUT", "/me/profile/picture", { body: png, headers: { "content-type": "image/png" } }),
+    );
+    const picture = new URL(String(pictured.picture));
+    const image = await apiCall(
+      auth,
+      "GET",
+      `${picture.pathname.replace("/api/core-platform/v1", "")}${picture.search}`,
+    );
+    expect(image.status).toBe(200);
+    expect(image.response.headers.get("content-type")).toBe("image/png");
+    expect(
+      (await apiCall(auth, "GET", `${picture.pathname.replace("/api/core-platform/v1", "")}?exp=1&sig=x`)).status,
+    ).toBe(404);
+    expect((await ok(owner.as("DELETE", "/me/profile/picture"))).picture).toBeNull();
+    await ok(owner.as("GET", "/me/preferences"));
+    await ok(owner.as("PATCH", "/me/preferences", { json: { theme: "dark", defaultOrgId: String(org.id) } }));
+    const created = await ok(
+      owner.as("POST", "/me/tokens", {
+        json: { name: "Script", expiresAt: new Date(Date.now() + 86_400_000).toISOString() },
+      }),
+      201,
+    );
+    const tokenId = String((created.row as { id: string }).id);
+    const rotated = await ok(owner.as("POST", `/me/tokens/${tokenId}/rotate`));
+    expect((await ok(owner.as("GET", "/me/tokens"))).items.length).toBe(2);
+    await ok(owner.as("DELETE", `/me/tokens/${(rotated.row as { id: string }).id}`), 204);
+    expect((await owner.as("DELETE", `/me/tokens/${tokenId}`)).status).toBe(404);
+
+    // Apps, the org, and switching.
+    const app = await ok(
+      owner.as("POST", "/apps", { json: { name: "Routes", slug: `routes-${stamp}`, modules: ["demo"] } }),
+      201,
+    );
+    const appId = String(app.id);
+    expect((await ok(owner.as("GET", "/apps?limit=1"))).items).toHaveLength(1);
+    expect((await ok(owner.as("GET", `/apps/${appId}/members`))).items.length).toBeGreaterThan(0);
+    expect((await ok(owner.as("GET", `/apps/${appId}/roles`))).items.length).toBeGreaterThan(0);
+    expect((await ok(owner.as("GET", `/apps/${appId}/people?q=Route`))).items.length).toBeGreaterThan(0);
+    await ok(owner.as("GET", `/apps/${appId}/modules`));
+    await ok(owner.as("GET", "/org/modules"));
+    await ok(owner.as("GET", `/apps/${appId}/modules/demo/settings`));
+    const access = await ok(owner.as("GET", `/me/access?app=${appId}`));
+    expect(access.effective).toBeDefined();
+    expect((access.assignments as unknown[]).length).toBeGreaterThan(0);
+    await ok(owner.as("GET", "/me/organization"));
+    expect((await ok(owner.as("GET", "/me/orgs"))).items.some((item) => item.current)).toBe(true);
+    await ok(owner.as("POST", `/me/apps/${appId}/used`), 204);
+    expect((await ok(owner.as("GET", "/me/apps"))).items.some((item) => item.lastUsed)).toBe(true);
+    expect((await ok(owner.as("GET", "/me/home"))).kind).toBe("app");
+    let settings = await ok(owner.as("GET", "/org/settings"));
+    settings = await ok(
+      owner.as("PUT", `/org/settings/logo?base=${encodeURIComponent(String(settings.base))}`, {
+        body: png,
+        headers: { "content-type": "image/png" },
+      }),
+    );
+    expect(settings.logo).toEqual(expect.any(String));
+    await ok(owner.as("DELETE", `/org/settings/logo?base=${encodeURIComponent(String(settings.base))}`));
+    const teams = await ok(owner.as("GET", "/org/teams"));
+    await ok(owner.as("GET", `/org/teams/${teams.items[0]?.id}`));
+
+    // Inviting, accepting and leaving.
+    const inviteeEmail = `routes-invitee-${stamp}@example.com`;
+    const invited = await ok(owner.as("POST", "/org/invitations", { json: { emails: [inviteeEmail] } }), 201);
+    expect((invited.results as { outcome: string }[])[0]?.outcome).toBe("invited");
+    const link = inviteToken(open.mail, inviteeEmail);
+    expect((await ok(apiCall(auth, "GET", `/invitations/${encodeURIComponent(link)}`))).status).toBe("pending");
+    expect((await ok(apiCall(auth, "GET", "/invitations/not-a-link"))).status).toBe("invalid");
+    const members = await ok(owner.as("GET", "/org/members"));
+    expect(members.items.map((item) => item.kind).sort()).toEqual(["invitation", "member"]);
+    await ok(owner.as("GET", `/org/members/${owner.id}`));
+    const invitee = await signedIn(inviteeEmail, "Invitee");
+    const accepted = await ok(invitee.as("POST", `/invitations/${encodeURIComponent(link)}/accept`));
+    expect(accepted.orgId).toBe(String(org.id));
+    expect((await ok(invitee.as("GET", "/me/home"))).kind).toBe("no-access");
+    await ok(invitee.as("POST", "/me/leave"), 204);
+
+    // A new org, and its deletion.
+    const made = await ok(
+      owner.as("POST", "/orgs", { json: { name: "Routes Org", slug: `routes-org-${stamp}` } }),
+      201,
+    );
+    const orgId = String(made.orgId);
+    await ok(owner.as("POST", "/org/deletion", { json: { confirmName: "Routes Org" } }));
+    expect((await ok(owner.as("GET", `/orgs/${orgId}/deletion`))).id).toBe(orgId);
+    await ok(owner.as("DELETE", `/orgs/${orgId}/deletion`), 204);
   });
 });

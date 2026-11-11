@@ -2,7 +2,8 @@
  * Every route in feature 007's contracts/http.md (task T082): a caller without the action gets 404, the same as for a
  * missing record; a cross-site request with a session cookie is refused; responses aren't cached; and each mutating
  * route writes its audit action in the same transaction as its change, so a failed audit write leaves nothing changed.
- * The org-changed answer has its own test (org-guard.test.ts), as does the accent field (org-accent.test.ts).
+ * The org-changed answer has its own test (org-guard.test.ts), as does the accent field (org-accent.test.ts). Calls go
+ * through apiCall, which checks each answer against the route's description (feature 008, research R8).
  */
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
@@ -11,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPersonalToken } from "../../../src/server/auth/admin.ts";
 import { internalsOf } from "../../../src/server/auth/internals.ts";
 import { directoryInternalsOf } from "../../../src/server/directory/internals.ts";
+import { apiCall } from "../api/call.ts";
 import { BASE_URL, browser } from "../auth/helpers.ts";
 import { auditActions, builtInRole, createTestDirectory, type TestDirectory, worlds } from "../directory/helpers.ts";
 import { migratedDatabase } from "../helpers.ts";
@@ -79,17 +81,8 @@ describe("console routes (contracts/http.md)", () => {
       )
     ).token;
 
-  const call = (token: string, method: string, path: string, json?: unknown) =>
-    setup.directory.auth.apiHandler[method as "GET"](
-      new Request(`${BASE_URL}/api/core-platform/v1${path}`, {
-        method,
-        headers: {
-          authorization: `Bearer ${token}`,
-          ...(json === undefined ? {} : { "content-type": "application/json" }),
-        },
-        ...(json === undefined || method === "GET" ? {} : { body: JSON.stringify(json) }),
-      }),
-    );
+  const call = async (token: string, method: string, path: string, json?: unknown) =>
+    (await apiCall(setup.directory.auth, method, path, { token, ...(json === undefined ? {} : { json }) })).response;
 
   const pathOf = (route: string, domain = "routes.example.test") =>
     route.replace(":domain", encodeURIComponent(domain)).replace(":id", "x");

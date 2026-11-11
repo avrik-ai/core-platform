@@ -1,9 +1,11 @@
 import "server-only";
 
 import {
+  createCorePlatformAudit,
   createCorePlatformAuthz,
   createCorePlatformCloud,
   createCorePlatformDirectory,
+  createCorePlatformKeys,
   simulatedAwsProvider,
 } from "@avrik/core-platform/server";
 
@@ -30,3 +32,6 @@ export const directory = createCorePlatformDirectory(authz, {
 const simulated = simulatedAwsProvider();
 export const cloud = createCorePlatformCloud(directory, { providers: [simulated] });
 export const cloudSimulator = simulated.simulator;
+// Feature 008: service accounts and keys, and the audit log.
+export const keys = createCorePlatformKeys(directory, { paths: { serviceAccounts: "/admin/service-accounts" } });
+export const audit = createCorePlatformAudit(directory);

@@ -287,6 +287,10 @@ func TestMiddleware(t *testing.T) {
 			if test.status == http.StatusUnauthorized && recorder.Header().Get("WWW-Authenticate") == "" {
 				t.Error("a 401 needs a WWW-Authenticate header")
 			}
+			if test.status == http.StatusUnauthorized &&
+				strings.TrimSpace(recorder.Body.String()) != `{"error":"unauthenticated","message":"Send a valid token."}` {
+				t.Errorf("body %q, want the platform's error shape", recorder.Body.String())
+			}
 			if test.status == http.StatusOK && recorder.Body.String() != valid.Claims["org"] {
 				t.Errorf("body %q, want the org", recorder.Body.String())
 			}

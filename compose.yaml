@@ -100,7 +100,9 @@ services:
       retries: 30
 
   playground:
-    build: .
+    build:
+      context: .
+      target: dev
     image: core-platform-dev:local
     command: [ "pnpm", "start", "-p", "3001" ]
     ports:

@@ -26,6 +26,29 @@ type UnavailableError struct{ Message string }
 
 func (e *UnavailableError) Error() string { return "cloudaccess: account unavailable: " + e.Message }
 
+// APIError is any other refusal, in the platform's error shape `{ "error": "<code>", "message": "..." }`, such as
+// `unauthenticated` for a revoked key, or `rate_limited` with RetryAfter in seconds.
+type APIError struct {
+	Status     int
+	Code       string
+	Message    string
+	RetryAfter int
+}
+
+func (e *APIError) Error() string {
+	if e.Code == "" {
+		return fmt.Sprintf("cloudaccess: the platform answered %d", e.Status)
+	}
+	return fmt.Sprintf("cloudaccess: the platform answered %d %s: %s", e.Status, e.Code, e.Message)
+}
+
+// errorBody is the platform's one error shape (feature 008, research R9).
+type errorBody struct {
+	Error      string `json:"error"`
+	Message    string `json:"message"`
+	RetryAfter int    `json:"retryAfter"`
+}
+
 // Request names the account, the App the work is in, and the module action that uses the account.
 type Request struct {
 	AccountID string
@@ -181,18 +204,22 @@ func (c *Client) fetch(ctx context.Context, token string, req Request) (*Tempora
 	if err != nil {
 		return nil, fmt.Errorf("cloudaccess: reading the answer: %w", err)
 	}
-	switch {
-	case resp.StatusCode == http.StatusOK:
-	case resp.StatusCode == http.StatusNotFound:
-		return nil, ErrNotFound
-	case resp.StatusCode == http.StatusServiceUnavailable:
-		var problem struct {
-			Message string `json:"message"`
-		}
+	if resp.StatusCode != http.StatusOK {
+		var problem errorBody
 		_ = json.Unmarshal(raw, &problem)
-		return nil, &UnavailableError{Message: problem.Message}
-	default:
-		return nil, fmt.Errorf("cloudaccess: the platform answered %d", resp.StatusCode)
+		switch {
+		case resp.StatusCode == http.StatusNotFound:
+			return nil, ErrNotFound
+		case resp.StatusCode == http.StatusServiceUnavailable:
+			return nil, &UnavailableError{Message: problem.Message}
+		default:
+			return nil, &APIError{
+				Status:     resp.StatusCode,
+				Code:       problem.Error,
+				Message:    problem.Message,
+				RetryAfter: problem.RetryAfter,
+			}
+		}
 	}
 	var parsed accessBody
 	if err := json.Unmarshal(raw, &parsed); err != nil {

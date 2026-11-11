@@ -180,8 +180,9 @@ export const PLATFORM_AUTHORIZATION: ModuleAuthorization = {
     },
     "platform:apikey:manage": {
       label: "Manage service accounts and keys",
-      description: "Create service accounts and their API keys.",
-      resourceType: org,
+      description: "Create service accounts and their API keys, for the whole org or for one App's service accounts.",
+      // Feature 008: grantable per App, for the service accounts that belong to that App (research R2).
+      resourceType: [org, app],
       level: "admin",
     },
     "platform:role:read": {
@@ -240,8 +241,9 @@ export const PLATFORM_AUTHORIZATION: ModuleAuthorization = {
     },
     "platform:audit:read": {
       label: "View the audit log",
-      description: "See authorization decisions and admin changes.",
-      resourceType: org,
+      description: "See authorization decisions and admin changes, for the whole org or for one App's records.",
+      // Feature 008: grantable per App, limiting the reader to that App's records (research R2).
+      resourceType: [org, app],
       level: "read",
     },
     "platform:cloudaccount:read": {
@@ -331,7 +333,7 @@ export const PLATFORM_AUTHORIZATION: ModuleAuthorization = {
     "app-admin": {
       label: "App Admin",
       description:
-        "One App's settings, members and role assignments, within the holder's own access (FR-020a), and its cloud accounts, read-only.",
+        "One App's settings, members and role assignments, within the holder's own access (FR-020a), its cloud accounts, read-only, its service accounts and keys, and its audit log.",
       actions: [
         "platform:app:read",
         "platform:app:manage",
@@ -339,6 +341,9 @@ export const PLATFORM_AUTHORIZATION: ModuleAuthorization = {
         "platform:role:assign",
         // Read-only: App Admins see the cloud accounts available to their Apps (feature 006, FR-001a).
         "platform:cloudaccount:read",
+        // Feature 008: the App's own service accounts and keys, and its audit records (FR-001b, FR-014a).
+        "platform:apikey:manage",
+        "platform:audit:read",
       ],
       scope: "app_only",
     },

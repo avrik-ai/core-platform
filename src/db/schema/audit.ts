@@ -53,5 +53,7 @@ export const auditLog = corePlatform.table(
     index("audit_log_org_action_at_idx").on(t.orgId, t.action, t.at.desc()),
     index("audit_log_org_resource_at_idx").on(t.orgId, t.resourceType, t.resourceId, t.at.desc()),
     index("audit_log_org_decision_at_idx").on(t.orgId, t.decision, t.at.desc()),
+    // App-level readers and the App filter (feature 008, research R10). The GIN index on list-page items is in 0017.
+    index("audit_log_org_app_at_idx").on(t.orgId, t.appId, t.at.desc(), t.id.desc()).where(sql`${t.orgId} is not null`),
   ],
 );

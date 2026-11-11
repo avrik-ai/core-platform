@@ -55,11 +55,11 @@ describe("cloud account visibility", () => {
     const cloudAdmin = await member([{ role: "platform:cloud-admin" }]);
     const auditor = await member([{ role: "platform:auditor" }]);
     const adminList = await listCloudAccounts(as(cloudAdmin));
-    expect(adminList.accounts.map((account) => account.name)).toEqual(["Marketing only", "Sales only", "Shared"]);
+    expect(adminList.items.map((account) => account.name)).toEqual(["Marketing only", "Sales only", "Shared"]);
     expect(adminList.pending.map((connection) => connection.id)).toEqual([pending.id]);
     expect(adminList.canManage).toBe(true);
     const auditorList = await listCloudAccounts(as(auditor));
-    expect(auditorList.accounts).toHaveLength(3);
+    expect(auditorList.items).toHaveLength(3);
     expect(auditorList.canManage).toBe(false);
   });
 
@@ -68,7 +68,7 @@ describe("cloud account visibility", () => {
     const appAdmin = await member([{ role: "platform:app-admin", app: sales.id }]);
     const access = as(appAdmin, sales.id);
     const list = await listCloudAccounts(access);
-    expect(list.accounts.map((account) => account.name)).toEqual(["Sales only", "Shared"]);
+    expect(list.items.map((account) => account.name)).toEqual(["Sales only", "Shared"]);
     expect(list.pending).toEqual([]);
     expect(list.canManage).toBe(false);
     const details = await getCloudAccount(access, { accountId: salesOnly.id });
@@ -99,21 +99,21 @@ describe("cloud account visibility", () => {
 
   it("searches by name and account number, filters, and pages without totals", async () => {
     const { ownerAccess, sales, salesOnly } = await orgWithAccounts();
-    expect((await listCloudAccounts(ownerAccess, { q: "sales" })).accounts.map((a) => a.name)).toEqual(["Sales only"]);
-    expect((await listCloudAccounts(ownerAccess, { q: salesOnly.providerAccountId })).accounts).toHaveLength(1);
-    expect((await listCloudAccounts(ownerAccess, { appId: String(sales.id) })).accounts.map((a) => a.name)).toEqual([
+    expect((await listCloudAccounts(ownerAccess, { q: "sales" })).items.map((a) => a.name)).toEqual(["Sales only"]);
+    expect((await listCloudAccounts(ownerAccess, { q: salesOnly.providerAccountId })).items).toHaveLength(1);
+    expect((await listCloudAccounts(ownerAccess, { appId: String(sales.id) })).items.map((a) => a.name)).toEqual([
       "Sales only",
       "Shared",
     ]);
-    expect((await listCloudAccounts(ownerAccess, { status: "error" })).accounts).toEqual([]);
-    expect((await listCloudAccounts(ownerAccess, { status: "pending" })).accounts).toEqual([]);
+    expect((await listCloudAccounts(ownerAccess, { status: "error" })).items).toEqual([]);
+    expect((await listCloudAccounts(ownerAccess, { status: "pending" })).items).toEqual([]);
     expect((await listCloudAccounts(ownerAccess, { status: "pending" })).pending).toHaveLength(1);
     const first = await listCloudAccounts(ownerAccess, { limit: 2 });
-    expect(first.accounts).toHaveLength(2);
+    expect(first.items).toHaveLength(2);
     expect(first.next).not.toBeNull();
     expect(Object.keys(first)).not.toContain("total");
     const second = await listCloudAccounts(ownerAccess, { limit: 2, cursor: first.next });
-    expect(second.accounts.map((a) => a.name)).toEqual(["Shared"]);
+    expect(second.items.map((a) => a.name)).toEqual(["Shared"]);
     expect(second.pending).toEqual([]);
   });
 });

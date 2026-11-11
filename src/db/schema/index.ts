@@ -7,6 +7,7 @@ import { authzVersions, backendCredentials, permissionSets, permissionSetVersion
 import { cloudAccountApps, cloudAccountChecks, cloudConnections } from "./cloud";
 import { images, invitations } from "./directory";
 import { orgMembers, orgs, users } from "./identity";
+import { apiKeyRate, apiKeyRefusals, installationSettings } from "./keys";
 import { moduleRegistry } from "./modules";
 import {
   scimConnectionBindings,
@@ -25,6 +26,8 @@ import { teamMembers, teams } from "./teams";
 export { corePlatform } from "./columns";
 export {
   accounts,
+  apiKeyRate,
+  apiKeyRefusals,
   apiKeys,
   apps,
   auditLog,
@@ -36,6 +39,7 @@ export {
   cloudConnections,
   entitlements,
   images,
+  installationSettings,
   invitations,
   jwks,
   moduleRegistry,
@@ -107,4 +111,5 @@ export type NewModuleRegistryEntry = typeof moduleRegistry.$inferInsert;
 export type CloudConnection = typeof cloudConnections.$inferSelect;
 export type CloudAccountApp = typeof cloudAccountApps.$inferSelect;
 export type CloudAccountCheck = typeof cloudAccountChecks.$inferSelect;
+export type InstallationSettings = typeof installationSettings.$inferSelect;
 export type { CloudCheckWarning } from "./cloud";

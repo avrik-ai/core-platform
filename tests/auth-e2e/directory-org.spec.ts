@@ -22,6 +22,28 @@ test("an Org Owner renames the org, sets a logo, schedules its deletion and canc
   await page.getByLabel("Address", { exact: true }).fill(address);
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toHaveText("Saved.");
+
+  // Audit log retention (008 T064): Forever by default, saved with the rest of the settings.
+  const retention = page.getByLabel("Audit log retention");
+  await expect(retention).toHaveValue("");
+  await expect(retention.locator("option:checked")).toHaveText("Forever");
+  await expect(
+    page.getByText("Records older than this are removed daily. Changes take effect at the next run."),
+  ).toBeVisible();
+  await retention.selectOption({ label: "2 years" });
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved.");
+  await expect
+    .poll(async () => {
+      const [kept] = await sql<{ days: number | null }>(
+        "select audit_retention_days as days from core_platform.orgs where id = $1",
+        [org],
+      );
+      return kept?.days;
+    })
+    .toBe(730);
+  await page.reload();
+  await expect(page.getByLabel("Audit log retention")).toHaveValue("730");
   await page.getByLabel("Logo").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: PNG });
   await expect(page.getByRole("button", { name: "Remove the logo" })).toBeVisible();
 

@@ -155,7 +155,8 @@
           {
             "id": "platform:apikey:manage",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -185,7 +186,8 @@
           {
             "id": "platform:audit:read",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -619,7 +621,8 @@
           {
             "id": "platform:apikey:manage",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -649,7 +652,8 @@
           {
             "id": "platform:audit:read",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -1098,7 +1102,8 @@
           {
             "id": "platform:apikey:manage",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -1128,7 +1133,8 @@
           {
             "id": "platform:audit:read",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -1653,7 +1659,8 @@
           {
             "id": "platform:apikey:manage",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -1683,7 +1690,8 @@
           {
             "id": "platform:audit:read",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -2224,7 +2232,8 @@
           {
             "id": "platform:apikey:manage",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -2254,7 +2263,8 @@
           {
             "id": "platform:audit:read",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -2638,7 +2648,8 @@
           {
             "id": "platform:apikey:manage",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -2668,7 +2679,8 @@
           {
             "id": "platform:audit:read",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -3032,7 +3044,8 @@
           {
             "id": "platform:apikey:manage",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -3062,7 +3075,8 @@
           {
             "id": "platform:audit:read",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -3426,7 +3440,8 @@
           {
             "id": "platform:apikey:manage",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -3456,7 +3471,8 @@
           {
             "id": "platform:audit:read",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -3822,7 +3838,8 @@
           {
             "id": "platform:apikey:manage",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -3852,7 +3869,8 @@
           {
             "id": "platform:audit:read",
             "parents": [
-              "platform:org:*"
+              "platform:org:*",
+              "platform:app:*"
             ]
           },
           {
@@ -4068,6 +4086,480 @@
           "decision": "allow",
           "policies": [
             "4dacf3e7-ae10-57f8-951f-f7008163977e"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "service accounts and the audit log per App (feature 008)",
+      "bundle": {
+        "format": 1,
+        "org": "656e7c41-2d27-5c7a-a890-7f53c87bdd76",
+        "version": "1.1",
+        "policies": {
+          "49507b75-0f80-5c32-94da-959b7a693e7a": "forbid (principal, action, resource)\nunless { resource in context.org };",
+          "b05cd990-0713-5576-b0e4-ade686abf86d": "forbid (principal, action, resource)\nwhen { context has credentialApp && !(resource in context.credentialApp) };",
+          "7c24b3b5-4746-59b2-be85-8dfa3ce0c6cb": "permit (\n  principal in platform::PermissionSet::\"39d5338e-ece7-57f3-aa02-8675890a4c67\",\n  action in [platform::Action::\"platform:apikey:manage\", platform::Action::\"platform:audit:read\"],\n  resource is platform::App\n);",
+          "f55a3077-73ea-5010-8664-aba4017c882b": "permit (\n  principal in platform::PermissionSet::\"12c6d29b-521e-5e4f-8b70-89416c396d1f\",\n  action in platform::Action::\"platform:audit:read\",\n  resource is platform::Org\n);"
+        },
+        "system": [
+          "49507b75-0f80-5c32-94da-959b7a693e7a",
+          "b05cd990-0713-5576-b0e4-ade686abf86d"
+        ],
+        "guardrails": [],
+        "permissionSets": {
+          "39d5338e-ece7-57f3-aa02-8675890a4c67": [
+            "7c24b3b5-4746-59b2-be85-8dfa3ce0c6cb"
+          ],
+          "12c6d29b-521e-5e4f-8b70-89416c396d1f": [
+            "f55a3077-73ea-5010-8664-aba4017c882b"
+          ]
+        },
+        "roles": {
+          "0653a14d-5446-531b-b509-1c4c5f8ed619": [
+            "39d5338e-ece7-57f3-aa02-8675890a4c67"
+          ],
+          "5754c903-5579-57c0-95b7-dba440556c53": [
+            "12c6d29b-521e-5e4f-8b70-89416c396d1f"
+          ]
+        },
+        "assignments": [
+          {
+            "id": "d2b1d189-d426-559f-917d-8c231e1cbfe1",
+            "role": "0653a14d-5446-531b-b509-1c4c5f8ed619",
+            "user": "11c5e50d-b55e-5a00-95f5-c3009ff1be00",
+            "app": "fdc50569-0525-5993-a48e-2c9b0e769264"
+          },
+          {
+            "id": "d682887b-efb7-5346-a59c-73b02c971e51",
+            "role": "5754c903-5579-57c0-95b7-dba440556c53",
+            "user": "94c905ca-92d0-5d61-8bea-f247229d4b70",
+            "app": null
+          }
+        ],
+        "teams": {},
+        "apps": [
+          "1601f180-8bc5-503b-94a4-bd4a3976990d",
+          "fdc50569-0525-5993-a48e-2c9b0e769264"
+        ],
+        "appModules": {
+          "1601f180-8bc5-503b-94a4-bd4a3976990d": [
+            "demo"
+          ],
+          "fdc50569-0525-5993-a48e-2c9b0e769264": [
+            "demo"
+          ]
+        },
+        "disabled": {
+          "users": [],
+          "apps": [],
+          "teams": [],
+          "serviceAccounts": []
+        },
+        "actions": [
+          {
+            "id": "demo:*",
+            "parents": []
+          },
+          {
+            "id": "demo:cloudaccount:*",
+            "parents": [
+              "demo:*"
+            ]
+          },
+          {
+            "id": "demo:cloudaccount:deploy",
+            "parents": [
+              "demo:cloudaccount:*"
+            ]
+          },
+          {
+            "id": "demo:document:*",
+            "parents": [
+              "demo:*"
+            ]
+          },
+          {
+            "id": "demo:document:delete",
+            "parents": [
+              "demo:document:*"
+            ]
+          },
+          {
+            "id": "demo:document:read",
+            "parents": [
+              "demo:document:*",
+              "demo:read-all"
+            ]
+          },
+          {
+            "id": "demo:project:*",
+            "parents": [
+              "demo:*"
+            ]
+          },
+          {
+            "id": "demo:project:delete",
+            "parents": [
+              "demo:project:*"
+            ]
+          },
+          {
+            "id": "demo:project:read",
+            "parents": [
+              "demo:project:*",
+              "demo:read-all"
+            ]
+          },
+          {
+            "id": "demo:project:update",
+            "parents": [
+              "demo:project:*"
+            ]
+          },
+          {
+            "id": "demo:read-all",
+            "parents": [
+              "demo:*"
+            ]
+          },
+          {
+            "id": "platform:*",
+            "parents": []
+          },
+          {
+            "id": "platform:apikey:manage",
+            "parents": [
+              "platform:org:*",
+              "platform:app:*"
+            ]
+          },
+          {
+            "id": "platform:app:*",
+            "parents": [
+              "platform:*"
+            ]
+          },
+          {
+            "id": "platform:app:create",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:app:manage",
+            "parents": [
+              "platform:app:*"
+            ]
+          },
+          {
+            "id": "platform:app:read",
+            "parents": [
+              "platform:app:*"
+            ]
+          },
+          {
+            "id": "platform:audit:read",
+            "parents": [
+              "platform:org:*",
+              "platform:app:*"
+            ]
+          },
+          {
+            "id": "platform:auth:manage",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:cloudaccount:manage",
+            "parents": [
+              "platform:org:*",
+              "platform:app:*"
+            ]
+          },
+          {
+            "id": "platform:cloudaccount:read",
+            "parents": [
+              "platform:org:*",
+              "platform:app:*"
+            ]
+          },
+          {
+            "id": "platform:guardrail:exempt",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:license:manage",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:member:manage",
+            "parents": [
+              "platform:app:*"
+            ]
+          },
+          {
+            "id": "platform:org:*",
+            "parents": [
+              "platform:*"
+            ]
+          },
+          {
+            "id": "platform:org:delete",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:org:manage",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:policy:manage",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:policy:read",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:role:assign",
+            "parents": [
+              "platform:org:*",
+              "platform:app:*"
+            ]
+          },
+          {
+            "id": "platform:role:grant-any",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:role:manage",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:role:read",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:settings:manage",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:sso:manage",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:team:manage",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:team:read",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:user:manage",
+            "parents": [
+              "platform:org:*"
+            ]
+          },
+          {
+            "id": "platform:user:read",
+            "parents": [
+              "platform:org:*"
+            ]
+          }
+        ],
+        "labels": {
+          "policies": {
+            "49507b75-0f80-5c32-94da-959b7a693e7a": {
+              "kind": "system",
+              "rule": "org-boundary"
+            },
+            "b05cd990-0713-5576-b0e4-ade686abf86d": {
+              "kind": "system",
+              "rule": "app-limit"
+            },
+            "7c24b3b5-4746-59b2-be85-8dfa3ce0c6cb": {
+              "kind": "rule",
+              "permissionSetId": "39d5338e-ece7-57f3-aa02-8675890a4c67",
+              "permissionSet": "appAdmin",
+              "ruleIndex": 0,
+              "rule": "appAdmin#0"
+            },
+            "f55a3077-73ea-5010-8664-aba4017c882b": {
+              "kind": "rule",
+              "permissionSetId": "12c6d29b-521e-5e4f-8b70-89416c396d1f",
+              "permissionSet": "auditor",
+              "ruleIndex": 0,
+              "rule": "auditor#0"
+            }
+          },
+          "roles": {
+            "0653a14d-5446-531b-b509-1c4c5f8ed619": "appAdmin",
+            "5754c903-5579-57c0-95b7-dba440556c53": "auditor"
+          },
+          "permissionSets": {
+            "39d5338e-ece7-57f3-aa02-8675890a4c67": "appAdmin",
+            "12c6d29b-521e-5e4f-8b70-89416c396d1f": "auditor"
+          },
+          "teams": {},
+          "apps": {
+            "fdc50569-0525-5993-a48e-2c9b0e769264": "a",
+            "1601f180-8bc5-503b-94a4-bd4a3976990d": "b"
+          }
+        }
+      },
+      "requests": [
+        {
+          "name": "an App-level manager manages keys in its App",
+          "principal": {
+            "type": "user",
+            "id": "11c5e50d-b55e-5a00-95f5-c3009ff1be00"
+          },
+          "credentialApp": "",
+          "requestApp": "",
+          "action": "platform:apikey:manage",
+          "resource": {
+            "type": "platform::App",
+            "id": "fdc50569-0525-5993-a48e-2c9b0e769264",
+            "app": "fdc50569-0525-5993-a48e-2c9b0e769264",
+            "attributes": {},
+            "tags": {},
+            "createdBy": ""
+          },
+          "decision": "allow",
+          "policies": [
+            "7c24b3b5-4746-59b2-be85-8dfa3ce0c6cb"
+          ]
+        },
+        {
+          "name": "an App-level manager doesn't manage another App's keys",
+          "principal": {
+            "type": "user",
+            "id": "11c5e50d-b55e-5a00-95f5-c3009ff1be00"
+          },
+          "credentialApp": "",
+          "requestApp": "",
+          "action": "platform:apikey:manage",
+          "resource": {
+            "type": "platform::App",
+            "id": "1601f180-8bc5-503b-94a4-bd4a3976990d",
+            "app": "1601f180-8bc5-503b-94a4-bd4a3976990d",
+            "attributes": {},
+            "tags": {},
+            "createdBy": ""
+          },
+          "decision": "deny",
+          "policies": []
+        },
+        {
+          "name": "an App-level manager doesn't manage org service accounts",
+          "principal": {
+            "type": "user",
+            "id": "11c5e50d-b55e-5a00-95f5-c3009ff1be00"
+          },
+          "credentialApp": "",
+          "requestApp": "",
+          "action": "platform:apikey:manage",
+          "resource": {
+            "type": "platform::Org",
+            "id": "656e7c41-2d27-5c7a-a890-7f53c87bdd76",
+            "app": "",
+            "attributes": {},
+            "tags": {},
+            "createdBy": ""
+          },
+          "decision": "deny",
+          "policies": []
+        },
+        {
+          "name": "an App-level reader reads its App's audit records",
+          "principal": {
+            "type": "user",
+            "id": "11c5e50d-b55e-5a00-95f5-c3009ff1be00"
+          },
+          "credentialApp": "",
+          "requestApp": "",
+          "action": "platform:audit:read",
+          "resource": {
+            "type": "platform::App",
+            "id": "fdc50569-0525-5993-a48e-2c9b0e769264",
+            "app": "fdc50569-0525-5993-a48e-2c9b0e769264",
+            "attributes": {},
+            "tags": {},
+            "createdBy": ""
+          },
+          "decision": "allow",
+          "policies": [
+            "7c24b3b5-4746-59b2-be85-8dfa3ce0c6cb"
+          ]
+        },
+        {
+          "name": "an App-level reader doesn't read the whole org's",
+          "principal": {
+            "type": "user",
+            "id": "11c5e50d-b55e-5a00-95f5-c3009ff1be00"
+          },
+          "credentialApp": "",
+          "requestApp": "",
+          "action": "platform:audit:read",
+          "resource": {
+            "type": "platform::Org",
+            "id": "656e7c41-2d27-5c7a-a890-7f53c87bdd76",
+            "app": "",
+            "attributes": {},
+            "tags": {},
+            "createdBy": ""
+          },
+          "decision": "deny",
+          "policies": []
+        },
+        {
+          "name": "an org-wide auditor reads the whole org's",
+          "principal": {
+            "type": "user",
+            "id": "94c905ca-92d0-5d61-8bea-f247229d4b70"
+          },
+          "credentialApp": "",
+          "requestApp": "",
+          "action": "platform:audit:read",
+          "resource": {
+            "type": "platform::Org",
+            "id": "656e7c41-2d27-5c7a-a890-7f53c87bdd76",
+            "app": "",
+            "attributes": {},
+            "tags": {},
+            "createdBy": ""
+          },
+          "decision": "allow",
+          "policies": [
+            "f55a3077-73ea-5010-8664-aba4017c882b"
           ]
         }
       ]

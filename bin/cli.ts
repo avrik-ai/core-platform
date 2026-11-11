@@ -3,18 +3,20 @@
  * replaces __DEFAULT_THEME_CSS__ with the default stylesheet, so the CLI needs no other file.
  */
 
+import { AUDIT_USAGE, isAuditCommand } from "../src/tools/audit-usage.ts";
 import { AUTH_USAGE, isAuthCommand } from "../src/tools/auth-usage.ts";
 import { AUTHZ_USAGE, isAuthzCommand } from "../src/tools/authz-usage.ts";
 import { checkBrandConfig, runBrandCheck } from "../src/tools/brand-check/check.ts";
 import { DB_USAGE, EXIT_CODES } from "../src/tools/db-usage.ts";
 import { DIRECTORY_USAGE, isDirectoryCommand } from "../src/tools/directory-usage.ts";
+import { isKeysCommand, KEYS_USAGE } from "../src/tools/keys-usage.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 declare const __DEFAULT_THEME_CSS__: string | undefined;
 
 const USAGE = `Usage:
-${["core-platform brand check <file> [--allow-contrast-failures] [--config <brand.json> [--public <dir>]]", DB_USAGE, AUTH_USAGE, AUTHZ_USAGE, DIRECTORY_USAGE].join("\n")}`;
+${["core-platform brand check <file> [--allow-contrast-failures] [--config <brand.json> [--public <dir>]]", DB_USAGE, AUTH_USAGE, AUTHZ_USAGE, DIRECTORY_USAGE, AUDIT_USAGE, KEYS_USAGE].join("\n")}`;
 
 /** Shipped in the package at <package root>/src/db/migrations, one level up from both bin/ and dist/. */
 const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../src/db/migrations");
@@ -132,6 +134,32 @@ async function main(args: string[]): Promise<number> {
       return EXIT_CODES.usage;
     }
     return runDirectoryCommand(command, { log: console.log, error: console.error });
+  }
+  if (isAuditCommand(args)) {
+    if (args.includes("--help")) {
+      console.error(AUDIT_USAGE);
+      return EXIT_CODES.usage;
+    }
+    const { parseAuditArgs, runAuditCommand } = await import("../src/tools/audit-cli.ts");
+    const command = parseAuditArgs(args, process.env);
+    if ("error" in command) {
+      console.error(`${command.error}\n\n${AUDIT_USAGE}`);
+      return EXIT_CODES.usage;
+    }
+    return runAuditCommand(command, { log: console.log, error: console.error });
+  }
+  if (isKeysCommand(args)) {
+    if (args.includes("--help")) {
+      console.error(KEYS_USAGE);
+      return EXIT_CODES.usage;
+    }
+    const { parseKeysArgs, runKeysCommand } = await import("../src/tools/keys-cli.ts");
+    const command = parseKeysArgs(args, process.env);
+    if ("error" in command) {
+      console.error(`${command.error}\n\n${KEYS_USAGE}`);
+      return EXIT_CODES.usage;
+    }
+    return runKeysCommand(command, { log: console.log, error: console.error });
   }
   console.error(USAGE);
   return 2;

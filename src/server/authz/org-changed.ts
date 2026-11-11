@@ -4,6 +4,7 @@
  */
 import "server-only";
 
+import { errorResponse } from "../api/errors";
 import type { RequestIdentity } from "../auth/identity";
 
 /** The header platform screens send inside the console shell: the org the page was rendered for (feature 007, R5). */
@@ -17,12 +18,5 @@ export const ORG_HEADER = "x-core-platform-org";
 export function orgChanged(identity: RequestIdentity, request: Request): Response | null {
   const expected = request.headers.get(ORG_HEADER);
   if (!expected || identity.via !== "session" || expected === identity.orgId) return null;
-  return Response.json(
-    {
-      error: "org_changed",
-      code: "org-changed",
-      message: "This page is for another organization. Reload to continue.",
-    },
-    { status: 409, headers: { "cache-control": "no-store" } },
-  );
+  return errorResponse("org_changed", "This page is for another organization. Reload to continue.");
 }

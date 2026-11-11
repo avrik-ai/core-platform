@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { roleAssignments } from "../../db/schema/access";
 import { SLUG_PATTERN } from "../../db/schema/columns";
+import { AUDIT_RETENTION_DAYS } from "../../db/schema/constants";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { teamMembers } from "../../db/schema/teams";
 import { CorePlatformAdminError } from "../auth/admin";
@@ -85,8 +86,12 @@ export type OrgSettings = {
   locale: string | null;
   /** Feature 007: the org's accent color, "#rrggbb", when the console allows org customization. */
   accentColor: string | null;
+  /** Feature 008: how long the org's audit records are kept, in days; null keeps them forever (FR-022). */
+  auditRetentionDays: AuditRetentionDays | null;
   base: string;
 };
+
+export type AuditRetentionDays = (typeof AUDIT_RETENTION_DAYS)[number];
 
 const settingsOf = (internals: DirectoryInternals, org: typeof orgs.$inferSelect): OrgSettings => ({
   id: org.id,
@@ -98,6 +103,7 @@ const settingsOf = (internals: DirectoryInternals, org: typeof orgs.$inferSelect
   timezone: org.timezone,
   locale: org.locale,
   accentColor: org.accentColor,
+  auditRetentionDays: org.auditRetentionDays as AuditRetentionDays | null,
   base: org.updatedAt.toISOString(),
 });
 
@@ -177,6 +183,16 @@ const updateInput = z.object({
     .transform((value) => value.toLowerCase())
     .nullable()
     .optional(),
+  /** Feature 008: 1, 2, 3 or 7 years, or null for forever (FR-022). */
+  auditRetentionDays: z
+    .number()
+    .int()
+    .refine(
+      (value) => (AUDIT_RETENTION_DAYS as readonly number[]).includes(value),
+      "Choose 1, 2, 3 or 7 years, or forever.",
+    )
+    .nullable()
+    .optional(),
   base: z.string(),
 });
 
@@ -216,6 +232,7 @@ export async function updateOrgSettings(access: Access, input: z.input<typeof up
       ...(data.timezone !== undefined ? { timezone: data.timezone } : {}),
       ...(data.locale !== undefined ? { locale: data.locale } : {}),
       ...(data.accentColor !== undefined ? { accentColor: data.accentColor } : {}),
+      ...(data.auditRetentionDays !== undefined ? { auditRetentionDays: data.auditRetentionDays } : {}),
     };
     const [updated] = await db.update(orgs).set(changes).where(eq(orgs.id, orgId)).returning();
     if (!updated) throw stale();
@@ -232,6 +249,7 @@ export async function updateOrgSettings(access: Access, input: z.input<typeof up
           timezone: row.timezone,
           locale: row.locale,
           ...(data.accentColor !== undefined ? { accentColor: row.accentColor } : {}),
+          ...(data.auditRetentionDays !== undefined ? { auditRetentionDays: row.auditRetentionDays } : {}),
         },
         after: changes,
       },
@@ -345,7 +363,7 @@ export async function scheduleOrgDeletion(access: Access, input: { confirmName: 
 }
 
 /** Whether this person holds Org Owner for the whole org, directly or through a team, whatever the org's state. */
-async function holdsOwner(db: CorePlatformDatabase, orgId: string, userId: string) {
+export async function holdsOwner(db: CorePlatformDatabase, orgId: string, userId: string) {
   const [row] = await db
     .select({ n: count() })
     .from(roleAssignments)

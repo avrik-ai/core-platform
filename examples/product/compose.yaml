@@ -1,0 +1,137 @@
+# `docker compose up` runs the product, with no other step (core-platform constitution Principle VII, docs/products.md):
+#
+#   db → platform-migrate → product-migrate → seed → product-seed → console (:3000) + backend (:8080)
+#
+# Each one-off task starts after the previous one exits 0. Migrations and seeding never run when the console starts.
+# Sign in as admin@example.com with the development password core-platform-dev, which only product-seed sets, then
+# open http://localhost:3000/demo/demo-app/notes/notes. Seed data is for development only: nothing but the two seed
+# tasks sets CORE_PLATFORM_ALLOW_SEED, and they alone run with NODE_ENV=development.
+
+name: example-product
+
+# One console image, built by the console service and reused by every task; compose builds it before starting
+# anything. Building it from several services at once makes the builds collide on the tag.
+x-console-image: &console-image
+  image: example-product-console:${CORE_PLATFORM_VERSION:-0.0.0}
+  pull_policy: never
+  restart: "no"
+
+x-database: &database
+  DATABASE_URL: postgres://postgres:postgres@db:5432/product
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: product
+    # For `pnpm dev` against this database (docs/products.md, "Live editing").
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-U", "postgres", "-d", "product" ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # The platform's migrations, from the package the console pins, so they always match the platform code it runs.
+  platform-migrate:
+    <<: *console-image
+    command: [ "pnpm", "exec", "core-platform", "migrate" ]
+    environment:
+      <<: *database
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # The product's own schema, after the platform's (docs/database.md, "Deploying").
+  product-migrate:
+    <<: *console-image
+    command: [ "pnpm", "db:migrate" ]
+    environment:
+      <<: *database
+    depends_on:
+      platform-migrate:
+        condition: service_completed_successfully
+
+  # The demo org, App and admin user (core-platform seed).
+  seed:
+    <<: *console-image
+    command: [ "pnpm", "exec", "core-platform", "seed" ]
+    environment:
+      <<: *database
+      CORE_PLATFORM_ALLOW_SEED: "true"
+      NODE_ENV: development
+    depends_on:
+      product-migrate:
+        condition: service_completed_successfully
+
+  # The product's modules on in the demo App, the admin's password and sample data (console/seed.ts).
+  product-seed:
+    <<: *console-image
+    command: [ "pnpm", "db:seed" ]
+    environment:
+      <<: *database
+      CORE_PLATFORM_BASE_URL: http://localhost:${CONSOLE_PORT:-3000}
+      CORE_PLATFORM_AUTH_SECRET: example-product-secret-for-development-only
+      CORE_PLATFORM_ALLOW_SEED: "true"
+      NODE_ENV: development
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+  console:
+    build:
+      context: console
+      args:
+        CORE_PLATFORM_VERSION: ${CORE_PLATFORM_VERSION:-0.0.0}
+    image: example-product-console:${CORE_PLATFORM_VERSION:-0.0.0}
+    restart: unless-stopped
+    environment:
+      <<: *database
+      CORE_PLATFORM_BASE_URL: http://localhost:${CONSOLE_PORT:-3000}
+      # Development only; a real deployment sets its own secret.
+      CORE_PLATFORM_AUTH_SECRET: example-product-secret-for-development-only
+    ports:
+      - "${CONSOLE_PORT:-3000}:3000"
+    depends_on:
+      product-seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/auth/ok').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
+  backend:
+    build:
+      context: backend
+      args:
+        CORE_PLATFORM_VERSION: ${CORE_PLATFORM_VERSION:-0.0.0}
+    image: example-product-backend:${CORE_PLATFORM_VERSION:-0.0.0}
+    restart: unless-stopped
+    environment:
+      CORE_PLATFORM_BASE_URL: http://localhost:${CONSOLE_PORT:-3000}
+      CORE_PLATFORM_JWKS_URL: http://console:3000/api/core-platform/v1/auth/jwks
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      console:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "/backend", "-healthcheck" ]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+volumes:
+  db-data:
