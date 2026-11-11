@@ -3,7 +3,7 @@ import "server-only";
 
 import { createScimToken, listScimTokens, revokeScimToken } from "../auth/admin";
 import type { Access } from "../authz/access";
-import { authorizedContext } from "./context";
+import { atomically, authorizedContext } from "./context";
 
 export type ScimConnectionRow = {
   id: string;
@@ -29,11 +29,11 @@ export async function listScimConnections(access: Access): Promise<ScimConnectio
 /** Creates a SCIM token. The token and the SCIM base URL are returned once. */
 export async function createScimConnection(access: Access, input: { name: string }) {
   const { orgId, context } = await authorizedContext(access, "platform:sso:manage");
-  const { id, token, baseUrl } = await createScimToken(context, { orgId, name: input.name });
+  const { id, token, baseUrl } = await atomically(context, (tx) => createScimToken(tx, { orgId, name: input.name }));
   return { id, token, baseUrl };
 }
 
 export async function revokeScimConnection(access: Access, input: { id: string }): Promise<void> {
   const { orgId, context } = await authorizedContext(access, "platform:sso:manage");
-  await revokeScimToken(context, { orgId, id: input.id });
+  await atomically(context, (tx) => revokeScimToken(tx, { orgId, id: input.id }));
 }

@@ -87,7 +87,9 @@ describe("entry point boundaries", () => {
   });
 
   it("./platform never reaches server-only, so client components can import it (feature 007)", () => {
-    expect([...reachablePackages("src/platform/index.ts", runtimeImportsOf)].filter((name) => name === "server-only")).toEqual([]);
+    expect(
+      [...reachablePackages("src/platform/index.ts", runtimeImportsOf)].filter((name) => name === "server-only"),
+    ).toEqual([]);
   });
 
   it("the console's server modules import server-only (feature 007)", () => {

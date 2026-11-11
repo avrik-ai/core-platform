@@ -20,7 +20,7 @@ import {
 } from "../auth/admin";
 import type { Access } from "../authz/access";
 import { type ConnectionCheck, type ConnectionSettings, testConnectionSettings } from "./connection-test";
-import { authorizedContext } from "./context";
+import { atomically, authorizedContext } from "./context";
 
 export type SsoConnectionRow = {
   id: string;
@@ -87,7 +87,9 @@ export async function addSsoConnection(
   const { orgId, context } = await authorizedContext(access, "platform:sso:manage");
   const domains = input.domains.map((domain) => domain.trim().toLowerCase());
   await requireVerified(context.db, orgId, domains);
-  await addSsoProvider(context, { orgId, providerId: input.id, domains, ...providerInput(input) });
+  await atomically(context, (tx) =>
+    addSsoProvider(tx, { orgId, providerId: input.id, domains, ...providerInput(input) }),
+  );
   return listSsoConnections(access);
 }
 
@@ -124,18 +126,15 @@ export async function updateSsoConnection(
         }
       : input;
   const values = await providerValues(context, { orgId, providerId: input.id, domains }, providerInput(settings));
-  await context.db.transaction(async (tx) => {
-    await tx.update(ssoProviders).set(values).where(eq(ssoProviders.id, row.id));
-    await auditSsoChange(
-      { ...context, db: tx as never },
-      {
-        action: "platform:sso:provider-updated",
-        orgId,
-        resourceType: "SsoProvider",
-        resourceId: input.id,
-        details: { protocol: input.kind, issuer: values.issuer, domains },
-      },
-    );
+  await atomically(context, async (tx) => {
+    await tx.db.update(ssoProviders).set(values).where(eq(ssoProviders.id, row.id));
+    await auditSsoChange(tx, {
+      action: "platform:sso:provider-updated",
+      orgId,
+      resourceType: "SsoProvider",
+      resourceId: input.id,
+      details: { protocol: input.kind, issuer: values.issuer, domains },
+    });
   });
   return listSsoConnections(access);
 }
@@ -159,7 +158,7 @@ export async function removeSsoConnection(access: Access, input: { id: string })
       `Single sign-on is required for ${stranded.map((domain) => domain.domain).join(", ")}, and this is its only connection. Stop requiring it first.`,
     );
   }
-  await removeSsoProvider(context, { orgId, providerId: input.id });
+  await atomically(context, (tx) => removeSsoProvider(tx, { orgId, providerId: input.id }));
 }
 
 /** Runs the connection's checks now (research R15). Nothing is stored. */
@@ -226,5 +225,5 @@ export async function setDomainSsoRequired(
       );
     }
   }
-  await setSsoRequired(context, { orgId, domain, required: input.required });
+  await atomically(context, (tx) => setSsoRequired(tx, { orgId, domain, required: input.required }));
 }

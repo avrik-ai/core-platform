@@ -16,7 +16,7 @@ import {
   verifyOrgDomain,
 } from "../auth/admin";
 import type { Access } from "../authz/access";
-import { authorizedContext, type SecurityOptions } from "./context";
+import { atomically, authorizedContext, type SecurityOptions } from "./context";
 
 export type OrgDomainRow = {
   domain: string;
@@ -48,7 +48,7 @@ export async function listDomainsForSso(access: Access): Promise<OrgDomainRow[]>
 
 export async function addDomain(access: Access, input: { domain: string }): Promise<OrgDomainRow> {
   const { orgId, context } = await authorizedContext(access, "platform:org:manage");
-  await addOrgDomain(context, { orgId, domain: input.domain });
+  await atomically(context, (tx) => addOrgDomain(tx, { orgId, domain: input.domain }));
   return domainRow(context.db, orgId, input.domain);
 }
 
@@ -59,7 +59,7 @@ export async function verifyDomain(
   options: SecurityOptions = {},
 ): Promise<OrgDomainRow> {
   const { orgId, context } = await authorizedContext(access, "platform:org:manage", options);
-  const result = await verifyOrgDomain(context, { orgId, domain: input.domain });
+  const result = await atomically(context, (tx) => verifyOrgDomain(tx, { orgId, domain: input.domain }));
   if (result === "not-found") {
     throw new CorePlatformAdminError(
       "invalid",
@@ -83,7 +83,7 @@ export async function removeDomain(access: Access, input: { domain: string }): P
       "Single sign-on is required for this domain. Stop requiring it first, so people with this domain can still sign in.",
     );
   }
-  const result = await removeOrgDomain(context, { orgId, domain });
+  const result = await atomically(context, (tx) => removeOrgDomain(tx, { orgId, domain }));
   if (result === "not-found") throw new CorePlatformAdminError("not-found", "Not found");
   if (result === "in-use") {
     throw new CorePlatformAdminError(

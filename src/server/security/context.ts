@@ -40,3 +40,12 @@ export async function authorizedContext(
     },
   };
 }
+
+/**
+ * Runs feature 003's change and its audit record in one transaction, so a failed audit write leaves nothing changed
+ * (constitution: every change is audited with it). 003's functions write both through the context's database; the CLI
+ * calls them directly, and the screens' routes call them through this.
+ */
+export function atomically<T>(context: AdminContext, change: (context: AdminContext) => Promise<T>): Promise<T> {
+  return context.db.transaction((tx) => change({ ...context, db: tx as unknown as AdminContext["db"] }));
+}

@@ -7,7 +7,12 @@
  * Usage: node scripts/test-consumer.ts
  */
 
-import { assertNoCedarInBrowser, assertTarball, assertTreeShaking } from "../tests/consumer/assert-package.ts";
+import {
+  assertNoCedarInBrowser,
+  assertNoServerOnlyInBrowser,
+  assertTarball,
+  assertTreeShaking,
+} from "../tests/consumer/assert-package.ts";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -26,7 +31,7 @@ const DEV_DEPENDENCIES = JSON.parse(readFileSync(join(root, "package.json"), "ut
 >;
 const bin = (name: string) => join(root, "node_modules/.bin", name);
 const NOT_COPIED =
-  /(?:^|\/)(?:node_modules|\.next|e2e|brands|db|server|playwright\.config\.ts|assert-package\.ts|verdaccio\.yaml)$/;
+  /(?:^|\/)(?:node_modules|\.next|e2e|brands|console|db|server|playwright\.config\.ts|assert-package\.ts|verdaccio\.yaml)$/;
 
 function run(command: string, args: string[], cwd: string, env: Record<string, string> = {}) {
   console.log(`\n$ ${command} ${args.join(" ")}`);
@@ -293,6 +298,21 @@ async function main() {
     run("pnpm", ["exec", "next", "build"], app);
     assertNoCedarInBrowser(app);
     console.log("A console using authorization and the directory builds, and its browser chunks contain no Cedar");
+
+    // Feature 007: a product's console, as contracts/console.md lists its files, replaces the fixture's routes. It
+    // uses createConsole, defineModule and a brand with every field, and a client component importing ./platform.
+    rmSync(join(app, "app"), { recursive: true, force: true });
+    rmSync(join(app, ".next"), { recursive: true, force: true });
+    cpSync(join(root, "tests/consumer/console"), app, {
+      recursive: true,
+      filter: (source) => !source.endsWith("README.md"),
+    });
+    // The module's icon comes from lucide-react, which a product depends on itself.
+    run("pnpm", ["add", `lucide-react@${DEPENDENCIES["lucide-react"]}`], app);
+    buildAndCheck(app);
+    assertNoCedarInBrowser(app);
+    assertNoServerOnlyInBrowser(app);
+    console.log("A product console with createConsole, defineModule and every brand field builds and type-checks");
 
     console.log("\ntest-consumer: passed");
   } finally {

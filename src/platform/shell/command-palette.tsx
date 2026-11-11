@@ -48,7 +48,7 @@ export function CommandPalette(props: { items: PaletteItem[]; orgSlug: string; a
   const load = useCallback(async () => {
     if (targets || props.targets) return;
     try {
-      const headers = context.orgId ? { "x-core-platform-org": context.orgId } : undefined;
+      const headers: Record<string, string> = context.orgId ? { "x-core-platform-org": context.orgId } : {};
       const [apps, orgs] = await Promise.all(
         ["/me/apps", "/me/orgs"].map(async (path) => {
           const response = await fetch(`${apiBase}${path}`, { credentials: "same-origin", headers });
