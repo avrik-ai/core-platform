@@ -80,6 +80,8 @@ services:
       CORE_PLATFORM_BASE_URL: http://localhost:3000
       # Development only; a real deployment sets its own secret.
       CORE_PLATFORM_AUTH_SECRET: compose-console-secret-for-development-only
+      # Cloud accounts with the simulated provider, which never calls AWS (docs/cloud.md).
+      CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1"
     ports:
       - "3000:3000"
     depends_on:

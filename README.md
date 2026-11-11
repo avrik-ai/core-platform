@@ -164,6 +164,14 @@ members, teams, Apps with their members and modules, org settings and scheduled 
 Settings. The screens and the org and App switchers are in `@avrik/core-platform/platform`.
 [docs/directory.md](docs/directory.md) covers setup, the screens and the CLI.
 
+## Cloud accounts
+
+`createCorePlatformCloud()` in `@avrik/core-platform/server` connects customers' AWS accounts through a role each
+customer creates with a generated template, checks them daily, and gives modules short-lived access for actions the
+caller may perform, with no credential stored. The screens and an account picker are in `@avrik/core-platform/platform`,
+and `go/cloudaccess` gets the same access from Go backends. [docs/cloud.md](docs/cloud.md) covers setup, modules,
+scheduled checks and products' use.
+
 ## Brand setup
 
 Keep your brand in one folder. You never need to change package files or fork.

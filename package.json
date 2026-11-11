@@ -61,7 +61,10 @@
     "check:migrations": "node scripts/check-migrations.ts"
   },
   "peerDependencies": {
+    "@aws-sdk/client-iam": "^3.1157.0",
+    "@aws-sdk/client-s3": "^3.1157.0",
     "@aws-sdk/client-sesv2": "^3.1157.0",
+    "@aws-sdk/client-sts": "^3.1157.0",
     "@better-auth/scim": "^1.7.18",
     "@better-auth/sso": "^1.7.18",
     "@cedar-policy/cedar-wasm": "4.14.0",
@@ -101,7 +104,10 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
+    "@aws-sdk/client-iam": "3.1157.0",
+    "@aws-sdk/client-s3": "3.1157.0",
     "@aws-sdk/client-sesv2": "3.1157.0",
+    "@aws-sdk/client-sts": "3.1157.0",
     "@axe-core/playwright": "^4.14.0",
     "@better-auth/scim": "^1.7.18",
     "@better-auth/sso": "^1.7.18",
@@ -145,25 +151,34 @@
     "vitest": "^5.1.0"
   },
   "peerDependenciesMeta": {
-    "drizzle-orm": {
+    "@aws-sdk/client-iam": {
       "optional": true
     },
-    "pg": {
+    "@aws-sdk/client-s3": {
       "optional": true
     },
-    "better-auth": {
+    "@aws-sdk/client-sesv2": {
       "optional": true
     },
-    "@better-auth/sso": {
+    "@aws-sdk/client-sts": {
       "optional": true
     },
     "@better-auth/scim": {
       "optional": true
     },
+    "@better-auth/sso": {
+      "optional": true
+    },
     "@cedar-policy/cedar-wasm": {
       "optional": true
     },
-    "@aws-sdk/client-sesv2": {
+    "better-auth": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    },
+    "pg": {
       "optional": true
     }
   }

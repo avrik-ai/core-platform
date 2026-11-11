@@ -4,6 +4,7 @@ import { apps, cloudAccounts, entitlements } from "./apps";
 import { auditLog } from "./audit";
 import { accounts, jwks, rateLimits, sessions, signInFailures, verifications } from "./auth";
 import { authzVersions, backendCredentials, permissionSets, permissionSetVersions, rolePermissionSets } from "./authz";
+import { cloudAccountApps, cloudAccountChecks, cloudConnections } from "./cloud";
 import { images, invitations } from "./directory";
 import { orgMembers, orgs, users } from "./identity";
 import { moduleRegistry } from "./modules";
@@ -29,7 +30,10 @@ export {
   auditLog,
   authzVersions,
   backendCredentials,
+  cloudAccountApps,
+  cloudAccountChecks,
   cloudAccounts,
+  cloudConnections,
   entitlements,
   images,
   invitations,
@@ -100,3 +104,7 @@ export type Invitation = typeof invitations.$inferSelect;
 export type Image = typeof images.$inferSelect;
 export type ModuleRegistryEntry = typeof moduleRegistry.$inferSelect;
 export type NewModuleRegistryEntry = typeof moduleRegistry.$inferInsert;
+export type CloudConnection = typeof cloudConnections.$inferSelect;
+export type CloudAccountApp = typeof cloudAccountApps.$inferSelect;
+export type CloudAccountCheck = typeof cloudAccountChecks.$inferSelect;
+export type { CloudCheckWarning } from "./cloud";

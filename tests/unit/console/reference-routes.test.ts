@@ -14,11 +14,12 @@ const FILE = new URL("../../console-e2e/routes.json", import.meta.url);
 
 describe("tests/console-e2e/routes.json", () => {
   it("matches the reference console's route table", () => {
-    const table = buildRouteTable(exampleModules);
+    // The reference console is given feature 006's cloud accounts (examples/console/console.ts).
+    const table = buildRouteTable(exampleModules, { cloud: true });
     const current = {
       routes: table.routes,
       settings: SETTINGS_MENU,
-      admin: ADMIN_MENU,
+      admin: ADMIN_MENU.map((item) => ({ ...item, provided: table.admin.includes(item) })),
       modules: exampleModules.map((module) => ({
         id: module.id,
         label: module.label,

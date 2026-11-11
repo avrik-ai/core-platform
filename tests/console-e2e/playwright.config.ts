@@ -55,6 +55,8 @@ export default defineConfig({
       CORE_PLATFORM_AUTH_SECRET: "console-e2e-secret-that-is-at-least-32-characters",
       CORE_PLATFORM_TRUSTED_ORIGINS: `http://127.0.0.1:${IDP_PORT}`,
       CORE_PLATFORM_ALLOW_SEED: "true",
+      // The reference console's cloud accounts use the simulated provider (feature 006), which a production build needs this for.
+      CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1",
       // The test-only `testing` module (tasks.md T054): pages that fail and load slowly on purpose.
       CONSOLE_E2E: "1",
       ...(process.env.CONSOLE_E2E_TIMINGS ? { CONSOLE_E2E_TIMINGS: "1" } : {}),

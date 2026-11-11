@@ -10,6 +10,8 @@ import type { NextRequest } from 'next/server';
 import type { NextResponse } from 'next/server';
 import type { NodePgClient } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { PgColumn } from 'drizzle-orm/pg-core';
+import { PgTableWithColumns } from 'drizzle-orm/pg-core';
 import type { ReactNode } from 'react';
 import type { Viewport } from 'next';
 import { z } from 'zod';
@@ -91,6 +93,20 @@ export type AppModule = {
         defaults: Record<string, unknown>;
         visibility?: "managers" | "readers";
     };
+    cloud?: AppModuleCloud | undefined;
+};
+
+// @public (undocumented)
+export type AppModuleCloud = {
+    resourceType: string;
+    aws?: {
+        permissions: {
+            actions: string[];
+            resources?: string[] | undefined;
+            label: string;
+            description: string;
+        }[];
+    } | undefined;
 };
 
 // @public
@@ -182,6 +198,25 @@ export function authorizeRequest(authz: object, request: Request, action: string
 } | Response>;
 
 // @public (undocumented)
+export function awsProvider(options: AwsProviderOptions): CloudProvider;
+
+// @public (undocumented)
+export type AwsProviderOptions = {
+    principalArn: string;
+    partition?: AwsPartition | undefined;
+    templates?: {
+        bucket: string;
+        region: string;
+        prefix?: string | undefined;
+    } | undefined;
+    clients?: {
+        sts?: ((config: ClientConfig) => AwsClient) | undefined;
+        iam?: ((config: ClientConfig) => AwsClient) | undefined;
+        s3?: ((config: ClientConfig) => AwsClient) | undefined;
+    } | undefined;
+};
+
+// @public (undocumented)
 export type BrandEmailOptions = {
     name?: string;
     logoUrl?: string;
@@ -210,6 +245,221 @@ export type Capabilities = {
     allowed: Record<string, boolean>;
 };
 
+// @public
+export function checkCloudAccounts(cloud: object, input?: {
+    olderThanHours?: number | undefined;
+    limit?: number | undefined;
+    orgId?: string | undefined;
+}): Promise<{
+    checked: number;
+    failed: number;
+    recovered: number;
+    unreachable: number;
+}>;
+
+// @public
+export function cloudAccess(access: Access, input: {
+    accountId: string;
+    action: string;
+    regions?: string[] | undefined;
+    durationSeconds?: number | undefined;
+}): Promise<CloudTemporaryAccess>;
+
+// @public (undocumented)
+export type CloudAccountDetails = CloudAccountSummary & {
+    checks: CloudCheck[];
+    connections: CloudConnectionSummary[];
+    externalId: string | null;
+    roleArn: string | null;
+    canManage: boolean;
+};
+
+// @public (undocumented)
+export type CloudAccountList = {
+    accounts: CloudAccountSummary[];
+    pending: CloudConnectionSummary[];
+    next: string | null;
+    canManage: boolean;
+};
+
+// @public (undocumented)
+export type CloudAccountSummary = {
+    id: string;
+    name: string;
+    provider: "aws" | "azure" | "gcp";
+    providerAccountId: string;
+    scope: CloudScope;
+    status: "connected" | "error" | "disconnected";
+    statusReason: string | null;
+    failingSince: string | null;
+    defaultRegion: string | null;
+    allowedRegions: string[];
+    lastCheck: CloudCheck | null;
+    lastUsedAt: string | null;
+    connectedBy: {
+        id: string;
+        name: string;
+    } | null;
+    connectedAt: string | null;
+    simulated: boolean;
+    base: string;
+};
+
+// @public (undocumented)
+export type CloudCheck = {
+    at: string;
+    trigger: CloudCheckRow["trigger"];
+    outcome: CloudCheckRow["outcome"];
+    reachedAccountId: string | null;
+    reason: string | null;
+    warnings: CloudCheckWarning[];
+};
+
+// @public
+export type CloudConnectErrorCode = "malformed_role" | "refused" | "wrong_account" | "confirm_account" | "already_connected" | "unreachable";
+
+// @public (undocumented)
+export class CloudConnectionError extends Error {
+    constructor(code: CloudConnectErrorCode, message: string,
+    detail?: {
+        reachedAccountId?: string;
+        existingName?: string;
+    });
+    // (undocumented)
+    readonly code: CloudConnectErrorCode;
+    readonly detail: {
+        reachedAccountId?: string;
+        existingName?: string;
+    };
+}
+
+// @public (undocumented)
+export type CloudConnectionSetup = CloudConnectionSummary & {
+    externalId: string;
+    template: {
+        body: string;
+        fileName: string;
+        sha256: string;
+    };
+    oneClickUrl: string | null;
+    grants: TemplateGrant[];
+    instructions: string[];
+};
+
+// @public (undocumented)
+export type CloudConnectionSummary = {
+    id: string;
+    name: string;
+    provider: "aws";
+    status: "pending" | "expired" | "completed" | "cancelled";
+    expectedAccountId: string | null;
+    scope: CloudScope;
+    defaultRegion: string | null;
+    allowedRegions: string[];
+    expiresAt: string;
+    lastError: {
+        code: string;
+        message: string;
+        at: string;
+    } | null;
+    createdBy: {
+        id: string;
+        name: string;
+    } | null;
+    createdAt: string;
+    accountId: string | null;
+};
+
+// @public
+export type CloudProvider = {
+    readonly id: "aws";
+    readonly simulated: boolean;
+};
+
+// @public (undocumented)
+export type CloudScope = {
+    kind: "org";
+} | {
+    kind: "apps";
+    apps: {
+        id: string;
+        name: string;
+        removed: boolean;
+    }[];
+};
+
+// @public (undocumented)
+export type CloudSetup = {
+    providers: {
+        id: "aws";
+        simulated: boolean;
+        oneClick: boolean;
+    }[];
+    defaultRegion: string | null;
+    templateModules: string[];
+    modules: {
+        id: string;
+        label: string;
+        entitled: boolean;
+        permissions: {
+            label: string;
+            description: string;
+            actions: string[];
+        }[];
+    }[];
+    template: {
+        body: string;
+        fileName: string;
+        sha256: string;
+    } | null;
+    grants: TemplateGrant[];
+    base: string;
+};
+
+// @public
+export class CloudSetupError extends Error {
+    constructor(problem: string);
+}
+
+// @public (undocumented)
+export type CloudSimulator = {
+    setRole(roleArn: string, behavior: SimulatedBehavior): void;
+    reset(): void;
+    readonly assumeCount: number;
+    readonly lastAssume: {
+        roleArn: string;
+        regions: string[] | null;
+        sessionName: string;
+        sourceIdentity: string;
+    } | null;
+};
+
+// @public (undocumented)
+export type CloudTemporaryAccess = {
+    provider: "aws";
+    accountId: string;
+    providerAccountId: string;
+    regions: string[] | null;
+    expiresAt: string;
+    aws: {
+        accessKeyId: string;
+        secretAccessKey: string;
+        sessionToken: string;
+    };
+};
+
+// @public
+export class CloudUnavailableError extends Error {
+    constructor(message: string);
+    // (undocumented)
+    readonly code = "unavailable";
+}
+
+// Warning: (ae-forgotten-export) The symbol "completeInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function completeCloudConnection(access: Access, input: z.input<typeof completeInput>): Promise<CloudAccountSummary>;
+
 // @public (undocumented)
 export type ConnectionCheck = {
     name: string;
@@ -222,6 +472,7 @@ type Console_2 = {
     auth: CorePlatformAuth;
     authz: CorePlatformAuthz;
     directory: CorePlatformDirectory;
+    cloud: CorePlatformCloud | null;
     RootLayout: (props: {
         children: ReactNode;
         className?: string;
@@ -284,6 +535,7 @@ export type ConsoleOptions = {
     auth: Omit<CorePlatformAuthOptions, "db" | "brand">;
     directory?: Omit<CorePlatformDirectoryOptions, "modules" | "reservedSlugs">;
     reservedPaths?: string[];
+    cloud?: Omit<CorePlatformCloudOptions, "paths">;
 };
 
 // @public
@@ -365,6 +617,25 @@ export type CorePlatformAuthzOptions = {
 };
 
 // @public (undocumented)
+export type CorePlatformCloud = {
+    directory: CorePlatformDirectory;
+    providers: {
+        id: "aws";
+        simulated: boolean;
+        oneClick: boolean;
+    }[];
+};
+
+// @public (undocumented)
+export type CorePlatformCloudOptions = {
+    providers: CloudProvider[];
+    accessDuration?: number | undefined;
+    paths?: {
+        accounts?: string | undefined;
+    } | undefined;
+};
+
+// @public (undocumented)
 export type CorePlatformDirectory = {
     auth: CorePlatformAuth;
     authz: CorePlatformAuthz;
@@ -405,6 +676,9 @@ export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePl
 
 // @public (undocumented)
 export function createCorePlatformAuthz(auth: CorePlatformAuth, options: CorePlatformAuthzOptions): CorePlatformAuthz;
+
+// @public (undocumented)
+export function createCorePlatformCloud(directory: CorePlatformDirectory, options: CorePlatformCloudOptions): CorePlatformCloud;
 
 // @public (undocumented)
 export function createCorePlatformDirectory(authz: CorePlatformAuthz, options?: CorePlatformDirectoryOptions): CorePlatformDirectory;
@@ -459,6 +733,18 @@ export function defineAppModule(declaration: AppModule): AppModule;
 // @public
 export function defineModuleAuthorization(declaration: ModuleAuthorization): ModuleAuthorization;
 
+// @public
+export function deleteCloudConnection(access: Access, input: {
+    connectionId: string;
+}): Promise<void>;
+
+// @public
+export function disconnectCloudAccount(access: Access, input: {
+    accountId: string;
+    base: string;
+    confirmName: string;
+}): Promise<CloudAccountSummary>;
+
 // @public (undocumented)
 export type EffectivePermissions = {
     modules: {
@@ -499,6 +785,19 @@ export function getAccess(authz: object, scope?: RequestScope): Promise<Access>;
 export function getApp(access: Access, input: {
     id: string;
 }): Promise<AppRow>;
+
+// @public (undocumented)
+export function getCloudAccount(access: Access, input: {
+    accountId: string;
+}): Promise<CloudAccountDetails>;
+
+// @public
+export function getCloudConnection(access: Access, input: {
+    connectionId: string;
+}): Promise<CloudConnectionSetup>;
+
+// @public (undocumented)
+export function getCloudSetup(access: Access): Promise<CloudSetup>;
 
 // @public
 export function getEnabledProviders(auth: CorePlatformAuth): SocialProviderId[];
@@ -667,7 +966,12 @@ export const listAssignments: (access: Access, input?: Parameters<typeof listAss
 // Warning: (ae-forgotten-export) The symbol "listInput" needs to be exported by the entry point index.d.ts
 //
 // @public
-export function listMembers(access: Access, input?: z.input<typeof listInput>): Promise<{
+export function listCloudAccounts(access: Access, input?: z.input<typeof listInput>): Promise<CloudAccountList>;
+
+// Warning: (ae-forgotten-export) The symbol "listInput_2" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function listMembers(access: Access, input?: z.input<typeof listInput_2>): Promise<{
     items: MemberRow[];
     next: string | null;
 }>;
@@ -1182,6 +1486,11 @@ export type ResourceTypeDeclaration = {
     tags?: boolean;
 };
 
+// @public
+export function restartCloudConnection(access: Access, input: {
+    connectionId: string;
+}): Promise<CloudConnectionSetup>;
+
 // @public (undocumented)
 export function revokeInvitation(access: Access, input: {
     id: string;
@@ -1346,6 +1655,24 @@ export function simulate(access: Access, input: {
 }): Promise<Explanation>;
 
 // @public (undocumented)
+export function simulatedAwsProvider(): CloudProvider & {
+    simulator: CloudSimulator;
+};
+
+// @public (undocumented)
+export type SimulatedBehavior = {
+    kind: "ok";
+    missing?: string[] | undefined;
+} | {
+    kind: "refused";
+} | {
+    kind: "unreachable";
+} | {
+    kind: "wrong-account";
+    accountId: string;
+};
+
+// @public (undocumented)
 export type SocialProviderId = "google" | "github" | "microsoft";
 
 // @public (undocumented)
@@ -1357,6 +1684,11 @@ export type SsoConnectionRow = {
     clientId: string | null;
     base: string;
 };
+
+// Warning: (ae-forgotten-export) The symbol "startInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function startCloudConnection(access: Access, input: z.input<typeof startInput>): Promise<CloudConnectionSetup>;
 
 // @public (undocumented)
 export function suspendMember(access: Access, input: z.input<typeof changeInput>): Promise<MemberRow>;
@@ -1395,6 +1727,11 @@ export type TeamRow = {
 };
 
 // @public
+export function testCloudAccount(access: Access, input: {
+    accountId: string;
+}): Promise<CloudCheck>;
+
+// @public
 export function testSsoConnection(access: Access, input: {
     id: string;
 }): Promise<{
@@ -1410,15 +1747,25 @@ export const unassignRole: (access: Access, input: {
 // @public
 export function unauthenticated(): Response;
 
-// Warning: (ae-forgotten-export) The symbol "updateInput" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "updateInput_3" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
-export function updateApp(access: Access, input: z.input<typeof updateInput>): Promise<AppRow>;
+export function updateApp(access: Access, input: z.input<typeof updateInput_3>): Promise<AppRow>;
+
+// Warning: (ae-forgotten-export) The symbol "updateInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function updateCloudAccount(access: Access, input: z.input<typeof updateInput>): Promise<CloudAccountSummary>;
 
 // Warning: (ae-forgotten-export) The symbol "updateInput_2" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
-export function updateOrgSettings(access: Access, input: z.input<typeof updateInput_2>): Promise<OrgSettings>;
+export function updateCloudSetup(access: Access, input: z.input<typeof updateInput_2>): Promise<CloudSetup>;
+
+// Warning: (ae-forgotten-export) The symbol "updateInput_4" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function updateOrgSettings(access: Access, input: z.input<typeof updateInput_4>): Promise<OrgSettings>;
 
 // Warning: (ae-forgotten-export) The symbol "preferencesInput" needs to be exported by the entry point index.d.ts
 //
@@ -1450,10 +1797,27 @@ export function updateSsoConnection(access: Access, input: {
     config: SamlProviderConfig;
 })): Promise<SsoConnectionRow[]>;
 
-// Warning: (ae-forgotten-export) The symbol "updateInput_3" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "updateInput_5" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
-export function updateTeam(access: Access, input: z.input<typeof updateInput_3>): Promise<TeamDetail>;
+export function updateTeam(access: Access, input: z.input<typeof updateInput_5>): Promise<TeamDetail>;
+
+// @public (undocumented)
+export type UsableCloudAccount = {
+    id: string;
+    name: string;
+    provider: "aws";
+    providerAccountId: string;
+    defaultRegion: string | null;
+    allowedRegions: string[];
+    usable: boolean;
+    simulated: boolean;
+};
+
+// @public
+export function usableCloudAccounts(access: Access, input: {
+    action: string;
+}): Promise<UsableCloudAccount[]>;
 
 // Warning: (ae-forgotten-export) The symbol "SecurityOptions" needs to be exported by the entry point index.d.ts
 //
@@ -1468,11 +1832,17 @@ export function verifyDomain(access: Access, input: {
 // types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:64:5 - (ae-forgotten-export) The symbol "Change" needs to be exported by the entry point index.d.ts
 // types/server/authz/create-authz.d.ts:21:5 - (ae-forgotten-export) The symbol "AuthzDefinition" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:25:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:27:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:29:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:31:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:54:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
+// types/server/cloud/common.d.ts:28:5 - (ae-forgotten-export) The symbol "CloudCheckRow" needs to be exported by the entry point index.d.ts
+// types/server/cloud/common.d.ts:32:5 - (ae-forgotten-export) The symbol "CloudCheckWarning" needs to be exported by the entry point index.d.ts
+// types/server/cloud/connections.d.ts:20:5 - (ae-forgotten-export) The symbol "TemplateGrant" needs to be exported by the entry point index.d.ts
+// types/server/cloud/providers/aws.d.ts:26:5 - (ae-forgotten-export) The symbol "AwsPartition" needs to be exported by the entry point index.d.ts
+// types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "ClientConfig" needs to be exported by the entry point index.d.ts
+// types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "AwsClient" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:26:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:28:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:30:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:32:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:62:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

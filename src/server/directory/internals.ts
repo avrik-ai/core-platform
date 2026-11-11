@@ -10,6 +10,7 @@ import type { CorePlatformDatabase } from "../../db/migrate";
 import type { CorePlatformAuth } from "../auth/create-auth";
 import type { AuthEnvironment } from "../auth/internals";
 import type { AuthzInternals, AuthzRoute } from "../authz/internals";
+import type { AppModuleCloud } from "./create-directory";
 
 export type AppModuleSettings = {
   label: string;
@@ -25,6 +26,8 @@ export type AppModuleInfo = {
   description: string;
   licensed: boolean;
   settings: AppModuleSettings | null;
+  /** How the module uses cloud accounts (feature 006); null when it doesn't. */
+  cloud: AppModuleCloud | null;
 };
 
 export type DirectoryInternals = {

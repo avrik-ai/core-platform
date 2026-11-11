@@ -26,7 +26,7 @@ import { directoryInternalsOf } from "../directory/internals";
 import { entitledModules } from "../directory/modules";
 import { probeFor } from "./gates";
 import type { ConsoleInternals } from "./internals";
-import { ADMIN_GROUPS, ADMIN_MENU, matchRoute, type RouteMatch, SETTINGS_MENU } from "./routes";
+import { ADMIN_GROUPS, type AdminItem, matchRoute, type RouteMatch, SETTINGS_MENU } from "./routes";
 
 export type NavLink = { label: string; href: string; current: boolean; icon?: IconComponent | undefined };
 export type Crumb = { label: string; href?: string };
@@ -146,8 +146,7 @@ async function shellChecks(
       if (module.dashboard) add(module.dashboard.action, "app");
     }
   }
-  for (const item of ADMIN_MENU) {
-    if (!item.provided) continue;
+  for (const item of internals.table.admin) {
     add(item.action, "org");
     if (item.alternative) add(item.alternative, "org");
   }
@@ -225,11 +224,11 @@ function buildShell(
 
   const admin: ShellData["admin"] = [];
   for (const group of ADMIN_GROUPS) {
-    const allowedItem = (item: (typeof ADMIN_MENU)[number]) =>
+    const allowedItem = (item: AdminItem) =>
       can(item.action, "org") || (item.alternative !== undefined && can(item.alternative, "org"));
-    const items = ADMIN_MENU.filter((item) => item.group === group && item.provided && allowedItem(item)).map((item) =>
-      link(item.label, `${orgBase}/admin/${item.path}`),
-    );
+    const items = internals.table.admin
+      .filter((item) => item.group === group && allowedItem(item))
+      .map((item) => link(item.label, `${orgBase}/admin/${item.path}`));
     if (items.length) admin.push({ group, items });
   }
   for (const module of internals.modules) {

@@ -34,7 +34,12 @@ export type AdminItem = {
   provided: boolean;
   /** Also allowed with this org-level action, for items whose own action applies to Apps (Apps: create, or manage one). */
   alternative?: string;
+  /** Served only when the console is given that feature's options: `cloud` for feature 006's cloud accounts. */
+  requires?: "cloud";
 };
+
+/** The optional platform features a console was given, which decide the Admin items it serves. */
+export type ConsoleFeatures = { cloud?: boolean };
 
 /**
  * The Admin menu: the design doc's Navigation table, with addresses relative to `/{org}/admin`. Items whose screens a
@@ -95,15 +100,17 @@ export const ADMIN_MENU: readonly AdminItem[] = [
     group: "Cloud Settings",
     label: "Cloud accounts",
     path: "cloud/accounts",
-    action: "platform:cloudaccount:manage",
-    provided: false,
+    action: "platform:cloudaccount:read",
+    provided: true,
+    requires: "cloud",
   },
   {
     group: "Cloud Settings",
     label: "Connection setup",
     path: "cloud/setup",
     action: "platform:cloudaccount:manage",
-    provided: false,
+    provided: true,
+    requires: "cloud",
   },
 ];
 
@@ -177,15 +184,18 @@ export type ConsoleRoute = {
 export type RouteTable = {
   modules: readonly Module[];
   byId: ReadonlyMap<string, Module>;
+  /** The Admin items this console serves: those provided, and whose feature it was given. */
+  admin: readonly AdminItem[];
   routes: readonly ConsoleRoute[];
 };
 
-export function buildRouteTable(modules: readonly Module[]): RouteTable {
+export function buildRouteTable(modules: readonly Module[], features: ConsoleFeatures = {}): RouteTable {
   const byId = new Map<string, Module>();
   for (const module of modules) {
     if (byId.has(module.id)) throw new ConsoleDeclarationError(module.id, "the console has two modules with this id.");
     byId.set(module.id, module);
   }
+  const admin = ADMIN_MENU.filter((item) => item.provided && (item.requires !== "cloud" || features.cloud === true));
   const routes: ConsoleRoute[] = [
     ...IDENTITY.map(
       (entry): ConsoleRoute => ({
@@ -205,7 +215,7 @@ export function buildRouteTable(modules: readonly Module[]): RouteTable {
         at: null,
       }),
     ),
-    ...ADMIN_MENU.filter((item) => item.provided).map(
+    ...admin.map(
       (item): ConsoleRoute => ({
         kind: "admin",
         address: `/{org}/admin/${item.path}`,
@@ -263,7 +273,7 @@ export function buildRouteTable(modules: readonly Module[]): RouteTable {
       });
     }
   }
-  return { modules, byId, routes };
+  return { modules, byId, admin, routes };
 }
 
 const NOT_FOUND: RouteMatch = { kind: "not-found" };
@@ -310,7 +320,7 @@ export function matchRoute(table: RouteTable, path: string[]): RouteMatch {
         ? { kind: "module-admin", org, module, item: found.pattern, params: found.params }
         : NOT_FOUND;
     }
-    const item = ADMIN_MENU.find((entry) => entry.provided && entry.path === rest.join("/"));
+    const item = table.admin.find((entry) => entry.path === rest.join("/"));
     return item ? { kind: "admin", org, item } : NOT_FOUND;
   }
 

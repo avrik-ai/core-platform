@@ -45,8 +45,12 @@ describe("the menus (contracts/shell.md)", () => {
       ["Security", "Single sign-on and SCIM", "security/sso", "platform:sso:manage", true],
       ["Security", "Authentication", "security/authentication", "platform:auth:manage", false],
       ["Security", "Audit log", "security/audit", "platform:audit:read", false],
-      ["Cloud Settings", "Cloud accounts", "cloud/accounts", "platform:cloudaccount:manage", false],
-      ["Cloud Settings", "Connection setup", "cloud/setup", "platform:cloudaccount:manage", false],
+      ["Cloud Settings", "Cloud accounts", "cloud/accounts", "platform:cloudaccount:read", true],
+      ["Cloud Settings", "Connection setup", "cloud/setup", "platform:cloudaccount:manage", true],
+    ]);
+    expect(ADMIN_MENU.filter((item) => item.requires === "cloud").map((item) => item.path)).toEqual([
+      "cloud/accounts",
+      "cloud/setup",
     ]);
   });
 });
@@ -65,8 +69,25 @@ describe("matchRoute (research R4)", () => {
     expect(at("/demo/admin/org/users")).toMatchObject({ kind: "admin", item: { action: "platform:user:manage" } });
     expect(at("/demo/admin/general")).toMatchObject({ kind: "admin", item: { label: "General" } });
     expect(at("/demo/admin/security/audit")).toEqual({ kind: "not-found" });
-    expect(at("/demo/admin/cloud/accounts")).toEqual({ kind: "not-found" });
     expect(at("/demo/settings/nope")).toEqual({ kind: "not-found" });
+  });
+
+  it("serves the Cloud Settings items only in a console given cloud accounts (feature 006)", () => {
+    expect(at("/demo/admin/cloud/accounts")).toEqual({ kind: "not-found" });
+    expect(table.routes.some((route) => route.address.includes("/admin/cloud/"))).toBe(false);
+    const withCloud = buildRouteTable([notes], { cloud: true });
+    const cloudAt = (path: string) => matchRoute(withCloud, path.split("/").filter(Boolean));
+    expect(cloudAt("/demo/admin/cloud/accounts")).toMatchObject({
+      kind: "admin",
+      item: { action: "platform:cloudaccount:read" },
+    });
+    expect(cloudAt("/demo/admin/cloud/setup")).toMatchObject({
+      kind: "admin",
+      item: { action: "platform:cloudaccount:manage" },
+    });
+    expect(
+      withCloud.routes.filter((route) => route.address.includes("/admin/cloud/")).map((route) => route.at),
+    ).toEqual(["org", "org"]);
   });
 
   it("matches App pages: home, dashboards, settings tabs and module pages", () => {

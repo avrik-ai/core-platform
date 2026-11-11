@@ -69,7 +69,7 @@ export async function sql<T = Record<string, unknown>>(text: string, values: unk
 type RouteFile = {
   routes: { kind: string; address: string; module: string | null; action: string | null; at: "org" | "app" | null }[];
   settings: { label: string; path: string }[];
-  admin: { group: string; label: string; path: string; action: string; provided: boolean }[];
+  admin: { group: string; label: string; path: string; action: string; provided: boolean; requires?: "cloud" }[];
   modules: {
     id: string;
     label: string;

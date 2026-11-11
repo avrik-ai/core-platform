@@ -4,7 +4,7 @@
  */
 import "server-only";
 
-import { consoleMailer, createConsole } from "@avrik/core-platform/server";
+import { consoleMailer, createConsole, simulatedAwsProvider } from "@avrik/core-platform/server";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
@@ -13,6 +13,13 @@ import { secondBrand } from "./brand/second";
 import { exampleModules } from "./modules";
 
 const databaseUrl = process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/core_platform";
+
+/**
+ * Cloud accounts (feature 006) with the simulated provider, which needs no AWS account. It refuses production builds
+ * unless CORE_PLATFORM_ALLOW_SIMULATED_CLOUD=1, as the end-to-end tests and `docker compose` set; without it the console
+ * still lists cloud accounts but refuses new connections. A real product passes awsProvider() (docs/cloud.md).
+ */
+const simulatedCloud = process.env.NODE_ENV !== "production" || process.env.CORE_PLATFORM_ALLOW_SIMULATED_CLOUD === "1";
 
 export const cp = createConsole({
   // CONSOLE_BRAND=second runs the console in a second brand, for the brand tests (tasks.md T061).
@@ -28,5 +35,6 @@ export const cp = createConsole({
     trustedOrigins: process.env.CORE_PLATFORM_TRUSTED_ORIGINS?.split(",").filter(Boolean) ?? [],
   },
   directory: { orgs: { allowCreation: process.env.ALLOW_ORG_CREATION === "1" } },
+  cloud: { providers: simulatedCloud ? [simulatedAwsProvider()] : [] },
   reservedPaths: ["brand"],
 });

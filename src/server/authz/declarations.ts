@@ -330,8 +330,16 @@ export const PLATFORM_AUTHORIZATION: ModuleAuthorization = {
     },
     "app-admin": {
       label: "App Admin",
-      description: "One App's settings, members and role assignments, within the holder's own access (FR-020a).",
-      actions: ["platform:app:read", "platform:app:manage", "platform:member:manage", "platform:role:assign"],
+      description:
+        "One App's settings, members and role assignments, within the holder's own access (FR-020a), and its cloud accounts, read-only.",
+      actions: [
+        "platform:app:read",
+        "platform:app:manage",
+        "platform:member:manage",
+        "platform:role:assign",
+        // Read-only: App Admins see the cloud accounts available to their Apps (feature 006, FR-001a).
+        "platform:cloudaccount:read",
+      ],
       scope: "app_only",
     },
   },

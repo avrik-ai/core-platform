@@ -1,6 +1,6 @@
 /**
  * The platform's screens in the shell (feature 007, task T033, contracts/shell.md): each Settings and provided Admin
- * item mapped to its feature 003 to 005 screen, with the capabilities its controls need. The page's own action is
+ * item mapped to its feature 003 to 006 screen, with the capabilities its controls need. The page's own action is
  * checked by resolveRequest before any of this renders; capabilities only hide or disable controls (Principle II).
  */
 import "server-only";
@@ -11,6 +11,8 @@ import { AccessProvider } from "../../platform/authz/access-provider";
 import { PermissionSetsScreen } from "../../platform/authz/permission-sets-screen";
 import { RolesScreen } from "../../platform/authz/roles-screen";
 import { EffectivePermissionsScreen, PolicySimulatorScreen } from "../../platform/authz/simulator-screens";
+import { CloudAccountsScreen } from "../../platform/cloud/cloud-accounts-screen";
+import { CloudSetupScreen } from "../../platform/cloud/cloud-setup-screen";
 import { AppsScreen } from "../../platform/directory/apps-screen";
 import { MembersScreen } from "../../platform/directory/members-screen";
 import { OrgSettingsScreen } from "../../platform/directory/org-screens";
@@ -103,6 +105,15 @@ export const ADMIN_SCREENS: Record<string, AdminScreen> = {
         </TabsContent>
       </Tabs>
     ),
+  },
+  // Feature 006's screens ask the server what the person may manage, so they need no capabilities here.
+  "cloud/accounts": {
+    capabilities: [],
+    render: (org) => <CloudAccountsScreen setupHref={`/${org.slug}/admin/cloud/setup`} />,
+  },
+  "cloud/setup": {
+    capabilities: [],
+    render: (org) => <CloudSetupScreen accountsHref={`/${org.slug}/admin/cloud/accounts`} />,
   },
 };
 

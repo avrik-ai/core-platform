@@ -187,7 +187,7 @@ function runGoJob(copy: string, logPath: string) {
       "python:3.12-slim",
       "sh",
       "-c",
-      "pip install --quiet --root-user-action=ignore 'pyjwt[crypto]' cedarpy==4.12.2 && python docs/examples/verify_token.py && python docs/examples/authorize.py",
+      "pip install --quiet --root-user-action=ignore 'pyjwt[crypto]' cedarpy==4.12.2 && python docs/examples/verify_token.py && python docs/examples/authorize.py && python docs/examples/test_cloud_access.py",
     ],
     root,
     logPath,
@@ -330,9 +330,12 @@ async function runCleanCheckoutJob(copy: string, logPath: string) {
     }
     const response = await fetch("http://localhost:3001/components/button");
     if (!response.ok) return { passed: false, note: `the playground returned ${response.status}` };
+    // The one-off tasks finished, and the demo data is there (FR-034, SC-008). `up --wait` can return while seed is
+    // still running, and a running container reports exit code 0, so wait for the tasks to exit first.
+    if (compose(["wait", "migrate", "migrate-notes", "seed", "seed-example"]) !== 0)
+      return { passed: false, note: "a migrate or seed task didn't finish cleanly" };
     const signedIn = await consoleSignInCheck("http://localhost:3000");
     if (!signedIn.passed) return signedIn;
-    // The one-off tasks finished, and the demo data is there (FR-034, SC-008).
     const exits = spawnSync(
       "docker",
       ["compose", "-p", COMPOSE_PROJECT, "ps", "-a", "--format", "{{.Service}} {{.ExitCode}}"],

@@ -1,5 +1,5 @@
 {
-  "id": "8af7752a-8e20-41c0-8ebf-f0de94431414",
+  "id": "419f653d-8d9d-41b7-b5d7-a5085044c008",
   "prevId": "8901106c-2058-4aca-9f46-02b85c56af84",
   "version": "7",
   "dialect": "postgresql",
@@ -956,6 +956,262 @@
       },
       "isRLSEnabled": false
     },
+    "core_platform.cloud_account_apps": {
+      "name": "cloud_account_apps",
+      "schema": "core_platform",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cloud_account_apps_org_app_idx": {
+          "name": "cloud_account_apps_org_app_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "app_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cloud_account_apps_account_same_org_fk": {
+          "name": "cloud_account_apps_account_same_org_fk",
+          "tableFrom": "cloud_account_apps",
+          "tableTo": "cloud_accounts",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "account_id",
+            "org_id"
+          ],
+          "columnsTo": [
+            "id",
+            "org_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cloud_account_apps_app_same_org_fk": {
+          "name": "cloud_account_apps_app_same_org_fk",
+          "tableFrom": "cloud_account_apps",
+          "tableTo": "apps",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "app_id",
+            "org_id"
+          ],
+          "columnsTo": [
+            "id",
+            "org_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "cloud_account_apps_pk": {
+          "name": "cloud_account_apps_pk",
+          "columns": [
+            "account_id",
+            "app_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "core_platform.cloud_account_checks": {
+      "name": "cloud_account_checks",
+      "schema": "core_platform",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trigger": {
+          "name": "trigger",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reached_account": {
+          "name": "reached_account",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "warnings": {
+          "name": "warnings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "duration_ms": {
+          "name": "duration_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "checked_by": {
+          "name": "checked_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cloud_account_checks_account_created_idx": {
+          "name": "cloud_account_checks_account_created_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cloud_account_checks_checked_by_users_id_fk": {
+          "name": "cloud_account_checks_checked_by_users_id_fk",
+          "tableFrom": "cloud_account_checks",
+          "tableTo": "users",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "checked_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cloud_account_checks_account_same_org_fk": {
+          "name": "cloud_account_checks_account_same_org_fk",
+          "tableFrom": "cloud_account_checks",
+          "tableTo": "cloud_accounts",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "account_id",
+            "org_id"
+          ],
+          "columnsTo": [
+            "id",
+            "org_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cloud_account_checks_trigger_allowed": {
+          "name": "cloud_account_checks_trigger_allowed",
+          "value": "\"core_platform\".\"cloud_account_checks\".\"trigger\" in ('connect', 'test', 'scheduled', 'use')"
+        },
+        "cloud_account_checks_outcome_allowed": {
+          "name": "cloud_account_checks_outcome_allowed",
+          "value": "\"core_platform\".\"cloud_account_checks\".\"outcome\" in ('ok', 'ok_with_warnings', 'refused', 'unreachable', 'wrong_account')"
+        },
+        "cloud_account_checks_reason_length": {
+          "name": "cloud_account_checks_reason_length",
+          "value": "\"core_platform\".\"cloud_account_checks\".\"reason\" is null or (char_length(\"core_platform\".\"cloud_account_checks\".\"reason\") between 0 and 500)"
+        },
+        "cloud_account_checks_warnings_array": {
+          "name": "cloud_account_checks_warnings_array",
+          "value": "jsonb_typeof(\"core_platform\".\"cloud_account_checks\".\"warnings\") = 'array' and jsonb_array_length(\"core_platform\".\"cloud_account_checks\".\"warnings\") <= 200"
+        },
+        "cloud_account_checks_duration_valid": {
+          "name": "cloud_account_checks_duration_valid",
+          "value": "\"core_platform\".\"cloud_account_checks\".\"duration_ms\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "core_platform.cloud_accounts": {
       "name": "cloud_accounts",
       "schema": "core_platform",
@@ -1009,6 +1265,99 @@
           "notNull": true,
           "default": "'pending'"
         },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'org'"
+        },
+        "default_region": {
+          "name": "default_region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "allowed_regions": {
+          "name": "allowed_regions",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "connected_by": {
+          "name": "connected_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "connected_at": {
+          "name": "connected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "simulated": {
+          "name": "simulated",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "status_reason": {
+          "name": "status_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failing_since": {
+          "name": "failing_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_checked_at": {
+          "name": "last_checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_check_id": {
+          "name": "last_check_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure_emailed_at": {
+          "name": "failure_emailed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recovery_emailed_at": {
+          "name": "recovery_emailed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disconnected_at": {
+          "name": "disconnected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disconnected_by": {
+          "name": "disconnected_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1024,7 +1373,67 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "cloud_accounts_org_name_unique": {
+          "name": "cloud_accounts_org_name_unique",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"name\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"core_platform\".\"cloud_accounts\".\"status\" <> 'disconnected'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cloud_accounts_org_status_idx": {
+          "name": "cloud_accounts_org_status_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cloud_accounts_check_due_idx": {
+          "name": "cloud_accounts_check_due_idx",
+          "columns": [
+            {
+              "expression": "last_checked_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"core_platform\".\"cloud_accounts\".\"status\" in ('connected', 'error')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "cloud_accounts_org_id_orgs_id_fk": {
           "name": "cloud_accounts_org_id_orgs_id_fk",
@@ -1033,6 +1442,34 @@
           "schemaTo": "core_platform",
           "columnsFrom": [
             "org_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cloud_accounts_connected_by_users_id_fk": {
+          "name": "cloud_accounts_connected_by_users_id_fk",
+          "tableFrom": "cloud_accounts",
+          "tableTo": "users",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "connected_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cloud_accounts_disconnected_by_users_id_fk": {
+          "name": "cloud_accounts_disconnected_by_users_id_fk",
+          "tableFrom": "cloud_accounts",
+          "tableTo": "users",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "disconnected_by"
           ],
           "columnsTo": [
             "id"
@@ -1059,6 +1496,14 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
+        "cloud_accounts_id_org_unique": {
+          "name": "cloud_accounts_id_org_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "org_id"
+          ]
+        },
         "cloud_accounts_org_provider_external_unique": {
           "name": "cloud_accounts_org_provider_external_unique",
           "nullsNotDistinct": false,
@@ -1071,6 +1516,30 @@
       },
       "policies": {},
       "checkConstraints": {
+        "cloud_accounts_scope_allowed": {
+          "name": "cloud_accounts_scope_allowed",
+          "value": "\"core_platform\".\"cloud_accounts\".\"scope\" in ('org', 'apps')"
+        },
+        "cloud_accounts_default_region_valid": {
+          "name": "cloud_accounts_default_region_valid",
+          "value": "\"core_platform\".\"cloud_accounts\".\"default_region\" is null or \"core_platform\".\"cloud_accounts\".\"default_region\" ~ '^[a-z]{2}(-[a-z]+)+-[0-9]$'"
+        },
+        "cloud_accounts_allowed_regions_valid": {
+          "name": "cloud_accounts_allowed_regions_valid",
+          "value": "coalesce(array_length(\"core_platform\".\"cloud_accounts\".\"allowed_regions\", 1), 0) <= 30"
+        },
+        "cloud_accounts_default_region_allowed": {
+          "name": "cloud_accounts_default_region_allowed",
+          "value": "\"core_platform\".\"cloud_accounts\".\"default_region\" is null or cardinality(\"core_platform\".\"cloud_accounts\".\"allowed_regions\") = 0 or \"core_platform\".\"cloud_accounts\".\"default_region\" = any(\"core_platform\".\"cloud_accounts\".\"allowed_regions\")"
+        },
+        "cloud_accounts_disconnected_pair": {
+          "name": "cloud_accounts_disconnected_pair",
+          "value": "(\"core_platform\".\"cloud_accounts\".\"disconnected_at\" is null) = (\"core_platform\".\"cloud_accounts\".\"disconnected_by\" is null)"
+        },
+        "cloud_accounts_status_reason_length": {
+          "name": "cloud_accounts_status_reason_length",
+          "value": "\"core_platform\".\"cloud_accounts\".\"status_reason\" is null or (char_length(\"core_platform\".\"cloud_accounts\".\"status_reason\") between 0 and 500)"
+        },
         "cloud_accounts_provider_allowed": {
           "name": "cloud_accounts_provider_allowed",
           "value": "\"core_platform\".\"cloud_accounts\".\"provider\" in ('aws', 'azure', 'gcp')"
@@ -1090,6 +1559,276 @@
         "cloud_accounts_name_valid": {
           "name": "cloud_accounts_name_valid",
           "value": "char_length(btrim(\"core_platform\".\"cloud_accounts\".\"name\")) between 1 and 200 and \"core_platform\".\"cloud_accounts\".\"name\" !~ '[[:cntrl:]]'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "core_platform.cloud_connections": {
+      "name": "cloud_connections",
+      "schema": "core_platform",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expected_external_id": {
+          "name": "expected_external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "app_ids": {
+          "name": "app_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::uuid[]"
+        },
+        "default_region": {
+          "name": "default_region",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "allowed_regions": {
+          "name": "allowed_regions",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "role_external_id": {
+          "name": "role_external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "template_modules": {
+          "name": "template_modules",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "role_ref": {
+          "name": "role_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cloud_connections_org_status_idx": {
+          "name": "cloud_connections_org_status_idx",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cloud_connections_account_idx": {
+          "name": "cloud_connections_account_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cloud_connections_org_id_orgs_id_fk": {
+          "name": "cloud_connections_org_id_orgs_id_fk",
+          "tableFrom": "cloud_connections",
+          "tableTo": "orgs",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cloud_connections_created_by_users_id_fk": {
+          "name": "cloud_connections_created_by_users_id_fk",
+          "tableFrom": "cloud_connections",
+          "tableTo": "users",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "cloud_connections_account_same_org_fk": {
+          "name": "cloud_connections_account_same_org_fk",
+          "tableFrom": "cloud_connections",
+          "tableTo": "cloud_accounts",
+          "schemaTo": "core_platform",
+          "columnsFrom": [
+            "account_id",
+            "org_id"
+          ],
+          "columnsTo": [
+            "id",
+            "org_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "cloud_connections_role_external_id_unique": {
+          "name": "cloud_connections_role_external_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "role_external_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "cloud_connections_provider_allowed": {
+          "name": "cloud_connections_provider_allowed",
+          "value": "\"core_platform\".\"cloud_connections\".\"provider\" in ('aws', 'azure', 'gcp')"
+        },
+        "cloud_connections_scope_allowed": {
+          "name": "cloud_connections_scope_allowed",
+          "value": "\"core_platform\".\"cloud_connections\".\"scope\" in ('org', 'apps')"
+        },
+        "cloud_connections_status_allowed": {
+          "name": "cloud_connections_status_allowed",
+          "value": "\"core_platform\".\"cloud_connections\".\"status\" in ('pending', 'completed', 'cancelled')"
+        },
+        "cloud_connections_name_valid": {
+          "name": "cloud_connections_name_valid",
+          "value": "char_length(btrim(\"core_platform\".\"cloud_connections\".\"name\")) between 1 and 200 and \"core_platform\".\"cloud_connections\".\"name\" !~ '[[:cntrl:]]'"
+        },
+        "cloud_connections_expected_valid": {
+          "name": "cloud_connections_expected_valid",
+          "value": "\"core_platform\".\"cloud_connections\".\"expected_external_id\" is null or char_length(\"core_platform\".\"cloud_connections\".\"expected_external_id\") between 1 and 256"
+        },
+        "cloud_connections_external_id_valid": {
+          "name": "cloud_connections_external_id_valid",
+          "value": "\"core_platform\".\"cloud_connections\".\"role_external_id\" ~ '^avrik-[a-z2-7]{26}$'"
+        },
+        "cloud_connections_role_ref_length": {
+          "name": "cloud_connections_role_ref_length",
+          "value": "\"core_platform\".\"cloud_connections\".\"role_ref\" is null or (char_length(\"core_platform\".\"cloud_connections\".\"role_ref\") between 0 and 2048)"
+        },
+        "cloud_connections_default_region_valid": {
+          "name": "cloud_connections_default_region_valid",
+          "value": "\"core_platform\".\"cloud_connections\".\"default_region\" is null or \"core_platform\".\"cloud_connections\".\"default_region\" ~ '^[a-z]{2}(-[a-z]+)+-[0-9]$'"
+        },
+        "cloud_connections_allowed_regions_valid": {
+          "name": "cloud_connections_allowed_regions_valid",
+          "value": "coalesce(array_length(\"core_platform\".\"cloud_connections\".\"allowed_regions\", 1), 0) <= 30"
+        },
+        "cloud_connections_completed_pair": {
+          "name": "cloud_connections_completed_pair",
+          "value": "(\"core_platform\".\"cloud_connections\".\"status\" = 'completed') = (\"core_platform\".\"cloud_connections\".\"completed_at\" is not null and \"core_platform\".\"cloud_connections\".\"role_ref\" is not null and \"core_platform\".\"cloud_connections\".\"account_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -2052,9 +2791,15 @@
           "primaryKey": false,
           "notNull": false
         },
-        "accent_color": {
-          "name": "accent_color",
+        "cloud_default_region": {
+          "name": "cloud_default_region",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cloud_template_modules": {
+          "name": "cloud_template_modules",
+          "type": "text[]",
           "primaryKey": false,
           "notNull": false
         },
@@ -2159,13 +2904,13 @@
           "name": "orgs_locale_length",
           "value": "\"core_platform\".\"orgs\".\"locale\" is null or (char_length(\"core_platform\".\"orgs\".\"locale\") between 0 and 35)"
         },
+        "orgs_cloud_default_region_valid": {
+          "name": "orgs_cloud_default_region_valid",
+          "value": "\"core_platform\".\"orgs\".\"cloud_default_region\" is null or \"core_platform\".\"orgs\".\"cloud_default_region\" ~ '^[a-z]{2}(-[a-z]+)+-[0-9]$'"
+        },
         "orgs_restorable_only_removed": {
           "name": "orgs_restorable_only_removed",
           "value": "\"core_platform\".\"orgs\".\"restorable_until\" is null or \"core_platform\".\"orgs\".\"removed_at\" is not null"
-        },
-        "orgs_accent_color_valid": {
-          "name": "orgs_accent_color_valid",
-          "value": "\"core_platform\".\"orgs\".\"accent_color\" is null or \"core_platform\".\"orgs\".\"accent_color\" ~ '^#[0-9a-f]{6}$'"
         },
         "orgs_slug_valid": {
           "name": "orgs_slug_valid",

@@ -26,3 +26,16 @@ export const IMAGE_KINDS = ["avatar", "org_logo"] as const;
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 /** Roles one invitation may carry (feature 005, data-model.md). */
 export const INVITATION_ROLE_LIMIT = 20;
+/** Cloud accounts (feature 006, data-model.md). */
+export const CLOUD_ACCOUNT_SCOPES = ["org", "apps"] as const;
+export const CLOUD_CONNECTION_STATUSES = ["pending", "completed", "cancelled"] as const;
+export const CLOUD_CHECK_TRIGGERS = ["connect", "test", "scheduled", "use"] as const;
+export const CLOUD_CHECK_OUTCOMES = ["ok", "ok_with_warnings", "refused", "unreachable", "wrong_account"] as const;
+/** A provider region name, such as eu-west-1 or us-gov-west-1. */
+export const CLOUD_REGION_PATTERN = "^[a-z]{2}(-[a-z]+)+-[0-9]$";
+export const CLOUD_ALLOWED_REGIONS_LIMIT = 30;
+export const CLOUD_PENDING_LIMIT = 50;
+export const CLOUD_ACCOUNT_LIMIT = 500;
+export const CLOUD_TEST_RATE = 10;
+export const CLOUD_CHECK_HISTORY = 50;
+export const CLOUD_CHECK_WARNINGS_LIMIT = 200;

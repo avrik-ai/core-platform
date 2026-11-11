@@ -19,6 +19,7 @@ function inserts(): Insert[] {
     membership: newId(),
     team: newId(),
     app: newId(),
+    cloudAccount: newId(),
     serviceAccount: newId(),
     policy: newId(),
     role: newId(),
@@ -191,7 +192,7 @@ function inserts(): Insert[] {
       table: "core_platform.cloud_accounts",
       sql: `insert into core_platform.cloud_accounts (id, org_id, app_id, provider, external_id, name, credential_ref, status)
             values ($1, $2, $3, 'aws', $4, 'Production', 'arn:aws:secretsmanager:eu-west-1:000000000000:secret:x', 'connected')`,
-      values: () => [newId(), ids.org, ids.app, suffix],
+      values: () => [ids.cloudAccount, ids.org, ids.app, suffix],
     },
     {
       table: "core_platform.service_accounts",
@@ -308,6 +309,35 @@ function inserts(): Insert[] {
       sql: `insert into core_platform.images (id, kind, user_id, content_type, bytes, sha256)
             values ($1, 'avatar', $2, 'image/png', $3, $4)`,
       values: () => [newId(), ids.user, Buffer.from([0x89, 0x50, 0x4e, 0x47]), "a".repeat(64)],
+    },
+    // Feature 006: cloud accounts.
+    {
+      table: "core_platform.cloud_connections",
+      sql: `insert into core_platform.cloud_connections (id, org_id, account_id, provider, name, scope, app_ids,
+              role_external_id, role_ref, status, expires_at, created_by, completed_at)
+            values ($1, $2, $3, 'aws', 'Production', 'apps', $4, $5, $6, 'completed', now() + interval '7 days', $7, now())`,
+      values: () => [
+        newId(),
+        ids.org,
+        ids.cloudAccount,
+        [ids.app],
+        `avrik-${newId()
+          .replace(/[^a-z2-7]/g, "a")
+          .slice(0, 26)}`,
+        "arn:aws:iam::111111111111:role/avrik-access",
+        ids.user,
+      ],
+    },
+    {
+      table: "core_platform.cloud_account_apps",
+      sql: "insert into core_platform.cloud_account_apps (account_id, app_id, org_id) values ($1, $2, $3)",
+      values: () => [ids.cloudAccount, ids.app, ids.org],
+    },
+    {
+      table: "core_platform.cloud_account_checks",
+      sql: `insert into core_platform.cloud_account_checks (id, org_id, account_id, trigger, outcome, warnings, duration_ms)
+            values ($1, $2, $3, 'test', 'ok', '[]', 120)`,
+      values: () => [newId(), ids.org, ids.cloudAccount],
     },
     {
       table: "core_platform.api_keys",

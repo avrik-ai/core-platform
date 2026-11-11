@@ -169,6 +169,20 @@
       "at": "org"
     },
     {
+      "kind": "admin",
+      "address": "/{org}/admin/cloud/accounts",
+      "module": null,
+      "action": "platform:cloudaccount:read",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
+      "address": "/{org}/admin/cloud/setup",
+      "module": null,
+      "action": "platform:cloudaccount:manage",
+      "at": "org"
+    },
+    {
       "kind": "app-home",
       "address": "/{org}/{app}/home",
       "module": null,
@@ -390,15 +404,17 @@
       "group": "Cloud Settings",
       "label": "Cloud accounts",
       "path": "cloud/accounts",
-      "action": "platform:cloudaccount:manage",
-      "provided": false
+      "action": "platform:cloudaccount:read",
+      "provided": true,
+      "requires": "cloud"
     },
     {
       "group": "Cloud Settings",
       "label": "Connection setup",
       "path": "cloud/setup",
       "action": "platform:cloudaccount:manage",
-      "provided": false
+      "provided": true,
+      "requires": "cloud"
     }
   ],
   "modules": [

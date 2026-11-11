@@ -106,6 +106,40 @@ export type Capabilities = {
 export function ChooseOrgScreen(props: AuthScreenProps): JSX.Element;
 
 // @public (undocumented)
+export function CloudAccountSelect(props: CloudAccountSelectProps): JSX.Element;
+
+// @public (undocumented)
+export type CloudAccountSelectProps = {
+    apiBase?: string;
+    action: string;
+    appId: string;
+    value: string | null;
+    onChange: (accountId: string | null) => void;
+    region?: string | undefined;
+    disabled?: boolean | undefined;
+    id?: string | undefined;
+    "aria-label"?: string | undefined;
+};
+
+// @public (undocumented)
+export function CloudAccountsScreen(props?: CloudAccountsScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type CloudAccountsScreenProps = {
+    apiBase?: string;
+    setupHref?: string;
+};
+
+// @public (undocumented)
+export function CloudSetupScreen(props?: CloudSetupScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type CloudSetupScreenProps = {
+    apiBase?: string;
+    accountsHref?: string;
+};
+
+// @public (undocumented)
 export function CommandPalette(props: {
     items: PaletteItem[];
     orgSlug: string;

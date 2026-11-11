@@ -47,7 +47,8 @@ export type AdminErrorCode =
   | "escalation"
   | "lockout"
   | "limit"
-  | "managed";
+  | "managed"
+  | "provider-not-configured";
 
 /** A refused admin action. "not-found" is also the answer for another org's record (constitution Principle II). */
 export class CorePlatformAdminError extends Error {

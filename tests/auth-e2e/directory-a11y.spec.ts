@@ -31,6 +31,10 @@ for (const mode of ["light", "dark"] as const) {
     for (const tab of ["Members", "Modules", "Demo"]) {
       await page.getByRole("tab", { name: tab }).click();
       await page.waitForLoadState("networkidle");
+      // Checked once switches and tab panels finish animating, so contrast is measured at full opacity under load.
+      await page.evaluate(() =>
+        Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))),
+      );
       await expectAccessible(page);
     }
     for (const path of ["/settings/access", "/settings/organization"]) {

@@ -25,7 +25,7 @@ import {
   slugCheck,
   updatedAt,
 } from "./columns";
-import { ORG_EDITIONS, ORG_MEMBER_STATUSES, USER_STATUSES } from "./constants";
+import { CLOUD_REGION_PATTERN, ORG_EDITIONS, ORG_MEMBER_STATUSES, USER_STATUSES } from "./constants";
 
 export const users = corePlatform.table(
   "users",
@@ -77,6 +77,10 @@ export const orgs = corePlatform.table(
     /** Who scheduled the deletion, and until when an Org Owner can cancel it (feature 005, research R8). */
     removedBy: uuid("removed_by").references((): AnyPgColumn => users.id),
     restorableUntil: timestamp("restorable_until", { withTimezone: true }),
+    /** Connection setup for new cloud accounts (feature 006, FR-022). */
+    cloudDefaultRegion: text("cloud_default_region"),
+    /** The modules new templates include; NULL means the modules the org is entitled to (FR-023). */
+    cloudTemplateModules: text("cloud_template_modules").array(),
     /** The org's accent color, "#rrggbb", applied when the console's brand allows org customization (feature 007). */
     accentColor: text("accent_color"),
     createdAt: createdAt(),
@@ -87,6 +91,10 @@ export const orgs = corePlatform.table(
     nameCheck("orgs_name_valid", t.name),
     maxLengthCheck("orgs_timezone_length", t.timezone, 64),
     maxLengthCheck("orgs_locale_length", t.locale, 35),
+    check(
+      "orgs_cloud_default_region_valid",
+      sql`${t.cloudDefaultRegion} is null or ${t.cloudDefaultRegion} ~ ${sql.raw(`'${CLOUD_REGION_PATTERN}'`)}`,
+    ),
     check("orgs_restorable_only_removed", sql`${t.restorableUntil} is null or ${t.removedAt} is not null`),
     check("orgs_accent_color_valid", sql`${t.accentColor} is null or ${t.accentColor} ~ '^#[0-9a-f]{6}$'`),
     index("orgs_restorable_slug_idx").on(t.slug).where(sql`${t.restorableUntil} is not null`),

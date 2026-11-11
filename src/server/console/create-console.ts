@@ -23,6 +23,7 @@ import { type Access, getAccess } from "../authz/access";
 import { type CorePlatformAuthz, createCorePlatformAuthz } from "../authz/create-authz";
 import type { ModuleAuthorization } from "../authz/declarations";
 import type { AuthzDefinition } from "../authz/schema";
+import { type CorePlatformCloud, type CorePlatformCloudOptions, createCorePlatformCloud } from "../cloud/create-cloud";
 import {
   type CorePlatformDirectory,
   type CorePlatformDirectoryOptions,
@@ -51,6 +52,11 @@ export type ConsoleOptions = {
   directory?: Omit<CorePlatformDirectoryOptions, "modules" | "reservedSlugs">;
   /** Extra top-level segments org slugs can't use, such as a product's `public/` folders. */
   reservedPaths?: string[];
+  /**
+   * Feature 006's cloud accounts, minus the paths the console provides. With them, Admin › Cloud Settings lists Cloud
+   * accounts and Connection setup; without them, the group is hidden.
+   */
+  cloud?: Omit<CorePlatformCloudOptions, "paths">;
 };
 
 type PathParams = Promise<{ path?: string[] }>;
@@ -60,6 +66,8 @@ export type Console = {
   auth: CorePlatformAuth;
   authz: CorePlatformAuthz;
   directory: CorePlatformDirectory;
+  /** Feature 006's cloud accounts, when the console was given `cloud`. */
+  cloud: CorePlatformCloud | null;
   /** `className` goes on <body>, such as the product's next/font variables. */
   RootLayout: (props: { children: ReactNode; className?: string }) => Promise<ReactNode>;
   ShellLayout: (props: { children: ReactNode; params: PathParams }) => Promise<ReactNode>;
@@ -110,7 +118,7 @@ const render = () => import("./render");
 
 export function createConsole(options: ConsoleOptions): Console {
   if (options.modules.length === 0) throw new ConsoleDeclarationError(null, "a console needs at least one module.");
-  const table = buildRouteTable(options.modules);
+  const table = buildRouteTable(options.modules, { cloud: options.cloud !== undefined });
   const authorization: ModuleAuthorization[] = options.modules.map((module) =>
     module.license ? { ...module.authorization, license: module.license } : module.authorization,
   );
@@ -139,6 +147,10 @@ export function createConsole(options: ConsoleOptions): Console {
     modules: options.modules.flatMap((module) => (module.app ? [module.app] : [])),
     reservedSlugs,
   });
+  // Its routes join feature 003's apiHandler, which the console's api serves.
+  const cloud = options.cloud
+    ? createCorePlatformCloud(directory, { ...options.cloud, paths: { accounts: "/{org}/admin/cloud/accounts" } })
+    : null;
 
   const internals: ConsoleInternals = {
     brand: options.brand,
@@ -162,6 +174,7 @@ export function createConsole(options: ConsoleOptions): Console {
     auth,
     authz,
     directory,
+    cloud,
     // The render layer loads on first use, so seeds, CLIs and tests that only need auth, authz and the directory never
     // load React client components outside Next.js.
     // biome-ignore lint/correctness/noComponentHookFactories: created once per console, when console.ts is imported, not per render
