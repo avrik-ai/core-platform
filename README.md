@@ -19,7 +19,7 @@ pnpm ci:local
 It needs Docker and pnpm, takes about 10 minutes, and tests a copy of what git would commit. Run part of it with
 `--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `db` (database tests on Postgres 16
 and 18), `go` (the Go verifier, which needs Go 1.26 or later), `consumer`, `e2e`, `auth-e2e` (authentication screens
-against Postgres), `visual` and `clean-checkout`.
+against Postgres), `console-e2e` (the reference console against Postgres), `visual` and `clean-checkout`.
 
 ## Quick start: the console and the playground
 
@@ -141,6 +141,10 @@ handlers, the options, SSO and SCIM setup with the CLI, and verifying tokens in 
 | `UPDATE_AUTHZ_FIXTURES=1 pnpm test:db tests/db/authz/fixtures.test.ts` | Regenerate the shared authorization fixtures |
 | `pnpm core-platform authz …` | The authorization operator CLI (docs/authz.md) |
 | `pnpm core-platform org …`, `pnpm core-platform apps enable-module …` | The org and App operator CLI: create and restore orgs, housekeeping, turn modules on in Apps (docs/directory.md) |
+| `pnpm console` | The reference console on port 3200, against `DATABASE_URL` (docs/console.md) |
+| `pnpm example:migrate` | The example Notes module's migrations, after `core-platform migrate` |
+| `pnpm example:seed` | The reference console's development data, after `core-platform seed`. Needs `CORE_PLATFORM_ALLOW_SEED=true` |
+| `pnpm test:console-e2e` | The console's end-to-end, authorization matrix and accessibility tests against a build of the reference console. Needs `DATABASE_URL` |
 
 
 ## Authorization
