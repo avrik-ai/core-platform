@@ -107,13 +107,16 @@ export function ConsoleSidebar(props: ConsoleSidebarProps) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="lg">
-              <Link prefetch={false} href={orgBase} aria-label={`${props.org.name} home`}>
+              {/* The name starts with the brand as shown, so a brand without a logo image still matches its visible
+                  text (WCAG 2.5.3); the org follows for screen readers, so the org's own logo is decorative. */}
+              <Link prefetch={false} href={orgBase}>
                 <BrandLogo variant="mark" className="hidden size-6 group-data-[collapsible=icon]:block" />
                 <BrandLogo className="h-6 w-auto max-w-full group-data-[collapsible=icon]:hidden" />
+                <span className="sr-only">: {props.org.name} home</span>
                 {props.brand.orgLogo ? (
                   <img
                     src={props.brand.orgLogo}
-                    alt={props.org.name}
+                    alt=""
                     className="ml-auto h-6 w-auto max-w-16 object-contain group-data-[collapsible=icon]:hidden"
                   />
                 ) : null}

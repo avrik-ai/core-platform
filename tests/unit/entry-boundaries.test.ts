@@ -16,14 +16,18 @@ const sources = (dir: string) => walk(dir).filter((file) => /\.tsx?$/.test(file)
 const importsOf = (text: string) =>
   [...text.matchAll(/(?:from\s+|import\s+|import\()["']([^"']+)["']/g)].map((match) => match[1]);
 
+/** Imports that stay at run time: `import type` and `export type` are erased by the compiler. */
+const runtimeImportsOf = (text: string) =>
+  importsOf(text.replaceAll(/\b(?:import|export)\s+type\s[\s\S]*?from\s+["'][^"']+["']/g, ""));
+
 /** Follows relative imports from an entry file and returns every bare package it reaches. */
-function reachablePackages(entry: string) {
+function reachablePackages(entry: string, read: (text: string) => string[] = importsOf) {
   const seen = new Set<string>();
   const packages = new Set<string>();
   const visit = (file: string) => {
     if (seen.has(file)) return;
     seen.add(file);
-    for (const spec of importsOf(readFileSync(file, "utf8"))) {
+    for (const spec of read(readFileSync(file, "utf8"))) {
       if (!spec.startsWith(".")) {
         packages.add(spec);
         continue;
@@ -67,6 +71,29 @@ describe("entry point boundaries", () => {
     for (const file of sources("src/server")) {
       expect(importsOf(readFileSync(file, "utf8")), file).toContain("server-only");
     }
+  });
+
+  it("the module system and the shell import nothing from ./server or ./db at run time (feature 007)", () => {
+    for (const file of [...sources("src/platform/module"), ...sources("src/platform/shell")]) {
+      for (const spec of runtimeImportsOf(readFileSync(file, "utf8"))) {
+        expect(spec, file).not.toMatch(/@avrik\/core-platform\/(server|db)|^server-only$/);
+        if (spec.startsWith(".")) {
+          const target = resolve(dirname(file), spec);
+          expect(target.startsWith(resolve("src/server")), `${file} imports ${spec}`).toBe(false);
+          expect(target.startsWith(resolve("src/db")), `${file} imports ${spec}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("./platform never reaches server-only, so client components can import it (feature 007)", () => {
+    expect([...reachablePackages("src/platform/index.ts", runtimeImportsOf)].filter((name) => name === "server-only")).toEqual([]);
+  });
+
+  it("the console's server modules import server-only (feature 007)", () => {
+    const files = sources("src/server/console");
+    expect(files.length).toBeGreaterThan(5);
+    for (const file of files) expect(importsOf(readFileSync(file, "utf8")), file).toContain("server-only");
   });
 
   it("./ui imports nothing from the other entry points", () => {

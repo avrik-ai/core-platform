@@ -7,7 +7,7 @@ import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import type { Metadata } from "next";
 
-import { isSampleBrandId, sampleBrands } from "./_brands/index";
+import { isPlaygroundBrandId, playgroundBrands } from "./_brands/index";
 
 import "./globals.css";
 
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const cookieStore = await cookies();
   const savedBrand = cookieStore.get("playground_brand")?.value;
-  const brandId = isSampleBrandId(savedBrand) ? savedBrand : undefined;
+  const brandId = isPlaygroundBrandId(savedBrand) ? savedBrand : undefined;
 
   return (
     <html
@@ -32,7 +32,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body className={`${GeistSans.variable} ${GeistMono.variable} min-h-screen antialiased`}>
         <ThemeProvider>
           <TooltipProvider>
-            <BrandProvider {...(brandId ? { brand: sampleBrands[brandId] } : {})}>{children}</BrandProvider>
+            <BrandProvider {...(brandId ? { brand: playgroundBrands[brandId] } : {})}>{children}</BrandProvider>
             <Toaster />
           </TooltipProvider>
         </ThemeProvider>

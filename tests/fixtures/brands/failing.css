@@ -1,5 +1,6 @@
-/* Sample brand, adapted from the upstream template's "tangerine" preset. Colors and radius only. */
-:root[data-brand="tangerine"] {
+/* A brand that fails contrast on purpose, for the contrast report and brand check tests. Adapted from the upstream
+ * template's "tangerine" preset; it is never in the playground's brand switcher. */
+:root[data-brand="failing"] {
   --radius: 0.625rem;
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.32 0 0);
@@ -34,7 +35,7 @@
   --foreground: oklch(0.32 0 0);
 }
 
-.dark:root[data-brand="tangerine"] {
+.dark:root[data-brand="failing"] {
   --background: oklch(0.26 0.03 262.67);
   --foreground: oklch(0.92 0 0);
   --card: oklch(0.31 0.03 268.64);

@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { Separator, SidebarInset, SidebarProvider, SidebarTrigger } from "@avrik/core-platform/ui";
 import { cn } from "cn";
 
-import { isSampleBrandId } from "../_brands/index";
+import { isPlaygroundBrandId } from "../_brands/index";
 import { ContrastReport } from "../_components/contrast-report";
 import { BrandSwitcher } from "../_components/header/brand-switcher";
 import { ModeToggle } from "../_components/header/mode-toggle";
@@ -17,7 +17,7 @@ export default async function ShellLayout({ children }: Readonly<{ children: Rea
   const cookieStore = await cookies();
   const defaultOpen = cookieStore.get("sidebar_state")?.value !== "false";
   const savedBrand = cookieStore.get("playground_brand")?.value;
-  const brandId = isSampleBrandId(savedBrand) ? savedBrand : undefined;
+  const brandId = isPlaygroundBrandId(savedBrand) ? savedBrand : undefined;
 
   return (
     <SidebarProvider

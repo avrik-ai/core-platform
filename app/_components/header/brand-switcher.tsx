@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@avrik/core-platform/ui";
 
-import { SAMPLE_BRAND_IDS, sampleBrands } from "../../_brands/index";
+import { PLAYGROUND_BRAND_IDS, playgroundBrands } from "../../_brands/index";
 
 const DEFAULT_VALUE = "default";
 const ONE_YEAR = 60 * 60 * 24 * 365;
@@ -31,9 +31,9 @@ export function BrandSwitcher({ brandId }: { brandId: string | undefined }) {
       <SelectContent position="popper" align="end">
         <SelectGroup>
           <SelectItem value={DEFAULT_VALUE}>Default</SelectItem>
-          {SAMPLE_BRAND_IDS.map((id) => (
+          {PLAYGROUND_BRAND_IDS.map((id) => (
             <SelectItem key={id} value={id}>
-              {sampleBrands[id].name}
+              {playgroundBrands[id].name}
             </SelectItem>
           ))}
         </SelectGroup>

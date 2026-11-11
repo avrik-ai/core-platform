@@ -24,6 +24,9 @@ export const navGroups: NavGroup[] = [
   {
     id: "platform",
     label: "Platform",
-    items: [{ id: "screens", title: "Platform screens", url: "/screens" }],
+    items: [
+      { id: "screens", title: "Platform screens", url: "/screens" },
+      { id: "console", title: "Console shell", url: "/console" },
+    ],
   },
 ];

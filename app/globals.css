@@ -1,7 +1,10 @@
 @import "tailwindcss";
 @import "../src/ui/styles/globals.css";
-@import "./_brands/soft-pop.css";
-@import "./_brands/tangerine.css";
+@import "./_brands/studio.css";
+@import "./_brands/cloudops.css";
+@import "./_brands/insights.css";
+@import "./_brands/forecast.css";
+@import "./_brands/compliance.css";
 
 /* The playground loads Geist locally, so it never downloads fonts during a build. */
 body {
