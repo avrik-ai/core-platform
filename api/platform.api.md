@@ -4,6 +4,7 @@
 
 ```ts
 
+import { ComponentType } from 'react';
 import { JSX } from 'react';
 import { ReactElement } from 'react';
 import { ReactNode } from 'react';
@@ -13,6 +14,38 @@ export function AccessProvider(props: {
     capabilities: Capabilities;
     children: ReactNode;
 }): JSX.Element;
+
+// Warning: (ae-forgotten-export) The symbol "SettingsProps" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function AccountSecurityScreen(props?: SettingsProps): JSX.Element;
+
+// @public (undocumented)
+export function AppSettingsScreen(props: AppSettingsScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type AppSettingsScreenProps = DirectoryScreenProps & {
+    appId: string;
+    initialTab?: string;
+    moduleTabs?: Record<string, ComponentType<ModuleSettingsTabProps>>;
+};
+
+// @public (undocumented)
+export function AppsScreen(props?: DirectoryScreenProps): JSX.Element;
+
+// @public (undocumented)
+export function AppSwitcher(props: AppSwitcherProps): JSX.Element;
+
+// @public (undocumented)
+export type AppSwitcherProps = {
+    apiBase?: string;
+    currentAppId: string | null;
+    hrefFor: (app: {
+        id: string;
+        slug: string;
+    }) => string;
+    manageHref?: string;
+};
 
 // @public
 export type AuthScreenPaths = {
@@ -66,6 +99,25 @@ export type Capabilities = {
 export function ChooseOrgScreen(props: AuthScreenProps): JSX.Element;
 
 // @public (undocumented)
+export function CreateOrgScreen(props?: DirectoryScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type DirectoryScreenProps = {
+    apiBase?: string;
+    paths?: {
+        members?: string;
+        teams?: string;
+        apps?: string;
+        appSettings?: string;
+        roles?: string;
+        signIn?: string;
+        signUp?: string;
+        home?: string;
+        settings?: string;
+    };
+};
+
+// @public (undocumented)
 export function EffectivePermissionsScreen(props?: AuthzScreenProps): JSX.Element;
 
 // @public
@@ -80,20 +132,96 @@ export function Gate(props: {
     }>;
 }): JSX.Element;
 
+// @public (undocumented)
+export function InvitationScreen(props: InvitationScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type InvitationScreenProps = DirectoryScreenProps & {
+    token: string;
+    authBasePath?: string;
+};
+
+// @public (undocumented)
+export function MembersScreen(props?: DirectoryScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type ModuleSettingsTabProps = {
+    values: Record<string, unknown>;
+    canEdit: boolean;
+    save(next: Record<string, unknown>): Promise<{
+        ok: true;
+    } | {
+        ok: false;
+        fields: FieldProblem[];
+    }>;
+};
+
+// @public (undocumented)
+export function MyAccessScreen(props?: SettingsProps): JSX.Element;
+
+// @public (undocumented)
+export function NoAccessScreen(props: NoAccessScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type NoAccessScreenProps = {
+    admins: {
+        name: string;
+        image: string | null;
+    }[];
+    settingsHref?: string;
+    children?: ReactNode;
+};
+
 // @public
 export function NoOrgScreen(props: AuthScreenProps): JSX.Element;
+
+// @public (undocumented)
+export function OrganizationScreen(props?: SettingsProps): JSX.Element;
+
+// @public (undocumented)
+export function OrgDeletionScreen(props: DirectoryScreenProps & {
+    orgId: string;
+    authBasePath?: string;
+}): JSX.Element;
+
+// @public (undocumented)
+export function OrgSettingsScreen(props?: DirectoryScreenProps): JSX.Element;
+
+// @public (undocumented)
+export function OrgSwitcher(props: OrgSwitcherProps): JSX.Element;
+
+// @public (undocumented)
+export type OrgSwitcherProps = {
+    apiBase?: string;
+    authBasePath?: string;
+    createHref?: string;
+    deletionHref?: (org: {
+        id: string;
+        slug: string;
+    }) => string;
+    afterSwitchHref?: string;
+};
 
 // @public (undocumented)
 export function PermissionSetsScreen(props?: AuthzScreenProps): JSX.Element;
 
 // @public (undocumented)
+export function PersonalTokensScreen(props?: SettingsProps): JSX.Element;
+
+// @public (undocumented)
 export function PolicySimulatorScreen(props?: AuthzScreenProps): JSX.Element;
+
+// @public (undocumented)
+export function PreferencesScreen(props?: SettingsProps): JSX.Element;
 
 // @public (undocumented)
 export type PrincipalRef = {
     type: "user" | "team" | "service_account";
     id: string;
 };
+
+// @public (undocumented)
+export function ProfileScreen(props?: SettingsProps): JSX.Element;
 
 // @public
 export function ResetPasswordScreen(props: AuthScreenProps): JSX.Element;
@@ -121,6 +249,9 @@ export type SignUpScreenProps = AuthScreenProps & {
 // @public
 export type SocialProvider = "google" | "github" | "microsoft";
 
+// @public (undocumented)
+export function TeamsScreen(props?: DirectoryScreenProps): JSX.Element;
+
 // Warning: (ae-forgotten-export) The symbol "AccessValue" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -128,6 +259,10 @@ export function useAccess(): AccessValue;
 
 // @public
 export function VerifyEmailScreen(props: AuthScreenProps): JSX.Element;
+
+// Warnings were encountered during analysis:
+//
+// types/platform/directory/app-settings-screen.d.ts:10:9 - (ae-forgotten-export) The symbol "FieldProblem" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

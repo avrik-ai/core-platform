@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
  * Timing tests measure latency targets (004 SC-003), so they run alone with `pnpm test:perf`: sharing the CPU with
  * every other test file in parallel would measure the contention, not the code.
  */
-const PERFORMANCE = ["tests/db/authz/performance.test.ts"];
+const PERFORMANCE = ["tests/db/authz/performance.test.ts", "tests/db/directory/performance.test.ts"];
 const performanceRun = process.env.CORE_PLATFORM_PERFORMANCE === "1";
 
 export default defineConfig({

@@ -263,7 +263,10 @@ export const roleAssignments = corePlatform.table(
       columns: [t.appId, t.orgId],
       foreignColumns: [apps.id, apps.orgId],
     }),
-    unique("role_assignments_unique").on(t.roleId, t.userId, t.teamId, t.serviceAccountId, t.appId).nullsNotDistinct(),
+    // Per org: built-in roles are shared by every org, so one person can hold Org Owner in several (feature 005).
+    unique("role_assignments_unique_per_org")
+      .on(t.orgId, t.roleId, t.userId, t.teamId, t.serviceAccountId, t.appId)
+      .nullsNotDistinct(),
   ],
 );
 

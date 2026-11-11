@@ -167,18 +167,20 @@ export function DataTable<TRow>(props: DataTableProps<TRow>) {
   return (
     <div data-slot="data-table" className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <InputGroup className="h-7 w-full md:w-64">
-          <InputGroupAddon align="inline-start">
-            <SearchIcon className="size-3.5" />
-          </InputGroupAddon>
-          <InputGroupInput
-            className="h-7"
-            aria-label={labels.search}
-            placeholder={labels.search}
-            value={state.search}
-            onChange={(event) => update({ search: event.target.value, pageIndex: 0 })}
-          />
-        </InputGroup>
+        {props.hideSearch ? null : (
+          <InputGroup className="h-7 w-full md:w-64">
+            <InputGroupAddon align="inline-start">
+              <SearchIcon className="size-3.5" />
+            </InputGroupAddon>
+            <InputGroupInput
+              className="h-7"
+              aria-label={labels.search}
+              placeholder={labels.search}
+              value={state.search}
+              onChange={(event) => update({ search: event.target.value, pageIndex: 0 })}
+            />
+          </InputGroup>
+        )}
 
         {columns.flatMap((column) => {
           if (!column.filter) return [];

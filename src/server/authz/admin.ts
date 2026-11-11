@@ -183,10 +183,20 @@ async function roleIn(db: CorePlatformDatabase, orgId: string, roleId: string) {
 
 const isUuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
 
-/** Gives one principal one role, for the whole org or one App (FR-006, FR-020a, FR-021a). */
+/**
+ * Gives one principal one role, for the whole org or one App (FR-006, FR-020a, FR-021a). `options.tx` runs it inside
+ * the caller's transaction, as accepting an invitation does with the membership it creates (feature 005);
+ * `options.details` adds to the audit record.
+ */
 export async function assignRoleAs(
   actor: AdminActor,
   input: { roleId: string; principal: PrincipalRef; appId: string | null },
+  options: {
+    tx?: CorePlatformDatabase;
+    details?: Record<string, unknown>;
+    /** Records someone else as the actor, for an assignment the platform makes on their behalf (an App's creator). */
+    auditAs?: { actor: AuditActor; source: "console" | "cli" };
+  } = {},
 ): Promise<AssignmentSummary> {
   const orgId = orgOf(actor);
   const { internals } = actor;
@@ -200,9 +210,10 @@ export async function assignRoleAs(
     input.appId ? { type: "platform::App", id: input.appId } : { type: "platform::Org" },
   );
   await ensureReady(internals);
-  return internals.db.transaction(async (tx) => {
-    await lockOrg(tx as never, orgId);
-    const db = tx as unknown as CorePlatformDatabase;
+  const run = <T>(work: (db: CorePlatformDatabase) => Promise<T>): Promise<T> =>
+    options.tx ? work(options.tx) : internals.db.transaction((tx) => work(tx as unknown as CorePlatformDatabase));
+  return run(async (db) => {
+    await lockOrg(db, orgId);
     const role = await roleIn(db, orgId, input.roleId);
     const label = await principalLabel(db, orgId, input.principal);
     const app = input.appId ? await appIn(db, orgId, input.appId) : null;
@@ -240,11 +251,12 @@ export async function assignRoleAs(
       action: "platform:role:assigned",
       orgId,
       appId: input.appId,
-      actor: auditActorOf(actor),
-      source: sourceOf(actor),
+      actor: options.auditAs?.actor ?? auditActorOf(actor),
+      source: options.auditAs?.source ?? sourceOf(actor),
       resourceType: "platform::Role",
       resourceId: role.id,
       after: summary,
+      ...(options.details ? { details: options.details } : {}),
     });
     return summary;
   });

@@ -49,8 +49,16 @@ export function factories(database: () => TestDatabase) {
       insert("teams", { id: newId(), org_id: orgId, name: unique("Team"), ...row }),
     teamMember: (teamId: unknown, orgId: unknown, userId: unknown) =>
       insert("team_members", { id: newId(), team_id: teamId, org_id: orgId, user_id: userId }),
+    // The sample module is on, as in an App created through the screens (feature 005's enablement gate).
     app: (orgId: unknown, row: Row = {}) =>
-      insert("apps", { id: newId(), org_id: orgId, name: "Test App", slug: unique("app"), ...row }),
+      insert("apps", {
+        id: newId(),
+        org_id: orgId,
+        name: "Test App",
+        slug: unique("app"),
+        enabled_modules: ["demo"],
+        ...row,
+      }),
     entitlement: (orgId: unknown, row: Row = {}) =>
       insert("entitlements", { id: newId(), org_id: orgId, module_id: unique("module"), ...row }),
     cloudAccount: (orgId: unknown, row: Row = {}) =>

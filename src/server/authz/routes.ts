@@ -56,11 +56,27 @@ export function refusal(error: unknown): Response {
     case "not-found":
       return notFoundResponse();
     case "invalid":
-      return json({ error: "invalid", problems: error.detail?.problems ?? [error.message] }, 422);
+      return json(
+        {
+          error: "invalid",
+          problems: error.detail?.problems ?? [error.message],
+          ...(error.detail?.fields ? { fields: error.detail.fields } : {}),
+        },
+        422,
+      );
     case "stale":
       return json({ error: "stale", message: error.message }, 409);
     case "taken":
-      return json({ error: "taken", message: error.message }, 409);
+      return json(
+        { error: "taken", message: error.message, ...(error.detail?.field ? { field: error.detail.field } : {}) },
+        409,
+      );
+    case "limit":
+      return json({ error: "limit", message: error.message }, 429);
+    case "managed":
+      return json({ error: "managed", message: error.message }, 409);
+    case "sso-required":
+      return json({ error: "sso_required", message: error.message }, 403);
     case "lockout":
       return json({ error: "lockout", message: error.message }, 409);
     case "escalation":
@@ -81,7 +97,7 @@ export async function readJson(request: Request): Promise<Record<string, unknown
 }
 
 /** Requests with a session cookie that change something must come from a trusted origin, as Better Auth's do. */
-function originAllowed(internals: AuthzInternals, request: Request): boolean {
+export function originAllowed(internals: AuthzInternals, request: Request): boolean {
   if (request.method === "GET" || request.method === "HEAD") return true;
   if (request.headers.get("authorization")) return true;
   const origin = request.headers.get("origin");

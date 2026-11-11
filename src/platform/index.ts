@@ -16,3 +16,24 @@ export type { PrincipalRef, ScreenProps as AuthzScreenProps } from "./authz/api"
 export { PermissionSetsScreen } from "./authz/permission-sets-screen";
 export { RolesScreen } from "./authz/roles-screen";
 export { EffectivePermissionsScreen, PolicySimulatorScreen } from "./authz/simulator-screens";
+export type { DirectoryScreenProps } from "./directory/api";
+export {
+  AppSettingsScreen,
+  type AppSettingsScreenProps,
+  type ModuleSettingsTabProps,
+} from "./directory/app-settings-screen";
+export { AppsScreen } from "./directory/apps-screen";
+export { InvitationScreen, type InvitationScreenProps } from "./directory/invitation-screen";
+export { MembersScreen } from "./directory/members-screen";
+export { NoAccessScreen, type NoAccessScreenProps } from "./directory/no-access-screen";
+export { CreateOrgScreen, OrgDeletionScreen, OrgSettingsScreen } from "./directory/org-screens";
+export {
+  AccountSecurityScreen,
+  MyAccessScreen,
+  OrganizationScreen,
+  PersonalTokensScreen,
+  PreferencesScreen,
+  ProfileScreen,
+} from "./directory/settings-screens";
+export { AppSwitcher, type AppSwitcherProps, OrgSwitcher, type OrgSwitcherProps } from "./directory/switchers";
+export { TeamsScreen } from "./directory/teams-screen";

@@ -1,3 +1,3 @@
-import { authz } from "../../../../../lib/authz";
+import { directory } from "../../../../../lib/directory";
 
-export const { GET, POST, PUT, PATCH, DELETE } = authz.auth.apiHandler;
+export const { GET, POST, PUT, PATCH, DELETE } = directory.auth.apiHandler;

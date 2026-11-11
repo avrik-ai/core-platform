@@ -101,6 +101,8 @@ export const PLATFORM_TABLES = [
   "backend_credentials",
   "cloud_accounts",
   "entitlements",
+  "images",
+  "invitations",
   "jwks",
   "module_registry",
   "org_domains",

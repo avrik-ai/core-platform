@@ -122,7 +122,8 @@ export async function chooseOrg(page: Page, name: string) {
 /** Creates an App in an org and returns its id. */
 export async function createApp(orgId: string, name: string): Promise<string> {
   const [app] = await sql<{ id: string }>(
-    "insert into core_platform.apps (id, org_id, name, slug) values (gen_random_uuid(), $1, $2, $3) returning id",
+    `insert into core_platform.apps (id, org_id, name, slug, enabled_modules)
+     values (gen_random_uuid(), $1, $2, $3, '["demo"]') returning id`,
     [orgId, name, `${name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}-${Date.now()}`],
   );
   return String(app?.id);
@@ -181,4 +182,11 @@ export async function authzApi(page: Page, method: "GET" | "POST" | "PUT", path:
   });
   expect(response.ok(), await response.text()).toBe(true);
   return response.json();
+}
+
+/** Asserts a success criterion's time limit, and prints the time with the browser for the quickstart's Results. */
+export function expectWithin(label: string, started: number, limit: number) {
+  const elapsed = Date.now() - started;
+  console.log(`${label} (${test.info().project.name}): ${(elapsed / 1000).toFixed(1)} s`);
+  expect(elapsed).toBeLessThan(limit);
 }

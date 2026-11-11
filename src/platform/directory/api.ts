@@ -1,0 +1,105 @@
+"use client";
+
+/**
+ * The directory screens' client for /api/core-platform/v1 (005 contracts/http.md). Every call is checked again on the
+ * server; the screens only follow the page's capability map for convenience.
+ */
+import { useCallback } from "react";
+
+export type DirectoryScreenProps = {
+  /** Default "/api/core-platform/v1". */
+  apiBase?: string;
+  /** Links between screens; defaults are the design doc's routes. */
+  paths?: {
+    members?: string;
+    teams?: string;
+    apps?: string;
+    /** A path template with "{id}" or "{slug}", such as "/apps/{id}/settings". Strings, so server pages can pass it. */
+    appSettings?: string;
+    roles?: string;
+    signIn?: string;
+    signUp?: string;
+    home?: string;
+    settings?: string;
+  };
+};
+
+export type FieldProblem = { path: string; message: string };
+
+export type DirectoryApiError = {
+  status: number;
+  error: string;
+  message?: string;
+  problems?: string[];
+  fields?: FieldProblem[];
+  field?: string;
+};
+
+export class DirectoryError extends Error {
+  constructor(readonly body: DirectoryApiError) {
+    super(body.message ?? body.problems?.[0] ?? describeStatus(body));
+  }
+}
+
+function describeStatus(body: DirectoryApiError): string {
+  if (body.status === 404) return "That isn't available, or it no longer exists.";
+  if (body.status === 401) return "Your session has ended. Sign in again.";
+  return "That couldn't be done. Try again.";
+}
+
+/** The plain-language messages an error carries, for a Problems alert. */
+export function messagesOf(error: unknown): string[] {
+  if (error instanceof DirectoryError) {
+    return error.body.problems?.length ? error.body.problems : [error.message];
+  }
+  return [error instanceof Error ? error.message : String(error)];
+}
+
+export function useDirectoryApi(apiBase = "/api/core-platform/v1") {
+  return useCallback(
+    async <T>(
+      path: string,
+      init: {
+        method?: string;
+        json?: unknown;
+        body?: BodyInit;
+        contentType?: string;
+        headers?: Record<string, string>;
+      } = {},
+    ): Promise<T> => {
+      const hasJson = init.json !== undefined;
+      const response = await fetch(`${apiBase}${path}`, {
+        method: init.method ?? (hasJson || init.body ? "POST" : "GET"),
+        headers: {
+          ...(hasJson ? { "content-type": "application/json" } : {}),
+          ...(init.contentType ? { "content-type": init.contentType } : {}),
+          ...init.headers,
+        },
+        ...(hasJson ? { body: JSON.stringify(init.json) } : init.body ? { body: init.body } : {}),
+        credentials: "same-origin",
+      });
+      if (response.status === 204) return undefined as T;
+      const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!response.ok) {
+        throw new DirectoryError({
+          status: response.status,
+          error: String(body.error ?? "failed"),
+          ...(body as object),
+        });
+      }
+      return body as T;
+    },
+    [apiBase],
+  );
+}
+
+export const query = (values: Record<string, string | number | null | undefined>) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values))
+    if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+  const text = params.toString();
+  return text ? `?${text}` : "";
+};
+
+export const formatDate = (value: string | null | undefined) =>
+  value ? new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "Never";

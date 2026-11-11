@@ -146,6 +146,7 @@ describe("module declarations", () => {
       assignments: [{ id: "a", role: "role", user: "u", app: null }],
       teams: {},
       apps: ["app"],
+      appModules: {},
       disabled: { users: [], apps: [], teams: [], serviceAccounts: [] },
       actions: bundleActions(v2),
       labels: { policies: {}, roles: {}, permissionSets: {}, teams: {}, apps: {} },

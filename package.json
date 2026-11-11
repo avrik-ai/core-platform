@@ -55,6 +55,7 @@
     "check:migrations": "node scripts/check-migrations.ts"
   },
   "peerDependencies": {
+    "@aws-sdk/client-sesv2": "^3.1157.0",
     "@better-auth/scim": "^1.7.18",
     "@better-auth/sso": "^1.7.18",
     "@cedar-policy/cedar-wasm": "4.14.0",
@@ -92,6 +93,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
+    "@aws-sdk/client-sesv2": "3.1157.0",
     "@axe-core/playwright": "^4.14.0",
     "@better-auth/scim": "^1.7.18",
     "@better-auth/sso": "^1.7.18",
@@ -153,6 +155,9 @@
       "optional": true
     },
     "@cedar-policy/cedar-wasm": {
+      "optional": true
+    },
+    "@aws-sdk/client-sesv2": {
       "optional": true
     }
   }

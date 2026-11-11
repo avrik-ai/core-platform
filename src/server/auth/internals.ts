@@ -86,6 +86,11 @@ export type AuthParts = {
   };
   /** Routes under /api/core-platform/v1, served by apiHandler. A path ending in "/*" matches everything below it. */
   apiRoutes: { method: string; path: string; handle: RouteHandler }[];
+  /**
+   * Ways to sign up when self sign-up is off: each says whether this sign-up may go ahead, such as one carrying a
+   * pending invitation for the same address (feature 005, FR-004).
+   */
+  signUpChecks: ((input: { email: string; headers: Headers | undefined }) => Promise<boolean>)[];
   /** Conditions for entering an org beyond an active membership, such as an SSO session (US6). */
   orgEntryChecks: ((input: OrgEntryInput) => Promise<"ok" | "sso-required">)[];
   /** Where an org's SSO sign-in starts, for SSO_REQUIRED responses (US6). */

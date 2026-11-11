@@ -3,6 +3,7 @@ package authz
 import (
 	"encoding/json"
 	"sort"
+	"strings"
 
 	"github.com/cedar-policy/cedar-go"
 	"github.com/cedar-policy/cedar-go/types"
@@ -55,6 +56,23 @@ func (s *snapshot) locationProblem(in loadInput) string {
 		return "outside-credential-app"
 	}
 	return ""
+}
+
+// moduleProblem is feature 005's enablement gate (src/server/authz/loader.ts): a module's action on a resource in an
+// App where the module isn't on is not found. Org-level resources and platform actions aren't gated.
+func (s *snapshot) moduleProblem(in loadInput) string {
+	app := in.Resource.AppID
+	if app == "" {
+		return ""
+	}
+	module, _, found := strings.Cut(in.Action, ":")
+	if !found || module == "platform" || module == "" {
+		return ""
+	}
+	if s.appModules[app][module] {
+		return ""
+	}
+	return "module-off"
 }
 
 // holdings are loader steps 2 to 4: the roles that apply to the principal where the resource is.
@@ -257,7 +275,7 @@ type outcome struct {
 
 // decide runs the loader and Cedar for one request. A policy that errors fails closed, as in the console.
 func (s *snapshot) decide(in loadInput) outcome {
-	if s.locationProblem(in) != "" {
+	if s.locationProblem(in) != "" || s.moduleProblem(in) != "" {
 		return outcome{Decision: "not-found"}
 	}
 	l := s.load(in, true)

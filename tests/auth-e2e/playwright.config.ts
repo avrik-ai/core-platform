@@ -57,6 +57,8 @@ export default defineConfig({
       // The mock identity provider that sso.spec.ts starts on this port.
       CORE_PLATFORM_TRUSTED_ORIGINS: `http://127.0.0.1:${IDP_PORT}`,
       CORE_PLATFORM_GITHUB_CLIENT_SECRET: "auth-e2e-github-secret",
+      // Creating orgs from the console is on for these tests (005 FR-022a); tests/db/directory covers it off.
+      ALLOW_ORG_CREATION: "1",
       NEXT_TELEMETRY_DISABLED: "1",
     },
   },

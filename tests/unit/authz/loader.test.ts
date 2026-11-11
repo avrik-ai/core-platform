@@ -5,7 +5,13 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { holdingsFor, type LoadInput, loadRequest, locationProblem } from "../../../src/server/authz/loader.ts";
+import {
+  holdingsFor,
+  type LoadInput,
+  loadRequest,
+  locationProblem,
+  moduleProblem,
+} from "../../../src/server/authz/loader.ts";
 import type { PermissionRule } from "../../../src/server/authz/rules.ts";
 import { buildDefinition } from "../../../src/server/authz/schema.ts";
 import { indexBundle } from "../../../src/server/authz/snapshot.ts";
@@ -101,6 +107,15 @@ describe("entity loader", () => {
     expect(roleIds({ type: "service_account", id: ids.serviceAccount("disabled") }, "a")).toEqual([]);
     expect(roleIds(user("suspended"), "a")).toEqual([]);
     expect(roleIds(user("u5"), "gone")).toEqual([]);
+  });
+
+  it("refuses a module's actions in an App where the module is off, and only those (feature 005)", () => {
+    const off = indexBundle(scenarioBundle(definition, { ...scenario, modulesOff: ["b"] }));
+    expect(moduleProblem(off, "demo:project:read", ids.app("a"))).toBeNull();
+    expect(moduleProblem(off, "demo:project:read", ids.app("b"))).toBe("module-off");
+    expect(moduleProblem(off, "demo:project:read", null)).toBeNull();
+    expect(moduleProblem(off, "platform:app:read", ids.app("b"))).toBeNull();
+    expect(moduleProblem(off, "paid:report:read", ids.app("a"))).toBe("module-off");
   });
 
   it("refuses resources outside the org, a removed App, another App than the request's or the credential's", () => {

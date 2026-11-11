@@ -108,6 +108,10 @@ export async function seedCommand(db: CorePlatformDatabase, context: DbCliContex
     const { seedAuthorization } = await import("./authz-cli.ts");
     if ((await seedAuthorization(db as never)) === "assigned")
       context.log(`Gave ${DEMO.email} the Org Owner role in "${DEMO.orgSlug}"`);
+    // Feature 005: every installed module on in the demo App.
+    const { seedModules } = await import("./directory-cli.ts");
+    const enabled = await seedModules(db as never);
+    if (enabled > 0) context.log(`Turned on ${enabled} installed module(s) in "${DEMO.appSlug}"`);
     return EXIT_CODES.ok;
   } catch (error) {
     if (error instanceof SeedRefusedError) {

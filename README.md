@@ -132,6 +132,7 @@ handlers, the options, SSO and SCIM setup with the CLI, and verifying tokens in 
 | `cd go && go test ./...` | The Go verifier and authorizer, which need Go 1.26 or later |
 | `UPDATE_AUTHZ_FIXTURES=1 pnpm test:db tests/db/authz/fixtures.test.ts` | Regenerate the shared authorization fixtures |
 | `pnpm core-platform authz …` | The authorization operator CLI (docs/authz.md) |
+| `pnpm core-platform org …`, `pnpm core-platform apps enable-module …` | The org and App operator CLI: create and restore orgs, housekeeping, turn modules on in Apps (docs/directory.md) |
 
 
 ## Authorization
@@ -141,6 +142,14 @@ server: `requireAccess()`, `authorizeRequest()` and `getAccess()` protect pages,
 audited. Modules declare their actions with `defineModuleAuthorization()`. The Roles, Permission sets, Policy
 simulator and Effective permissions screens are in `@avrik/core-platform/platform`, and the `go/authz` package makes
 the same decisions in Go backends. [docs/authz.md](docs/authz.md) covers setup, the builder, the CLI and backends.
+
+
+## Orgs, users, teams and Apps
+
+`createCorePlatformDirectory()` in `@avrik/core-platform/server` lets orgs run themselves: invitations with roles,
+members, teams, Apps with their members and modules, org settings and scheduled deletion, and each person's own
+Settings. The screens and the org and App switchers are in `@avrik/core-platform/platform`.
+[docs/directory.md](docs/directory.md) covers setup, the screens and the CLI.
 
 ## Brand setup
 

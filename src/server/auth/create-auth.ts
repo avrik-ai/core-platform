@@ -109,6 +109,7 @@ function buildParts(environment: AuthEnvironment): AuthParts {
     options: [],
     databaseHooks: { userCreateBefore: [], userCreateAfter: [], sessionCreateBefore: [], sessionCreateAfter: [] },
     apiRoutes: [],
+    signUpChecks: [],
     orgEntryChecks: [],
     ssoUrlFor: async () => null,
     credentialResolvers: [],

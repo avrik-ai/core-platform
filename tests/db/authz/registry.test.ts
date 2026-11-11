@@ -64,6 +64,10 @@ describe("module registry and built-ins", () => {
     const withExtra = createTestAuthz(database(), { modules: [demoModule, extra] });
     await withExtra.authz.syncBuiltIns();
     const { org, user, appA } = await world();
+    // The module must be on in the App for its actions to apply there (feature 005's enablement gate).
+    await database().query(`update core_platform.apps set enabled_modules = '["demo", "extra"]' where id = $1`, [
+      appA.id,
+    ]);
     await assign({ org: org.id, role: builtInRole("platform:org-owner"), user: user.id });
     const stored = await storeSet(database, withExtra.authz, org.id, {
       name: "Widgets",

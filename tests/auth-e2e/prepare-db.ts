@@ -9,7 +9,7 @@ import pg from "pg";
 import { migrateCorePlatform } from "../../src/db/migrate";
 import { syncBuiltIns } from "../../src/server/authz/builtins";
 import { buildDefinition } from "../../src/server/authz/schema";
-import { demoModule } from "../auth-app/lib/demo-module";
+import { demoModule, paidModule } from "../auth-app/lib/demo-module";
 import { writeFileSync } from "node:fs";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
@@ -27,7 +27,7 @@ await client.end();
 const pool = new pg.Pool({ connectionString: url.toString(), max: 2 });
 await migrateCorePlatform(drizzle(pool));
 // The deploy step products run after migrating (docs/authz.md): the built-in roles for the console's modules.
-await syncBuiltIns(drizzle(pool) as never, buildDefinition([demoModule]));
+await syncBuiltIns(drizzle(pool) as never, buildDefinition([demoModule, paidModule]));
 await pool.end();
 
 if (process.env.CORE_PLATFORM_MAIL_FILE) writeFileSync(process.env.CORE_PLATFORM_MAIL_FILE, "");

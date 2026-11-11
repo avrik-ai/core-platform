@@ -21,6 +21,7 @@ import {
   type LocatedResource,
   loadRequest,
   locationProblem,
+  moduleProblem,
 } from "./loader";
 import { type PermissionRule, ruleSchema } from "./rules";
 import { actionsInGroup } from "./schema";
@@ -141,7 +142,7 @@ export async function simulate(
     action: input.action,
     resource: located,
   };
-  if (!locationProblem(target.snapshot, loadInput)) {
+  if (!locationProblem(target.snapshot, loadInput) && !moduleProblem(target.snapshot, input.action, located.appId)) {
     const loaded = loadRequest(target.snapshot, loadInput);
     const result = decide(loaded.sliceKey, loaded.policies, loaded.request);
     allowed = result.allowed && result.errors.length === 0;
@@ -206,9 +207,31 @@ export async function effectivePermissions(
   access: Access,
   input: { principal: PrincipalRef; appId: string | null; module?: string },
 ): Promise<EffectivePermissions> {
+  await requireAllowed(actorFor(access), "platform:policy:read");
+  return effectiveFor(access, input);
+}
+
+/**
+ * The caller's own effective permissions, for Settings › My access (feature 005, FR-026). A person's own records need
+ * no Cedar check (constitution Principle II v1.4.0); anyone else's go through effectivePermissions.
+ */
+export async function ownEffectivePermissions(
+  access: Access,
+  input: { appId: string | null; module?: string },
+): Promise<EffectivePermissions> {
+  const principal: PrincipalRef =
+    access.identity.principal.type === "user"
+      ? { type: "user", id: access.identity.principal.userId }
+      : { type: "service_account", id: access.identity.principal.serviceAccountId };
+  return effectiveFor(access, { ...input, principal });
+}
+
+async function effectiveFor(
+  access: Access,
+  input: { principal: PrincipalRef; appId: string | null; module?: string },
+): Promise<EffectivePermissions> {
   const actor = actorFor(access);
   const orgId = orgOf(actor);
-  await requireAllowed(actor, "platform:policy:read");
   const { internals } = accessContext(access);
   const { definition } = internals;
   await ensureReady(internals);
@@ -238,7 +261,8 @@ export async function effectivePermissions(
 
   const check = (action: string, resource: LocatedResource) => {
     const loadInput = { principal: target.principal, credentialAppId: null, requestAppId: null, action, resource };
-    if (locationProblem(target.snapshot, loadInput)) return false;
+    if (locationProblem(target.snapshot, loadInput) || moduleProblem(target.snapshot, action, resource.appId))
+      return false;
     const loaded = loadRequest(target.snapshot, loadInput);
     const result = decide(loaded.sliceKey, loaded.policies, loaded.request);
     return result.allowed && result.errors.length === 0;

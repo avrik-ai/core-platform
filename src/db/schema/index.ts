@@ -4,6 +4,7 @@ import { apps, cloudAccounts, entitlements } from "./apps";
 import { auditLog } from "./audit";
 import { accounts, jwks, rateLimits, sessions, signInFailures, verifications } from "./auth";
 import { authzVersions, backendCredentials, permissionSets, permissionSetVersions, rolePermissionSets } from "./authz";
+import { images, invitations } from "./directory";
 import { orgMembers, orgs, users } from "./identity";
 import { moduleRegistry } from "./modules";
 import {
@@ -30,6 +31,8 @@ export {
   backendCredentials,
   cloudAccounts,
   entitlements,
+  images,
+  invitations,
   jwks,
   moduleRegistry,
   orgDomains,
@@ -93,5 +96,7 @@ export type Session = typeof sessions.$inferSelect;
 export type Account = typeof accounts.$inferSelect;
 export type OrgDomain = typeof orgDomains.$inferSelect;
 export type SsoProvider = typeof ssoProviders.$inferSelect;
+export type Invitation = typeof invitations.$inferSelect;
+export type Image = typeof images.$inferSelect;
 export type ModuleRegistryEntry = typeof moduleRegistry.$inferSelect;
 export type NewModuleRegistryEntry = typeof moduleRegistry.$inferInsert;

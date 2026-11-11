@@ -34,16 +34,36 @@ export type AdminContext = {
   resolveTxt?: ((name: string) => Promise<string[][]>) | undefined;
 };
 
-/** "stale", "escalation" and "lockout" come from feature 004's authorization functions. */
-export type AdminErrorCode = "not-found" | "sso-required" | "invalid" | "taken" | "stale" | "escalation" | "lockout";
+/**
+ * "stale", "escalation" and "lockout" come from feature 004's authorization functions; "limit" (too many invitations or
+ * orgs) and "managed" (records the identity provider manages) from feature 005's.
+ */
+export type AdminErrorCode =
+  | "not-found"
+  | "sso-required"
+  | "invalid"
+  | "taken"
+  | "stale"
+  | "escalation"
+  | "lockout"
+  | "limit"
+  | "managed";
 
 /** A refused admin action. "not-found" is also the answer for another org's record (constitution Principle II). */
 export class CorePlatformAdminError extends Error {
   constructor(
     readonly code: AdminErrorCode,
     message: string,
-    /** Plain-language problems ("invalid"), or the actions and scopes an admin lacks ("escalation"). */
-    readonly detail?: { problems?: string[]; missing?: { action: string; scope: string }[] },
+    /**
+     * Plain-language problems ("invalid"), per-field messages for forms ("invalid"), the actions and scopes an admin
+     * lacks ("escalation"), or the field that's already in use ("taken").
+     */
+    readonly detail?: {
+      problems?: string[];
+      fields?: { path: string; message: string }[];
+      missing?: { action: string; scope: string }[];
+      field?: string;
+    },
   ) {
     super(message);
     this.name = "CorePlatformAdminError";

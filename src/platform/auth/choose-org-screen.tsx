@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "../../ui/index";
 import { AuthLayout } from "./auth-layout";
 import { type AuthScreenProps, errorMessage, safePath, screenPaths, searchParam } from "./client";
-import { ErrorAlert } from "./form-parts";
+import { ErrorAlert, OrgUnavailableNotice } from "./form-parts";
 import { NoOrgMessage } from "./no-org-screen";
 
 type Org = { id: string; name: string; slug: string; current: boolean };
@@ -78,6 +78,7 @@ export function ChooseOrgScreen(props: AuthScreenProps) {
 
   return (
     <AuthLayout title="Choose an organization" description="You can switch at any time.">
+      <OrgUnavailableNotice />
       <ErrorAlert message={error} />
       {ssoUrl && (
         <Button className="w-full" onClick={() => window.location.assign(ssoUrl)}>
