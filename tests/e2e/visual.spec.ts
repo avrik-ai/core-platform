@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { catalog, REFERENCE_SCREENS, SAMPLE_BRANDS } from "./support/catalog";
+import { ALL_BRANDS, catalog, REFERENCE_SCREENS } from "./support/catalog";
 import { setBrand, setMode, waitForHydration } from "./support/helpers";
 
 // Run in the pinned Playwright container, on Chromium only, because font rendering differs across hosts (R19).
@@ -8,7 +8,14 @@ test.skip(({ browserName }) => browserName !== "chromium", "Visual snapshots run
 test.skip(() => !process.env.VISUAL, "Run with VISUAL=1 in the Playwright container.");
 
 const MODES = ["light", "dark"] as const;
-const WIDGETS = catalog.filter((entry) => entry.kind === "widget");
+
+/** The shell with a Notes page, the sign-in page, a Settings screen, and the Admin Users screen. */
+const BRAND_VIEWS = [
+  { id: "console-notes", path: "/console" },
+  { id: "sign-in", path: "/screens/sign-in" },
+  { id: "settings", path: "/console?view=settings" },
+  { id: "users", path: "/screens/users" },
+] as const;
 
 async function capture(page: Page, name: string) {
   await waitForHydration(page);
@@ -32,21 +39,14 @@ for (const mode of MODES) {
       await capture(page, `default-${mode}-screen-${screen.id}`);
     });
   }
-  for (const brand of SAMPLE_BRANDS) {
-    for (const entry of WIDGETS) {
-      test(`${brand} ${entry.slug} ${mode}`, async ({ page, context, baseURL }) => {
-        await setBrand(context, brand, baseURL as string);
+  // Four views per brand and mode, 48 in all (feature 007, research R17).
+  for (const brand of ALL_BRANDS) {
+    for (const view of BRAND_VIEWS) {
+      test(`brand ${brand} ${view.id} ${mode}`, async ({ page, context, baseURL }) => {
+        if (brand !== "default") await setBrand(context, brand, baseURL as string);
         await setMode(page, mode);
-        await page.goto(`/components/${entry.slug}`);
-        await capture(page, `${brand}-${mode}-${entry.slug}`);
-      });
-    }
-    for (const screen of REFERENCE_SCREENS) {
-      test(`${brand} screen ${screen.id} ${mode}`, async ({ page, context, baseURL }) => {
-        await setBrand(context, brand, baseURL as string);
-        await setMode(page, mode);
-        await page.goto(screen.path);
-        await capture(page, `${brand}-${mode}-screen-${screen.id}`);
+        await page.goto(view.path);
+        await capture(page, `brand-${brand}-${mode}-${view.id}`);
       });
     }
   }

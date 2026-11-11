@@ -10,7 +10,7 @@
  * The snapshot has no git history, so jobs get CORE_PLATFORM_GIT_DIR pointing at this repository's .git, for checks
  * that compare with main or with released tags.
  *
- * Usage: node scripts/ci-local.ts [--only=check,changeset,db,go,consumer,e2e,auth-e2e,visual,clean-checkout]
+ * Usage: node scripts/ci-local.ts [--only=check,changeset,db,go,consumer,e2e,auth-e2e,console-e2e,console-timings,visual,clean-checkout]
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -37,6 +37,9 @@ export const JOB_NAMES = [
   "consumer",
   "e2e",
   "auth-e2e",
+  "console-e2e",
+  // The console's timing targets (SC-004, SC-006), alone, so the other tests don't skew them.
+  "console-timings",
   "visual",
   "clean-checkout",
 ] as const;
@@ -55,6 +58,8 @@ const CONTAINER_JOBS: Partial<Record<JobName, string>> = {
   consumer: "pnpm test:consumer",
   e2e: "pnpm test:e2e --pass-with-no-tests",
   "auth-e2e": "pnpm test:auth-e2e",
+  "console-e2e": "pnpm test:console-e2e",
+  "console-timings": "CONSOLE_E2E_TIMINGS=1 pnpm test:console-e2e --project=chromium tests/console-e2e/timings.spec.ts",
   visual: "VISUAL=1 pnpm test:e2e --project=chromium tests/e2e/visual.spec.ts",
 };
 
@@ -250,16 +255,20 @@ function runContainerJobs(jobs: JobName[], copy: string, logPath: string, docker
   });
 }
 
+/** The jobs that run in the Playwright container next to a Postgres container. */
+const DATABASE_E2E_JOBS = ["auth-e2e", "console-e2e", "console-timings"] as const;
+type DatabaseE2eJob = (typeof DATABASE_E2E_JOBS)[number];
+
 /**
- * The authentication E2E tests need a real database, so the Playwright container joins a private network with a
- * Postgres container (research R18).
+ * The authentication and console E2E tests need a real database, so the Playwright container joins a private network
+ * with a Postgres container (003 research R18, 007 research R18).
  */
-async function runAuthE2eJob(copy: string, logPath: string): Promise<JobResult> {
-  const name = `core-platform-ci-auth-${process.pid}`;
+async function runDatabaseE2eJob(job: DatabaseE2eJob, copy: string, logPath: string): Promise<JobResult> {
+  const name = `core-platform-ci-${job}-${process.pid}`;
   const docker = (args: string[]) => runLogged("docker", args, root, logPath);
   try {
     if (docker(["network", "create", name]) !== 0) {
-      return { job: "auth-e2e", passed: false, seconds: 0, note: "couldn't create a Docker network" };
+      return { job, passed: false, seconds: 0, note: "couldn't create a Docker network" };
     }
     const started =
       docker([
@@ -278,32 +287,55 @@ async function runAuthE2eJob(copy: string, logPath: string): Promise<JobResult> 
       ready = spawnSync("docker", ["exec", `${name}-db`, "pg_isready", "-U", "postgres"]).status === 0;
       if (!ready) await new Promise((done) => setTimeout(done, 1000));
     }
-    if (!ready) return { job: "auth-e2e", passed: false, seconds: 0, note: "Postgres didn't start" };
-    const [result] = runContainerJobs(["auth-e2e"], copy, logPath, [
+    if (!ready) return { job, passed: false, seconds: 0, note: "Postgres didn't start" };
+    const [result] = runContainerJobs([job], copy, logPath, [
       "--network",
       name,
       "--env",
       `DATABASE_URL=postgres://postgres:postgres@${name}-db:5432/postgres`,
     ]);
-    return result ?? { job: "auth-e2e", passed: false, seconds: 0, note: "the job didn't run; see the log" };
+    return result ?? { job, passed: false, seconds: 0, note: "the job didn't run; see the log" };
   } finally {
     spawnSync("docker", ["rm", "--force", `${name}-db`]);
     spawnSync("docker", ["network", "rm", name]);
   }
 }
 
+/** The one-off tasks `docker compose up` must finish cleanly, in order (constitution Principle VII, feature 007 R16). */
+export const CLEAN_CHECKOUT_TASKS = ["migrate", "migrate-notes", "seed", "seed-example"] as const;
+
+/** Signs in to the seeded console as the development admin, and opens a Notes page (feature 007, SC-005). */
+export async function consoleSignInCheck(base: string): Promise<{ passed: boolean; note?: string }> {
+  const signIn = await fetch(`${base}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: base },
+    body: JSON.stringify({ email: "admin@example.com", password: "core-platform-dev" }),
+  });
+  if (!signIn.ok) return { passed: false, note: `signing in to the console returned ${signIn.status}` };
+  const cookie = signIn.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  const page = await fetch(`${base}/demo/sales/notes/notes`, { headers: { cookie }, redirect: "manual" });
+  return page.status === 200
+    ? { passed: true }
+    : { passed: false, note: `the console's Notes page returned ${page.status}` };
+}
+
 async function runCleanCheckoutJob(copy: string, logPath: string) {
   const compose = (args: string[]) => runLogged("docker", ["compose", "-p", COMPOSE_PROJECT, ...args], copy, logPath);
   try {
     if (compose(["up", "--build", "--detach", "--wait", "--wait-timeout", "300"]) !== 0) {
-      return { passed: false, note: "docker compose up failed; are ports 3000 and 5432 free?" };
+      return { passed: false, note: "docker compose up failed; are ports 3000, 3001 and 5432 free?" };
     }
-    const response = await fetch("http://localhost:3000/components/button");
+    const response = await fetch("http://localhost:3001/components/button");
     if (!response.ok) return { passed: false, note: `the playground returned ${response.status}` };
     // The one-off tasks finished, and the demo data is there (FR-034, SC-008). `up --wait` can return while seed is
-    // still running, and a running container reports exit code 0, so wait for both tasks to exit first.
-    if (compose(["wait", "migrate", "seed"]) !== 0)
-      return { passed: false, note: "migrate or seed didn't finish cleanly" };
+    // still running, and a running container reports exit code 0, so wait for the tasks to exit first.
+    if (compose(["wait", "migrate", "migrate-notes", "seed", "seed-example"]) !== 0)
+      return { passed: false, note: "a migrate or seed task didn't finish cleanly" };
+    const signedIn = await consoleSignInCheck("http://localhost:3000");
+    if (!signedIn.passed) return signedIn;
     const exits = spawnSync(
       "docker",
       ["compose", "-p", COMPOSE_PROJECT, "ps", "-a", "--format", "{{.Service}} {{.ExitCode}}"],
@@ -312,7 +344,7 @@ async function runCleanCheckoutJob(copy: string, logPath: string) {
         encoding: "utf8",
       },
     ).stdout;
-    for (const task of ["migrate", "seed"]) {
+    for (const task of CLEAN_CHECKOUT_TASKS) {
       if (!new RegExp(`^${task} 0$`, "m").test(exits)) return { passed: false, note: `${task} didn't finish cleanly` };
     }
     const orgs = spawnSync(
@@ -335,7 +367,7 @@ async function runCleanCheckoutJob(copy: string, logPath: string) {
       { cwd: copy, encoding: "utf8" },
     ).stdout;
     return orgs.split("\n").includes("demo")
-      ? { passed: true, note: "playground up, database migrated and seeded" }
+      ? { passed: true, note: "console signed in, playground up, database migrated and seeded" }
       : { passed: false, note: "the demo org wasn't seeded" };
   } finally {
     compose(["down", "--rmi", "local", "--volumes"]);
@@ -388,7 +420,7 @@ async function main() {
       }
       if (jobs.includes("go")) await timed("go", () => runGoJob(hostCopy, join(logs, "go.log")));
     }
-    const inContainer = jobs.filter((job) => CONTAINER_JOBS[job] && job !== "auth-e2e");
+    const inContainer = jobs.filter((job) => CONTAINER_JOBS[job] && !DATABASE_E2E_JOBS.includes(job as DatabaseE2eJob));
     if (inContainer.length > 0) {
       console.log(`\n▶ ${inContainer.join(", ")} (in the Playwright container)`);
       for (const result of runContainerJobs(inContainer, copy, join(logs, "container.log"))) {
@@ -398,12 +430,13 @@ async function main() {
         );
       }
     }
-    if (jobs.includes("auth-e2e")) {
-      console.log("\n▶ auth-e2e (in the Playwright container, with Postgres)");
-      const result = await runAuthE2eJob(copy, join(logs, "auth-e2e.log"));
+    for (const job of DATABASE_E2E_JOBS) {
+      if (!jobs.includes(job)) continue;
+      console.log(`\n▶ ${job} (in the Playwright container, with Postgres)`);
+      const result = await runDatabaseE2eJob(job, copy, join(logs, `${job}.log`));
       results.push(result);
       console.log(
-        `  auth-e2e: ${result.passed ? "passed" : "FAILED"} in ${result.seconds}s${result.note ? ` (${result.note})` : ""}`,
+        `  ${job}: ${result.passed ? "passed" : "FAILED"} in ${result.seconds}s${result.note ? ` (${result.note})` : ""}`,
       );
     }
     if (jobs.includes("clean-checkout")) {

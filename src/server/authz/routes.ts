@@ -13,7 +13,7 @@ import { serviceAccounts } from "../../db/schema/access";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { teams } from "../../db/schema/teams";
 import { CorePlatformAdminError } from "../auth/admin";
-import { authenticateRequest, unauthenticated } from "../auth/identity";
+import { authenticateRequest, type RequestIdentity, unauthenticated } from "../auth/identity";
 import { internalsOf } from "../auth/internals";
 import { type Access, createAccess, notFoundResponse } from "./access";
 import { actorFor, assignRole, listAssignments, type PrincipalRef, requireAllowed, unassignRole } from "./admin";
@@ -38,6 +38,7 @@ import { verifyBackendCredential } from "./backend-credentials";
 import type { ResourceRef } from "./declarations";
 import { effectivePermissions, simulate } from "./explain";
 import type { AuthzInternals, AuthzRoute } from "./internals";
+import { orgChanged } from "./org-changed";
 import { loadBundle, readVersions } from "./snapshot";
 
 type Handler = (input: {
@@ -112,6 +113,8 @@ export function originAllowed(internals: AuthzInternals, request: Request): bool
   return allowed.includes(origin);
 }
 
+export { ORG_HEADER, orgChanged } from "./org-changed";
+
 /** A route that needs a signed-in caller with a current org. */
 export function route(internals: AuthzInternals, method: string, path: string, handler: Handler): AuthzRoute {
   return {
@@ -121,6 +124,8 @@ export function route(internals: AuthzInternals, method: string, path: string, h
       const identity = await authenticateRequest(internals.auth, request);
       if (!identity) return unauthenticated();
       if (!originAllowed(internals, request)) return json({ error: "forbidden_origin" }, 403);
+      const changed = orgChanged(identity, request);
+      if (changed) return changed;
       if (!identity.orgId) return notFoundResponse();
       const url = new URL(request.url);
       const access = createAccess(internals, identity, {});

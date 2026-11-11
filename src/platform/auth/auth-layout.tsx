@@ -15,14 +15,19 @@ export function AuthLayout({
   description?: string;
   children?: ReactNode;
 }) {
-  const { name } = useBrand();
+  const { name, tagline, links } = useBrand();
+  const legal = [
+    ...(links?.terms ? [{ label: "Terms", href: links.terms }] : []),
+    ...(links?.privacy ? [{ label: "Privacy", href: links.privacy }] : []),
+    ...(links?.support ? [{ label: "Support", href: links.support }] : []),
+  ];
   return (
     <main>
       <div className="grid h-dvh justify-center p-2 lg:grid-cols-2">
         <div className="bg-primary relative order-2 hidden h-full rounded-3xl lg:flex">
           <div className="text-primary-foreground absolute top-10 space-y-1 px-10">
             <p className="text-2xl font-medium">{name}</p>
-            <p className="text-sm">One sign-in for every module.</p>
+            <p className="text-sm">{tagline ?? "One sign-in for every module."}</p>
           </div>
           <div className="absolute bottom-10 flex w-full justify-between px-10">
             <div className="text-primary-foreground flex-1 space-y-1">
@@ -51,6 +56,15 @@ export function AuthLayout({
               </div>
             )}
           </div>
+          {legal.length > 0 ? (
+            <nav aria-label="Legal" className="text-muted-foreground absolute bottom-5 left-10 flex gap-4 text-xs">
+              {legal.map((link) => (
+                <a key={link.href} href={link.href} className="underline-offset-4 hover:underline">
+                  {link.label}
+                </a>
+              ))}
+            </nav>
+          ) : null}
         </div>
       </div>
     </main>

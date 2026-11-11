@@ -35,7 +35,8 @@ describe("checking cloud accounts", () => {
   const worlds = cloudWorlds(database, () => setup);
 
   beforeAll(async () => {
-    setup = createTestCloud(database());
+    // Org-relative, as createConsole mounts it (feature 007), so the email's link names the org.
+    setup = createTestCloud(database(), { paths: { accounts: "/{org}/admin/cloud/accounts" } });
     await setup.authz.syncBuiltIns();
   });
 
@@ -193,6 +194,7 @@ describe("checking cloud accounts", () => {
     const failures = setup.mail.sent.slice(before);
     expect(failures.map((mail) => mail.to).sort()).toEqual([String(cloudAdmin.email), String(owner.email)].sort());
     expect(failures[0]?.subject).toMatch(/Prod stopped working/);
+    expect(failures[0]?.text).toContain(`/${org.slug}/admin/cloud/accounts`);
     expect(failures.some((mail) => mail.to === appLevel.email || mail.to === suspended.email)).toBe(false);
 
     setup.simulator.setRole(roleArn(account), { kind: "ok" });

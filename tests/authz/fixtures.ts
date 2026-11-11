@@ -50,6 +50,7 @@ export function scenarioBundle(definition: AuthzDefinition, scenario: Scenario):
         .map((key) => [ids.app(key), (scenario.modulesOff ?? []).includes(key) ? [] : ["demo"]] as const)
         .sort(([a], [b]) => a.localeCompare(b)),
     ),
+    ...(scenario.paid ? { paidModules: ["demo"], entitlements: scenario.paid.entitlements } : {}),
     disabled: {
       users: (scenario.disabled?.users ?? []).map(ids.user).sort(),
       apps: (scenario.disabled?.apps ?? []).map(ids.app).sort(),

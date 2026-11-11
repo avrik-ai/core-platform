@@ -81,6 +81,8 @@ export const orgs = corePlatform.table(
     cloudDefaultRegion: text("cloud_default_region"),
     /** The modules new templates include; NULL means the modules the org is entitled to (FR-023). */
     cloudTemplateModules: text("cloud_template_modules").array(),
+    /** The org's accent color, "#rrggbb", applied when the console's brand allows org customization (feature 007). */
+    accentColor: text("accent_color"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
@@ -94,6 +96,7 @@ export const orgs = corePlatform.table(
       sql`${t.cloudDefaultRegion} is null or ${t.cloudDefaultRegion} ~ ${sql.raw(`'${CLOUD_REGION_PATTERN}'`)}`,
     ),
     check("orgs_restorable_only_removed", sql`${t.restorableUntil} is null or ${t.removedAt} is not null`),
+    check("orgs_accent_color_valid", sql`${t.accentColor} is null or ${t.accentColor} ~ '^#[0-9a-f]{6}$'`),
     index("orgs_restorable_slug_idx").on(t.slug).where(sql`${t.restorableUntil} is not null`),
     slugCheck("orgs_slug_valid", t.slug),
     oneOfCheck("orgs_edition_allowed", t.edition, ORG_EDITIONS),

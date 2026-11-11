@@ -69,16 +69,16 @@ test("switching brand keeps the current page and scroll position", async ({ page
   const before = await page.evaluate(() => window.scrollY);
 
   await page.getByRole("combobox", { name: "Brand" }).click();
-  await page.getByRole("option", { name: "Soft Pop" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-brand", "soft-pop");
+  await page.getByRole("option", { name: "CloudOps (placeholder)" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-brand", "cloudops");
   await expect(page).toHaveURL(/\/components\/button$/);
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
 });
 
 test("a saved brand applies from the server render", async ({ page, context, baseURL }) => {
-  await setBrand(context, "tangerine", baseURL as string);
+  await setBrand(context, "insights", baseURL as string);
   const response = await page.goto("/components/button");
-  expect(await response?.text()).toContain('data-brand="tangerine"');
+  expect(await response?.text()).toContain('data-brand="insights"');
 });
 
 test("an unknown brand cookie falls back to the default brand", async ({ page, context, baseURL }) => {

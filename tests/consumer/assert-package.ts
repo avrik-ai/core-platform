@@ -76,6 +76,26 @@ export function assertNoCedarInBrowser(consumer: string) {
   console.log("assert-package: no browser chunk includes cedar-wasm");
 }
 
+/**
+ * A client component importing ./platform must not pull server-only into the browser (feature 007, T087). Next.js
+ * fails such a build already; this also catches a chunk that bundles the module some other way.
+ */
+export function assertNoServerOnlyInBrowser(consumer: string) {
+  const offending: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (readFileSync(path, "utf8").includes("cannot be imported from a Client Component module")) {
+        offending.push(path);
+      }
+    }
+  };
+  walk(join(consumer, ".next/static"));
+  if (offending.length > 0) throw new Error(`Browser chunks include server-only:\n${offending.join("\n")}`);
+  console.log("assert-package: no browser chunk includes server-only");
+}
+
 if (import.meta.main) {
   const [tarball, consumer] = process.argv.slice(2);
   if (!tarball) throw new Error("Usage: assert-package.ts <tarball> [built-consumer-directory]");

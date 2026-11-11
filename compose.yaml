@@ -1,7 +1,9 @@
 # `docker compose up` runs, with no other setup (constitution Principle VII):
-# - Postgres with the platform's schema, migrated and seeded with a demo org, App and admin user, as one-off tasks.
-#   Seed data is for development only; nothing else sets CORE_PLATFORM_ALLOW_SEED.
-# - The playground on http://localhost:3000. It uses mock data only and doesn't connect to the database.
+# - Postgres, migrated (the platform first, then the example notes module) and seeded with a demo org, Apps and an
+#   admin user, as one-off tasks. Seed data is for development only; nothing else sets CORE_PLATFORM_ALLOW_SEED.
+# - The reference console on http://localhost:3000. Sign in as admin@example.com with the development password
+#   core-platform-dev, which only the seed-example task sets.
+# - The playground on http://localhost:3001. It uses mock data only and doesn't connect to the database.
 # Postgres listens on localhost:5432; set CORE_PLATFORM_DB_PORT to use another port.
 
 # One image, built once by the playground service and reused by the one-off tasks. Building it from several services
@@ -37,6 +39,17 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # The example notes module's own schema, after the platform's (docs/database.md, "Deploying").
+  migrate-notes:
+    <<: *app
+    command: [ "pnpm", "example:migrate" ]
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/core_platform
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   seed:
     <<: *app
     command: [ "pnpm", "core-platform", "seed" ]
@@ -44,18 +57,57 @@ services:
       DATABASE_URL: postgres://postgres:postgres@db:5432/core_platform
       CORE_PLATFORM_ALLOW_SEED: "true"
     depends_on:
-      migrate:
+      migrate-notes:
         condition: service_completed_successfully
     restart: "no"
+
+  seed-example:
+    <<: *app
+    command: [ "pnpm", "example:seed" ]
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/core_platform
+      CORE_PLATFORM_ALLOW_SEED: "true"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    restart: "no"
+
+  console:
+    <<: *app
+    command: [ "pnpm", "console:start" ]
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/core_platform
+      CORE_PLATFORM_BASE_URL: http://localhost:3000
+      # Development only; a real deployment sets its own secret.
+      CORE_PLATFORM_AUTH_SECRET: compose-console-secret-for-development-only
+      # Cloud accounts with the simulated provider, which never calls AWS (docs/cloud.md).
+      CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1"
+    ports:
+      - "3000:3000"
+    depends_on:
+      seed-example:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/auth/ok').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
   playground:
     build: .
     image: core-platform-dev:local
+    command: [ "pnpm", "start", "-p", "3001" ]
     ports:
-      - "3000:3000"
+      - "3001:3001"
     healthcheck:
       test:
-        [ "CMD", "node", "-e", "fetch('http://localhost:3000').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))" ]
+        [ "CMD", "node", "-e", "fetch('http://localhost:3001').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))" ]
       interval: 5s
       timeout: 5s
       retries: 30

@@ -12,7 +12,7 @@ import { and, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { policies, roleAssignments, roles, serviceAccounts } from "../../db/schema/access";
-import { apps } from "../../db/schema/apps";
+import { apps, entitlements } from "../../db/schema/apps";
 import { authzVersions, permissionSets, permissionSetVersions, rolePermissionSets } from "../../db/schema/authz";
 import { orgMembers } from "../../db/schema/identity";
 import { teamMembers, teams } from "../../db/schema/teams";
@@ -62,6 +62,13 @@ export type AuthzBundle = {
   apps: string[];
   /** Each live App's enabled modules (feature 005, research R9). A module's actions are denied in other Apps. */
   appModules: Record<string, string[]>;
+  /**
+   * Feature 007 (research R8): modules declared with `license.required`, sorted. Their actions are denied unless the
+   * org holds an unexpired entitlement. Optional: a bundle without it applies no entitlement gate, as its producer did.
+   */
+  paidModules?: string[];
+  /** The org's entitlements: module id → expiry as an ISO time, or null for none. */
+  entitlements?: Record<string, string | null>;
   disabled: { users: string[]; apps: string[]; teams: string[]; serviceAccounts: string[] };
   /** The action hierarchy. */
   actions: { id: string; parents: string[] }[];
@@ -83,6 +90,10 @@ export type OrgSnapshot = {
   disabled: { users: Set<string>; apps: Set<string>; teams: Set<string>; serviceAccounts: Set<string> };
   apps: Set<string>;
   appModules: Map<string, Set<string>>;
+  /** Null when the bundle has no `paidModules`, so no entitlement gate applies. */
+  paidModules: Set<string> | null;
+  /** Module id → expiry in milliseconds, or null for no expiry. */
+  entitlements: Map<string, number | null>;
   actionParents: Map<string, string[]>;
 };
 
@@ -114,6 +125,13 @@ export function indexBundle(bundle: AuthzBundle): OrgSnapshot {
     },
     apps: new Set(bundle.apps),
     appModules: new Map(Object.entries(bundle.appModules ?? {}).map(([app, modules]) => [app, new Set(modules)])),
+    paidModules: bundle.paidModules ? new Set(bundle.paidModules) : null,
+    entitlements: new Map(
+      Object.entries(bundle.entitlements ?? {}).map(([module, expires]) => [
+        module,
+        expires === null ? null : Date.parse(expires),
+      ]),
+    ),
     actionParents: new Map(bundle.actions.map((action) => [action.id, action.parents])),
   };
 }
@@ -219,6 +237,10 @@ export async function loadBundle(
     .select({ userId: orgMembers.userId })
     .from(orgMembers)
     .where(and(eq(orgMembers.orgId, orgId), ne(orgMembers.status, "active")));
+  const entitlementRows = await db
+    .select({ moduleId: entitlements.moduleId, expiresAt: entitlements.expiresAt })
+    .from(entitlements)
+    .where(eq(entitlements.orgId, orgId));
 
   const bundle: AuthzBundle = {
     format: BUNDLE_FORMAT,
@@ -237,6 +259,15 @@ export async function loadBundle(
         .filter((row) => !row.removedAt)
         .sort((a, b) => a.id.localeCompare(b.id))
         .map((row) => [row.id, [...row.enabledModules].sort()]),
+    ),
+    paidModules: [...definition.modules.values()]
+      .filter((module) => module.declaration.license?.required === true)
+      .map((module) => module.id)
+      .sort(),
+    entitlements: Object.fromEntries(
+      entitlementRows
+        .sort((a, b) => a.moduleId.localeCompare(b.moduleId))
+        .map((row) => [row.moduleId, row.expiresAt ? row.expiresAt.toISOString() : null]),
     ),
     disabled: {
       users: inactiveMembers.map((row) => row.userId).sort(),

@@ -21,6 +21,7 @@ import {
   moduleProblem,
   type PrincipalRef,
 } from "./loader";
+import { orgChanged } from "./org-changed";
 import { loadBundle, type OrgSnapshot, readVersions } from "./snapshot";
 import { summarizeRule } from "./summaries";
 
@@ -232,7 +233,13 @@ function resourceLabel(orgId: string, resource: ResourceRef): { type: string; id
   return { type: resource.type, id: String((resource as { id: string }).id) };
 }
 
-export type AccessContext = { internals: AuthzInternals; scope: RequestScope; source: string };
+export type AccessContext = {
+  internals: AuthzInternals;
+  scope: RequestScope;
+  source: string;
+  /** Decides many action and resource pairs as one batch audit record (feature 007's shell). */
+  batch(pairs: { action: string; resource: ResourceRef }[], summaryAction: string): Promise<boolean[]>;
+};
 
 const accessContexts = new WeakMap<Access, AccessContext>();
 
@@ -399,7 +406,7 @@ export function createAccess(
       };
     },
   };
-  accessContexts.set(access, { internals, scope, source });
+  accessContexts.set(access, { internals, scope, source, batch });
   return access;
 }
 
@@ -444,6 +451,8 @@ export async function authorizeRequest(
   const internals = authzInternalsOf(authz);
   const identity = await authenticateRequest(internals.auth, request);
   if (!identity) return unauthenticated();
+  const changed = orgChanged(identity, request);
+  if (changed) return changed;
   if (!identity.orgId) return notFoundResponse();
   const access = createAccess(internals, identity, scope);
   const target = typeof resource === "function" ? await resource(access) : resource;

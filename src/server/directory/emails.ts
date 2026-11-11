@@ -40,3 +40,15 @@ export function deletionScheduledEmail(
     outro: `As an Org Owner, you can cancel it until ${input.restorableUntil.toUTCString()}. After that, only your installation's operator can restore it.`,
   });
 }
+
+/**
+ * The brand for one org's emails: the product's, with the org's accent as the button color when the console allows org
+ * customization (feature 007, FR-031). The org's logo isn't used, because pictures are served through links that expire.
+ */
+export function orgEmailBrand(
+  brand: BrandEmailOptions | undefined,
+  customization: unknown,
+  accentColor: string | null | undefined,
+): BrandEmailOptions | undefined {
+  return customization && accentColor ? { ...brand, primaryColor: accentColor } : brand;
+}

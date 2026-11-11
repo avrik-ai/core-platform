@@ -134,9 +134,14 @@ export async function sendStatusEmail(
     )
     .returning({ id: cloudAccounts.id });
   if (claimed.length === 0) return;
-  const [org] = await internals.db.select({ name: orgs.name }).from(orgs).where(eq(orgs.id, account.orgId));
+  const [org] = await internals.db
+    .select({ name: orgs.name, slug: orgs.slug })
+    .from(orgs)
+    .where(eq(orgs.id, account.orgId));
   const recipients = await cloudAdminRecipients(internals, account.orgId);
-  const url = new URL(internals.accountsPath, internals.environment.baseURL).toString();
+  // "{org}" in the path is the org's slug, for consoles whose addresses start with the org (feature 007).
+  const path = internals.accountsPath.replaceAll("{org}", encodeURIComponent(org?.slug ?? ""));
+  const url = new URL(path, internals.environment.baseURL).toString();
   let failed = 0;
   for (const recipient of recipients) {
     const message =

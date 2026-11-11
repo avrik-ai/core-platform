@@ -28,6 +28,8 @@ describe("scanSource", () => {
     ["drizzle", `import { drizzle } from "drizzle-orm/node-postgres";`],
     ["fetch to a remote URL", `await fetch("https://api.example.com/users");`],
     ["XMLHttpRequest to a remote URL", `xhr.open("GET", "https://api.example.com/users");\nnew XMLHttpRequest();`],
+    ["fetch to a relative API address", `await fetch("/api/core-platform/v1/notes");`],
+    ["fetch to a relative API template", "await fetch(`/api/notes/${id}`);"],
   ])("fails on %s", (_name, source) => {
     expect(scanSource(source)).not.toEqual([]);
   });
@@ -57,5 +59,46 @@ describe("scanPlayground", () => {
 
   it("fails on a forbidden import in a nested file", () => {
     expect(scanPlayground(tree({ "app/(shell)/a/b.tsx": `import "pg";` }))).not.toEqual([]);
+  });
+
+  describe("files under examples/ that the playground imports (feature 007, T077)", () => {
+    const page = `import { NotesTable } from "../../../examples/modules/notes/views/notes-table";\nexport default function P() {}`;
+
+    it("passes a mock-safe view, followed through its own imports", () => {
+      const root = tree({
+        "app/(shell)/console/page.tsx": page,
+        "examples/modules/notes/views/notes-table.tsx": `import { Button } from "@avrik/core-platform/ui";\nimport { x } from "./parts";`,
+        "examples/modules/notes/views/parts.ts": "export const x = 1;",
+      });
+      expect(scanPlayground(root)).toEqual([]);
+    });
+
+    it.each([
+      ["the server entry point", `import { createConsole } from "@avrik/core-platform/server";`],
+      ["pg", `import { Pool } from "pg";`],
+      ["drizzle-orm", `import { eq } from "drizzle-orm";`],
+      ["a use server directive", `"use server";\nexport async function save() {}`],
+      ["a relative API fetch", `export const load = () => fetch("/api/core-platform/v1/notes");`],
+    ])("reports %s in an imported example file", (_name, source) => {
+      const root = tree({
+        "app/(shell)/console/page.tsx": page,
+        "examples/modules/notes/views/notes-table.tsx": source,
+      });
+      expect(scanPlayground(root)).toEqual([
+        expect.objectContaining({ file: join("examples", "modules", "notes", "views", "notes-table.tsx") }),
+      ]);
+    });
+
+    it("reports a problem two imports away, and ignores example files the playground doesn't import", () => {
+      const root = tree({
+        "app/(shell)/console/page.tsx": page,
+        "examples/modules/notes/views/notes-table.tsx": `import { x } from "./parts.ts";`,
+        "examples/modules/notes/views/parts.ts": `import "pg";`,
+        "examples/modules/notes/db/client.ts": `import { Pool } from "pg";`,
+      });
+      expect(scanPlayground(root).map((finding) => finding.file)).toEqual([
+        join("examples", "modules", "notes", "views", "parts.ts"),
+      ]);
+    });
   });
 });

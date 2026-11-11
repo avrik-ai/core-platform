@@ -30,3 +30,6 @@ go/**/*.out
 UPSTREAM.md
 upstream/
 upstream.diff
+
+# Playwright MCP browser sessions
+.playwright-mcp/

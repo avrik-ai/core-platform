@@ -1,0 +1,25 @@
+/*
+ * The Studio brand for the playground (feature 007, research R17). A placeholder until the product has a final brand:
+ * its colors are chosen here, and only the tokens that make it recognizable are set; the rest come from the default
+ * theme. `pnpm core-platform brand check app/_brands/studio.css` passes in both modes.
+ */
+:root[data-brand="studio"] {
+  --radius: 0.5rem;
+  --primary: #6d28d9;
+  --primary-foreground: #ffffff;
+  --ring: #6d28d9;
+  --sidebar-primary: #6d28d9;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #6d28d9;
+  --chart-1: #7c3aed;
+}
+
+.dark:root[data-brand="studio"] {
+  --primary: #a78bfa;
+  --primary-foreground: #1e1033;
+  --ring: #a78bfa;
+  --sidebar-primary: #a78bfa;
+  --sidebar-primary-foreground: #1e1033;
+  --sidebar-ring: #a78bfa;
+  --chart-1: #a78bfa;
+}

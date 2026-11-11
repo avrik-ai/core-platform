@@ -1,0 +1,25 @@
+/*
+ * The Insights brand for the playground (feature 007, research R17). A placeholder until the product has a final brand:
+ * its colors are chosen here, and only the tokens that make it recognizable are set; the rest come from the default
+ * theme. `pnpm core-platform brand check app/_brands/insights.css` passes in both modes.
+ */
+:root[data-brand="insights"] {
+  --radius: 0.375rem;
+  --primary: #0f766e;
+  --primary-foreground: #ffffff;
+  --ring: #0f766e;
+  --sidebar-primary: #0f766e;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #0f766e;
+  --chart-1: #0d9488;
+}
+
+.dark:root[data-brand="insights"] {
+  --primary: #2dd4bf;
+  --primary-foreground: #042f2e;
+  --ring: #2dd4bf;
+  --sidebar-primary: #2dd4bf;
+  --sidebar-primary-foreground: #042f2e;
+  --sidebar-ring: #2dd4bf;
+  --chart-1: #2dd4bf;
+}

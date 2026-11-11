@@ -8,10 +8,12 @@ import { ComponentType } from 'react';
 import { JSX } from 'react';
 import { ReactElement } from 'react';
 import { ReactNode } from 'react';
+import { z } from 'zod';
 
-// @public (undocumented)
+// @public
 export function AccessProvider(props: {
     capabilities: Capabilities;
+    modules?: ModuleStates;
     children: ReactNode;
 }): JSX.Element;
 
@@ -82,6 +84,11 @@ export type AuthzScreenProps = {
     };
 };
 
+// @public (undocumented)
+export function Breadcrumbs(props: {
+    items: Crumb[];
+}): JSX.Element | null;
+
 // @public
 export function Can(props: {
     action: string;
@@ -133,7 +140,112 @@ export type CloudSetupScreenProps = {
 };
 
 // @public (undocumented)
+export function CommandPalette(props: {
+    items: PaletteItem[];
+    orgSlug: string;
+    apiBase?: string;
+    targets?: Targets;
+}): JSX.Element;
+
+// @public (undocumented)
+export function ConsoleContextProvider(props: {
+    orgId: string;
+    orgName?: string;
+    appId: string | null;
+    lastAppId: string | null;
+    apiBase?: string;
+    children: ReactNode;
+}): JSX.Element;
+
+// @public (undocumented)
+export type ConsoleContextValue = {
+    orgId: string | null;
+    orgName: string | null;
+    appId: string | null;
+    apiBase: string;
+};
+
+// @public
+export class ConsoleDeclarationError extends Error {
+    constructor(module: string | null, problem: string);
+    // (undocumented)
+    readonly module: string | null;
+    // (undocumented)
+    readonly problem: string;
+}
+
+// @public (undocumented)
+export function ConsoleError(props: {
+    error: Error & {
+        digest?: string;
+    };
+    reset: () => void;
+}): JSX.Element;
+
+// @public (undocumented)
+export function ConsoleHeader(props: {
+    breadcrumbs?: ReactNode;
+    palette?: ReactNode;
+    actions?: ReactNode;
+}): JSX.Element;
+
+// @public (undocumented)
+export function ConsoleSidebar(props: ConsoleSidebarProps): JSX.Element;
+
+// @public (undocumented)
+export type ConsoleSidebarProps = {
+    brand: {
+        orgLogo?: string | null;
+    };
+    org: {
+        id: string;
+        slug: string;
+        name: string;
+    };
+    app: {
+        id: string;
+        slug: string;
+    } | null;
+    modules: {
+        id: string;
+        label: string;
+        icon: ReactNode;
+        accent?: string | undefined;
+        items: NavEntry[];
+    }[];
+    admin: {
+        group: string;
+        items: NavEntry[];
+    }[];
+    settings: NavEntry[];
+    user: {
+        name: string;
+        email: string;
+        image: string | null;
+    };
+    links: {
+        label: string;
+        href: string;
+    }[];
+    canCreateOrgs: boolean;
+    switchers?: {
+        org: ReactNode;
+        app: ReactNode;
+    };
+    apiBase?: string;
+};
+
+// @public (undocumented)
 export function CreateOrgScreen(props?: DirectoryScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type Crumb = {
+    label: string;
+    href?: string;
+};
+
+// @public (undocumented)
+export function defineModule(declaration: ModuleDeclaration): Module;
 
 // @public (undocumented)
 export type DirectoryScreenProps = {
@@ -167,6 +279,25 @@ export function Gate(props: {
 }): JSX.Element;
 
 // @public (undocumented)
+export type HomeTab = {
+    label: string;
+    href: string;
+    current: boolean;
+    module: string | null;
+};
+
+// @public (undocumented)
+export function HomeTabs(props: {
+    appId: string;
+    tabs: HomeTab[];
+}): JSX.Element | null;
+
+// @public (undocumented)
+export type IconComponent = ComponentType<{
+    className?: string;
+}>;
+
+// @public (undocumented)
 export function InvitationScreen(props: InvitationScreenProps): JSX.Element;
 
 // @public (undocumented)
@@ -175,8 +306,79 @@ export type InvitationScreenProps = DirectoryScreenProps & {
     authBasePath?: string;
 };
 
+// @public
+export type Loader<P> = () => Promise<{
+    default: ComponentType<P>;
+}>;
+
 // @public (undocumented)
 export function MembersScreen(props?: DirectoryScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type Module = Readonly<Omit<ModuleDeclaration, "nav" | "pages" | "admin"> & {
+    id: string;
+    label: string;
+    version: string;
+    description: string;
+    license: {
+        required: true;
+    } | undefined;
+    nav: readonly ModuleNavItem[];
+    pages: readonly CompiledModulePage[];
+    admin: readonly CompiledAdminItem[];
+}>;
+
+// @public (undocumented)
+export type ModuleAdminItem = {
+    label: string;
+    path: string;
+    action: string;
+    load: Loader<ModuleAdminPageProps>;
+};
+
+// @public (undocumented)
+export type ModuleDashboard = {
+    action: string;
+    label?: string;
+    load: Loader<ModulePageProps>;
+};
+
+// @public (undocumented)
+export type ModuleDeclaration = {
+    authorization: ModuleAuthorization;
+    app?: AppModule | undefined;
+    icon: IconComponent;
+    accent?: `#${string}` | undefined;
+    nav?: ModuleNavItem[] | undefined;
+    pages?: Record<string, ModulePage> | undefined;
+    dashboard?: ModuleDashboard | undefined;
+    admin?: ModuleAdminItem[] | undefined;
+    settingsTab?: ComponentType<ModuleSettingsTabProps> | undefined;
+};
+
+// @public (undocumented)
+export type ModuleNavItem = {
+    label: string;
+    icon?: IconComponent;
+    page: string;
+    action: string;
+};
+
+// @public (undocumented)
+export function ModuleNotIncludedScreen(props: {
+    module: string;
+    label: string;
+    admins?: {
+        name: string;
+    }[];
+}): JSX.Element;
+
+// @public (undocumented)
+export type ModulePage = {
+    action: string;
+    load: Loader<ModulePageProps>;
+    title?: string | ((props: ModulePageProps) => Promise<string>);
+};
 
 // @public (undocumented)
 export type ModuleSettingsTabProps = {
@@ -190,8 +392,22 @@ export type ModuleSettingsTabProps = {
     }>;
 };
 
+// @public
+export type ModuleStates = Record<string, {
+    state: "on" | "off" | "not-entitled";
+    label: string;
+}>;
+
 // @public (undocumented)
 export function MyAccessScreen(props?: SettingsProps): JSX.Element;
+
+// @public (undocumented)
+export type NavEntry = {
+    label: string;
+    href: string;
+    icon?: ReactNode;
+    current: boolean;
+};
 
 // @public (undocumented)
 export function NoAccessScreen(props: NoAccessScreenProps): JSX.Element;
@@ -218,8 +434,10 @@ export function OrgDeletionScreen(props: DirectoryScreenProps & {
     authBasePath?: string;
 }): JSX.Element;
 
-// @public (undocumented)
-export function OrgSettingsScreen(props?: DirectoryScreenProps): JSX.Element;
+// @public
+export function OrgSettingsScreen(props?: DirectoryScreenProps & {
+    customization?: boolean;
+}): JSX.Element;
 
 // @public (undocumented)
 export function OrgSwitcher(props: OrgSwitcherProps): JSX.Element;
@@ -234,6 +452,26 @@ export type OrgSwitcherProps = {
         slug: string;
     }) => string;
     afterSwitchHref?: string;
+};
+
+// @public (undocumented)
+export function OrgTenantScreen(props?: OrgTenantScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type OrgTenantScreenProps = {
+    apiBase?: string;
+    paths?: {
+        general?: string;
+    };
+};
+
+// @public (undocumented)
+export type PaletteItem = {
+    group: string;
+    label: string;
+    href: string;
+    keywords?: string[];
+    detail?: string;
 };
 
 // @public (undocumented)
@@ -280,11 +518,35 @@ export type SignUpScreenProps = AuthScreenProps & {
     selfSignUp?: boolean;
 };
 
+// @public (undocumented)
+export function SingleSignOnScreen(props?: SingleSignOnScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type SingleSignOnScreenProps = {
+    apiBase?: string;
+    paths?: {
+        tenant?: string;
+    };
+};
+
 // @public
 export type SocialProvider = "google" | "github" | "microsoft";
 
 // @public (undocumented)
+export function SwitchingOrg(props: {
+    orgId: string;
+    orgName: string;
+    returnTo: string;
+    authBasePath?: string;
+}): JSX.Element;
+
+// @public (undocumented)
 export function TeamsScreen(props?: DirectoryScreenProps): JSX.Element;
+
+// @public (undocumented)
+export function ThemeToggle(props: {
+    save?: boolean;
+}): JSX.Element;
 
 // Warning: (ae-forgotten-export) The symbol "AccessValue" needs to be exported by the entry point index.d.ts
 //
@@ -292,11 +554,21 @@ export function TeamsScreen(props?: DirectoryScreenProps): JSX.Element;
 export function useAccess(): AccessValue;
 
 // @public
+export function useConsoleContext(): ConsoleContextValue;
+
+// @public
 export function VerifyEmailScreen(props: AuthScreenProps): JSX.Element;
 
 // Warnings were encountered during analysis:
 //
 // types/platform/directory/app-settings-screen.d.ts:10:9 - (ae-forgotten-export) The symbol "FieldProblem" needs to be exported by the entry point index.d.ts
+// types/platform/module/define-module.d.ts:44:5 - (ae-forgotten-export) The symbol "ModulePageProps" needs to be exported by the entry point index.d.ts
+// types/platform/module/define-module.d.ts:50:5 - (ae-forgotten-export) The symbol "ModuleAdminPageProps" needs to be exported by the entry point index.d.ts
+// types/platform/module/define-module.d.ts:54:5 - (ae-forgotten-export) The symbol "ModuleAuthorization" needs to be exported by the entry point index.d.ts
+// types/platform/module/define-module.d.ts:56:5 - (ae-forgotten-export) The symbol "AppModule" needs to be exported by the entry point index.d.ts
+// types/platform/module/define-module.d.ts:80:5 - (ae-forgotten-export) The symbol "CompiledModulePage" needs to be exported by the entry point index.d.ts
+// types/platform/module/define-module.d.ts:81:5 - (ae-forgotten-export) The symbol "CompiledAdminItem" needs to be exported by the entry point index.d.ts
+// types/platform/shell/command-palette.d.ts:16:5 - (ae-forgotten-export) The symbol "Targets" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

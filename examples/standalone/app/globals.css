@@ -1,0 +1,13 @@
+@import "tailwindcss";
+@import "../../../src/ui/styles/globals.css";
+@import "../../console/brand/second-theme.css";
+
+/* The console's own files and its modules. The package stylesheet already covers the package's components. */
+@source "../**/*.{ts,tsx}";
+@source "../../modules/**/*.{ts,tsx}";
+
+/* The brand's fonts, which app/layout.tsx loads with next/font onto <body> (contracts/brand.md, "fonts"). */
+body {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}

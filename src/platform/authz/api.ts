@@ -6,6 +6,9 @@
  */
 import { useCallback, useEffect, useState } from "react";
 
+import { useConsoleContext } from "../shell/console-context";
+import { orgChangedMessage } from "../shell/org-changed";
+
 export type ScreenProps = {
   /** Default "/api/core-platform/v1". */
   apiBase?: string;
@@ -52,11 +55,16 @@ export class AuthzApiError extends Error {
 }
 
 export function useApi(apiBase = "/api/core-platform/v1") {
+  const { orgId, orgName } = useConsoleContext();
   return useCallback(
     async <T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> => {
       const response = await fetch(`${apiBase}/authz${path}`, {
         method: init.method ?? (init.json === undefined ? "GET" : "POST"),
-        headers: init.json === undefined ? {} : { "content-type": "application/json" },
+        headers: {
+          ...(init.json === undefined ? {} : { "content-type": "application/json" }),
+          // Inside the console shell: the org this page was rendered for (feature 007, research R5).
+          ...(orgId ? { "x-core-platform-org": orgId } : {}),
+        },
         ...(init.json === undefined ? {} : { body: JSON.stringify(init.json) }),
         credentials: "same-origin",
       });
@@ -67,10 +75,11 @@ export function useApi(apiBase = "/api/core-platform/v1") {
           status: response.status,
           error: String(body.error ?? "failed"),
           ...(body as object),
+          ...(body.code === "org-changed" ? { message: orgChangedMessage(orgName) } : {}),
         });
       return body as T;
     },
-    [apiBase],
+    [apiBase, orgId, orgName],
   );
 }
 

@@ -1,0 +1,25 @@
+/*
+ * The Forecast brand for the playground (feature 007, research R17). A placeholder until the product has a final brand:
+ * its colors are chosen here, and only the tokens that make it recognizable are set; the rest come from the default
+ * theme. `pnpm core-platform brand check app/_brands/forecast.css` passes in both modes.
+ */
+:root[data-brand="forecast"] {
+  --radius: 0.625rem;
+  --primary: #be123c;
+  --primary-foreground: #ffffff;
+  --ring: #be123c;
+  --sidebar-primary: #be123c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #be123c;
+  --chart-1: #e11d48;
+}
+
+.dark:root[data-brand="forecast"] {
+  --primary: #fb7185;
+  --primary-foreground: #4c0519;
+  --ring: #fb7185;
+  --sidebar-primary: #fb7185;
+  --sidebar-primary-foreground: #4c0519;
+  --sidebar-ring: #fb7185;
+  --chart-1: #fb7185;
+}

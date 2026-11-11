@@ -4,6 +4,8 @@
  */
 import "server-only";
 
+/** The connection settings addSsoConnection and updateSsoConnection take (feature 003's types). */
+export type { OidcProviderConfig, SamlProviderConfig } from "./auth/admin";
 export {
   type CorePlatformAuth,
   type CorePlatformAuthOptions,
@@ -109,6 +111,20 @@ export type { CloudProvider } from "./cloud/providers/provider";
 export { type CloudSimulator, type SimulatedBehavior, simulatedAwsProvider } from "./cloud/providers/simulated";
 export { type CloudSetup, getCloudSetup, updateCloudSetup } from "./cloud/setup";
 export {
+  type Console,
+  type ConsoleOptions,
+  consoleAccess,
+  createConsole,
+} from "./console/create-console";
+export type { ConsoleRoute, RouteKind } from "./console/routes";
+export type {
+  ConsoleContext,
+  LandingPageProps,
+  ModuleAdminPageProps,
+  ModulePageProps,
+  SearchParams,
+} from "./console/types";
+export {
   type AppMemberRow,
   type AppRow,
   createApp,
@@ -208,3 +224,21 @@ export {
   type TeamRow,
   updateTeam,
 } from "./directory/teams";
+export type { ConnectionCheck } from "./security/connection-test";
+export { addDomain, listOrgDomains, type OrgDomainRow, removeDomain, verifyDomain } from "./security/domains";
+export {
+  createScimConnection,
+  listScimConnections,
+  revokeScimConnection,
+  type ScimConnectionRow,
+} from "./security/scim";
+export {
+  addSsoConnection,
+  listSsoConnections,
+  removeSsoConnection,
+  type SsoConnectionRow,
+  setDomainSsoRequired,
+  testSsoConnection,
+  updateSsoConnection,
+} from "./security/sso";
+export { type OrgTenant, orgTenant } from "./security/tenant";

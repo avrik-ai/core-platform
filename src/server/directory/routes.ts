@@ -4,6 +4,7 @@
  */
 import "server-only";
 
+import { securityRoutes } from "../security/routes";
 import {
   createApp,
   getApp,
@@ -323,5 +324,7 @@ export function registerRoutes(internals: DirectoryInternals, directory: Directo
     ...teamRoutes(internals),
     ...orgRoutes(internals, directory),
     ...meRoutes(internals, directory),
+    // Feature 007: Org tenant, and single sign-on and SCIM (contracts/http.md).
+    ...securityRoutes(internals),
   );
 }

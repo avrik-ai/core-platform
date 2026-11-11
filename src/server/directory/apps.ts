@@ -29,6 +29,7 @@ import {
   pageSize,
   parse,
   recordChange,
+  refuseReservedSlug,
   stale,
   taken,
 } from "./common";
@@ -134,6 +135,7 @@ export async function createApp(access: Access, input: z.input<typeof createInpu
   const orgId = orgOfAccess(access);
   await requireAllowed(actorFor(access), "platform:app:create");
   const data = parse(createInput, input);
+  refuseReservedSlug(internals, "app", data.slug);
   await ensureReady(internals.authz);
   const entitled = await entitledModules(internals.db, internals, orgId);
   for (const moduleId of data.modules) {
@@ -208,6 +210,7 @@ export async function updateApp(access: Access, input: z.input<typeof updateInpu
   const orgId = orgOfAccess(access);
   await requireAllowed(actorFor(access), "platform:app:manage", appRef(String(input.id)));
   const data = parse(updateInput, input);
+  refuseReservedSlug(internals, "app", data.slug);
   try {
     return await internals.db.transaction(async (tx) => {
       const db = tx as unknown as CorePlatformDatabase;

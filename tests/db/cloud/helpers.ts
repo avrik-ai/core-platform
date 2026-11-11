@@ -16,10 +16,16 @@ export { asUser, auditActions, builtInRole, worlds } from "../directory/helpers.
 
 export type TestCloud = TestDirectory & { cloud: CorePlatformCloud; simulator: CloudSimulator };
 
-export function createTestCloud(database: TestDatabase, options: { providers?: CloudProvider[] } = {}): TestCloud {
+export function createTestCloud(
+  database: TestDatabase,
+  options: { providers?: CloudProvider[]; paths?: { accounts: string } } = {},
+): TestCloud {
   const setup = createTestDirectory(database);
   const simulated = simulatedAwsProvider();
-  const cloud = createCorePlatformCloud(setup.directory, { providers: options.providers ?? [simulated] });
+  const cloud = createCorePlatformCloud(setup.directory, {
+    providers: options.providers ?? [simulated],
+    ...(options.paths ? { paths: options.paths } : {}),
+  });
   return { ...setup, cloud, simulator: simulated.simulator };
 }
 

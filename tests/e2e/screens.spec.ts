@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { REFERENCE_SCREENS, SAMPLE_BRANDS } from "./support/catalog";
+import { PLAYGROUND_BRANDS, REFERENCE_SCREENS } from "./support/catalog";
 import { collectErrors, setBrand, setMode, waitForHydration } from "./support/helpers";
 
 test.describe("screens area @cross-browser", () => {
@@ -36,7 +36,7 @@ for (const screen of REFERENCE_SCREENS) {
       });
     }
 
-    for (const brand of SAMPLE_BRANDS) {
+    for (const brand of PLAYGROUND_BRANDS) {
       test(`works under the ${brand} brand`, async ({ page, context, baseURL }) => {
         await setBrand(context, brand, baseURL as string);
         await page.goto(screen.path);

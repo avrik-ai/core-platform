@@ -4,10 +4,16 @@
 
 ```ts
 
+import type { ComponentType } from 'react';
+import type { Metadata } from 'next';
+import type { NextRequest } from 'next/server';
+import type { NextResponse } from 'next/server';
 import type { NodePgClient } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { PgColumn } from 'drizzle-orm/pg-core';
 import { PgTableWithColumns } from 'drizzle-orm/pg-core';
+import type { ReactNode } from 'react';
+import type { Viewport } from 'next';
 import { z } from 'zod';
 
 // @public
@@ -37,6 +43,19 @@ export type ActionDeclaration = {
 
 // @public (undocumented)
 export type ActionLevel = "read" | "write" | "admin" | "owner";
+
+// @public (undocumented)
+export function addDomain(access: Access, input: {
+    domain: string;
+}): Promise<OrgDomainRow>;
+
+// Warning: (ae-forgotten-export) The symbol "ConnectionInput" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function addSsoConnection(access: Access, input: {
+    id: string;
+    domains: string[];
+} & ConnectionInput): Promise<SsoConnectionRow[]>;
 
 // Warning: (ae-forgotten-export) The symbol "membersInput" needs to be exported by the entry point index.d.ts
 //
@@ -202,6 +221,8 @@ export type BrandEmailOptions = {
     name?: string;
     logoUrl?: string;
     primaryColor?: string;
+    footer?: string;
+    fontFamily?: string;
 };
 
 // @public (undocumented)
@@ -439,10 +460,92 @@ export class CloudUnavailableError extends Error {
 // @public
 export function completeCloudConnection(access: Access, input: z.input<typeof completeInput>): Promise<CloudAccountSummary>;
 
+// @public (undocumented)
+export type ConnectionCheck = {
+    name: string;
+    ok: boolean;
+    message: string;
+};
+
+// @public (undocumented)
+type Console_2 = {
+    auth: CorePlatformAuth;
+    authz: CorePlatformAuthz;
+    directory: CorePlatformDirectory;
+    cloud: CorePlatformCloud | null;
+    RootLayout: (props: {
+        children: ReactNode;
+        className?: string;
+    }) => Promise<ReactNode>;
+    ShellLayout: (props: {
+        children: ReactNode;
+        params: PathParams;
+    }) => Promise<ReactNode>;
+    Page: (props: {
+        params: PathParams;
+        searchParams: Promise<SearchParams>;
+    }) => Promise<ReactNode>;
+    Loading: () => Promise<ReactNode>;
+    NotFound: () => Promise<ReactNode>;
+    metadata: () => Promise<Metadata>;
+    pageMetadata: (props: {
+        params: PathParams;
+    }) => Promise<Metadata>;
+    viewport: Viewport;
+    api: Record<"GET" | "POST" | "PUT" | "PATCH" | "DELETE", (request: Request) => Promise<Response>>;
+    proxy: (request: NextRequest) => Promise<NextResponse>;
+    start: () => Promise<void>;
+    routes: () => ConsoleRoute[];
+};
+export { Console_2 as Console }
+
+// @public
+export function consoleAccess(scope?: {
+    appId?: string;
+}): Promise<Access>;
+
+// @public (undocumented)
+export type ConsoleContext = {
+    access: Access;
+    org: {
+        id: string;
+        slug: string;
+        name: string;
+    };
+    app: {
+        id: string;
+        slug: string;
+        name: string;
+    };
+    module: string;
+    href(path: string): string;
+};
+
 // @public
 export function consoleMailer(options?: {
     file?: string;
 }): Mailer;
+
+// @public (undocumented)
+export type ConsoleOptions = {
+    brand: Brand;
+    landing: Loader<LandingPageProps>;
+    modules: Module[];
+    database: CorePlatformDatabase;
+    auth: Omit<CorePlatformAuthOptions, "db" | "brand" | "pages">;
+    directory?: Omit<CorePlatformDirectoryOptions, "modules" | "reservedSlugs">;
+    reservedPaths?: string[];
+    cloud?: Omit<CorePlatformCloudOptions, "paths">;
+};
+
+// @public
+export type ConsoleRoute = {
+    kind: RouteKind;
+    address: string;
+    module: string | null;
+    action: string | null;
+    at: "org" | "app" | null;
+};
 
 // @public (undocumented)
 export const copyRole: (access: Access, input: {
@@ -548,12 +651,25 @@ export type CorePlatformDirectoryOptions = {
     paths?: {
         invitation?: string;
     };
+    reservedSlugs?: {
+        org?: readonly string[];
+        app?: readonly string[];
+    };
+    orgCustomization?: {
+        backgrounds?: {
+            light?: string;
+            dark?: string;
+        };
+    };
 };
 
 // Warning: (ae-forgotten-export) The symbol "createInput" needs to be exported by the entry point index.d.ts
 //
 // @public
 export function createApp(access: Access, input: z.input<typeof createInput>): Promise<AppRow>;
+
+// @public (undocumented)
+export function createConsole(options: ConsoleOptions): Console_2;
 
 // @public (undocumented)
 export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePlatformAuth;
@@ -596,6 +712,15 @@ export function createOrg(identity: RequestIdentity, directory: CorePlatformDire
 //
 // @public (undocumented)
 export const createRole: (access: Access, input: Parameters<typeof createRoleAs>[1]) => Promise<RoleSummary>;
+
+// @public
+export function createScimConnection(access: Access, input: {
+    name: string;
+}): Promise<{
+    id: string;
+    token: string;
+    baseUrl: string;
+}>;
 
 // Warning: (ae-forgotten-export) The symbol "createInput_3" needs to be exported by the entry point index.d.ts
 //
@@ -774,6 +899,11 @@ export type InviteResult = {
 };
 
 // @public
+export type LandingPageProps = {
+    context: Omit<ConsoleContext, "module">;
+};
+
+// @public
 export function leaveOrg(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<void>;
 
 // @public
@@ -849,6 +979,9 @@ export function listMembers(access: Access, input?: z.input<typeof listInput_2>)
 // @public (undocumented)
 export function listMyTokens(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<PersonalTokenRow[]>;
 
+// @public (undocumented)
+export function listOrgDomains(access: Access): Promise<OrgDomainRow[]>;
+
 // @public
 export function listOrgModules(access: Access): Promise<{
     moduleId: string;
@@ -866,6 +999,12 @@ export const listPermissionSets: (access: Access, input?: {
 export const listRoles: (access: Access, input?: {
     module?: string;
 }) => Promise<RoleSummary[]>;
+
+// @public (undocumented)
+export function listScimConnections(access: Access): Promise<ScimConnectionRow[]>;
+
+// @public (undocumented)
+export function listSsoConnections(access: Access): Promise<SsoConnectionRow[]>;
 
 // @public (undocumented)
 export function listTeams(access: Access, input?: {
@@ -928,6 +1067,11 @@ export type MemberRow = {
     };
 };
 
+// @public
+export type ModuleAdminPageProps = Omit<ModulePageProps, "context"> & {
+    context: Omit<ConsoleContext, "app">;
+};
+
 // @public (undocumented)
 export type ModuleAuthorization = {
     id: string;
@@ -946,6 +1090,16 @@ export type ModuleAuthorization = {
         type: string;
         id: string;
     }) => Promise<ResourceRef | null>;
+    license?: {
+        required: true;
+    };
+};
+
+// @public (undocumented)
+export type ModulePageProps = {
+    context: ConsoleContext;
+    params: Record<string, string | string[]>;
+    searchParams: SearchParams;
 };
 
 // @public (undocumented)
@@ -1001,6 +1155,14 @@ export type MyOrg = {
 export function myOrgs(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<MyOrg[]>;
 
 // @public (undocumented)
+export type OidcProviderConfig = {
+    issuer: string;
+    clientId: string;
+    clientSecret: string;
+    discoveryEndpoint?: string;
+};
+
+// @public (undocumented)
 export const orgCreationAllowed: (directory: CorePlatformDirectory) => boolean;
 
 // @public
@@ -1013,6 +1175,17 @@ export function orgDeletion(identity: RequestIdentity, directory: CorePlatformDi
 }>;
 
 // @public (undocumented)
+export type OrgDomainRow = {
+    domain: string;
+    verifiedAt: string | null;
+    ssoRequired: boolean;
+    record: {
+        name: string;
+        value: string;
+    };
+};
+
+// @public (undocumented)
 export type OrgSettings = {
     id: string;
     name: string;
@@ -1020,8 +1193,26 @@ export type OrgSettings = {
     logo: string | null;
     timezone: string | null;
     locale: string | null;
+    accentColor: string | null;
     base: string;
 };
+
+// @public (undocumented)
+export type OrgTenant = {
+    id: string;
+    name: string;
+    slug: string;
+    edition: string;
+    createdAt: string;
+    owners: {
+        userId: string;
+        name: string;
+        email: string;
+    }[];
+};
+
+// @public (undocumented)
+export function orgTenant(access: Access): Promise<OrgTenant>;
 
 // @public (undocumented)
 export type OrgView = {
@@ -1185,6 +1376,11 @@ export function removeApp(access: Access, input: {
 }): Promise<void>;
 
 // @public (undocumented)
+export function removeDomain(access: Access, input: {
+    domain: string;
+}): Promise<void>;
+
+// @public (undocumented)
 export function removeMember(access: Access, input: z.input<typeof changeInput>): Promise<void>;
 
 // @public (undocumented)
@@ -1197,6 +1393,11 @@ export const removeRole: (access: Access, input: {
     id: string;
     confirmAssignments: number;
 }) => Promise<void>;
+
+// @public (undocumented)
+export function removeSsoConnection(access: Access, input: {
+    id: string;
+}): Promise<void>;
 
 // @public
 export function removeTeam(access: Access, input: {
@@ -1301,6 +1502,11 @@ export function revokeMyToken(identity: RequestIdentity, directory: CorePlatform
 }): Promise<void>;
 
 // @public (undocumented)
+export function revokeScimConnection(access: Access, input: {
+    id: string;
+}): Promise<void>;
+
+// @public (undocumented)
 export type RoleSummary = {
     id: string;
     name: string;
@@ -1340,6 +1546,16 @@ export function rotateMyToken(identity: RequestIdentity, directory: CorePlatform
     } | undefined;
 }>;
 
+// Warning: (ae-forgotten-export) The symbol "RouteMatch" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type RouteKind = Exclude<RouteMatch["kind"], "not-found">;
+
+// @public (undocumented)
+export type SamlProviderConfig = {
+    metadata: string;
+};
+
 // Warning: (ae-forgotten-export) The symbol "saveInput" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -1359,6 +1575,19 @@ export function scheduleOrgDeletion(access: Access, input: {
 }): Promise<{
     restorableUntil: string;
 }>;
+
+// @public (undocumented)
+export type ScimConnectionRow = {
+    id: string;
+    name: string;
+    prefix: string;
+    createdAt: string;
+    lastUsedAt: string | null;
+    revokedAt: string | null;
+};
+
+// @public (undocumented)
+export type SearchParams = Record<string, string | string[] | undefined>;
 
 // @public
 export function searchPeopleForApp(access: Access, input: {
@@ -1393,6 +1622,12 @@ export type SesMailerOptions = {
     client?: SesClient;
     configurationSet?: string;
 };
+
+// @public
+export function setDomainSsoRequired(access: Access, input: {
+    domain: string;
+    required: boolean;
+}): Promise<void>;
 
 // @public
 export function setModuleEnabled(access: Access, input: {
@@ -1440,6 +1675,16 @@ export type SimulatedBehavior = {
 // @public (undocumented)
 export type SocialProviderId = "google" | "github" | "microsoft";
 
+// @public (undocumented)
+export type SsoConnectionRow = {
+    id: string;
+    protocol: "oidc" | "saml";
+    issuer: string;
+    domains: string[];
+    clientId: string | null;
+    base: string;
+};
+
 // Warning: (ae-forgotten-export) The symbol "startInput" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -1486,6 +1731,14 @@ export function testCloudAccount(access: Access, input: {
     accountId: string;
 }): Promise<CloudCheck>;
 
+// @public
+export function testSsoConnection(access: Access, input: {
+    id: string;
+}): Promise<{
+    ok: boolean;
+    checks: ConnectionCheck[];
+}>;
+
 // @public (undocumented)
 export const unassignRole: (access: Access, input: {
     id: string;
@@ -1529,6 +1782,21 @@ export function updateProfile(identity: RequestIdentity, directory: CorePlatform
 // @public (undocumented)
 export const updateRole: (access: Access, input: Parameters<typeof updateRoleAs>[1]) => Promise<RoleSummary>;
 
+// @public
+export function updateSsoConnection(access: Access, input: {
+    id: string;
+    domains: string[];
+    base: string;
+} & ({
+    kind: "oidc";
+    config: Omit<OidcProviderConfig, "clientSecret"> & {
+        clientSecret?: string;
+    };
+} | {
+    kind: "saml";
+    config: SamlProviderConfig;
+})): Promise<SsoConnectionRow[]>;
+
 // Warning: (ae-forgotten-export) The symbol "updateInput_5" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
@@ -1551,9 +1819,15 @@ export function usableCloudAccounts(access: Access, input: {
     action: string;
 }): Promise<UsableCloudAccount[]>;
 
+// Warning: (ae-forgotten-export) The symbol "SecurityOptions" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function verifyDomain(access: Access, input: {
+    domain: string;
+}, options?: SecurityOptions): Promise<OrgDomainRow>;
+
 // Warnings were encountered during analysis:
 //
-// types/server/auth/create-auth.d.ts:13:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/auth/create-auth.d.ts:63:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:64:5 - (ae-forgotten-export) The symbol "Change" needs to be exported by the entry point index.d.ts
@@ -1564,6 +1838,11 @@ export function usableCloudAccounts(access: Access, input: {
 // types/server/cloud/providers/aws.d.ts:26:5 - (ae-forgotten-export) The symbol "AwsPartition" needs to be exported by the entry point index.d.ts
 // types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "ClientConfig" needs to be exported by the entry point index.d.ts
 // types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "AwsClient" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:26:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:28:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:30:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:32:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:62:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

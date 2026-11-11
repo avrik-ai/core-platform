@@ -18,7 +18,10 @@ export type CorePlatformCloudOptions = {
   providers: CloudProvider[];
   /** Temporary access lifetime in seconds: default 900, at most 3600 (FR-014). */
   accessDuration?: number | undefined;
-  /** Where the product mounts CloudAccountsScreen, for links in emails. Defaults to "/admin/cloud/accounts". */
+  /**
+   * Where the product mounts CloudAccountsScreen, for links in emails. Defaults to "/admin/cloud/accounts". "{org}" is
+   * replaced with the org's slug, as in createConsole's "/{org}/admin/cloud/accounts".
+   */
   paths?: { accounts?: string | undefined } | undefined;
 };
 

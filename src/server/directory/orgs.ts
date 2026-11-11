@@ -16,6 +16,7 @@ import { roleAssignments } from "../../db/schema/access";
 import { SLUG_PATTERN } from "../../db/schema/columns";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { teamMembers } from "../../db/schema/teams";
+import { CorePlatformAdminError } from "../auth/admin";
 import type { RequestIdentity } from "../auth/identity";
 import { switchOrg } from "../auth/orgs";
 import { type Access, ensureReady } from "../authz/access";
@@ -23,6 +24,7 @@ import { type AdminActor, actorFor, assignRoleAs, requireAllowed } from "../auth
 import type { AuditActor } from "../authz/audit";
 import { ORG_OWNER_ROLE } from "../authz/grants";
 import type { AuthzInternals } from "../authz/internals";
+import { accentProblem } from "./accent";
 import {
   actorOfIdentity,
   directoryOfAccess,
@@ -32,12 +34,13 @@ import {
   orgOfAccess,
   parse,
   recordChange,
+  refuseReservedSlug,
   stale,
   taken,
   userOf,
 } from "./common";
 import type { CorePlatformDirectory } from "./create-directory";
-import { deletionScheduledEmail } from "./emails";
+import { deletionScheduledEmail, orgEmailBrand } from "./emails";
 import { deleteImage, IMAGE_REF_PREFIX, pictureUrl, storeImage } from "./images";
 import { type DirectoryInternals, directoryForAuth, directoryInternalsOf } from "./internals";
 
@@ -80,6 +83,8 @@ export type OrgSettings = {
   logo: string | null;
   timezone: string | null;
   locale: string | null;
+  /** Feature 007: the org's accent color, "#rrggbb", when the console allows org customization. */
+  accentColor: string | null;
   base: string;
 };
 
@@ -92,6 +97,7 @@ const settingsOf = (internals: DirectoryInternals, org: typeof orgs.$inferSelect
     : null,
   timezone: org.timezone,
   locale: org.locale,
+  accentColor: org.accentColor,
   base: org.updatedAt.toISOString(),
 });
 
@@ -163,14 +169,38 @@ const updateInput = z.object({
   slug: slug.optional(),
   timezone: timezone.nullable().optional(),
   locale: locale.nullable().optional(),
+  /** Feature 007: only where the console's brand allows org customization. */
+  accentColor: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Write the color as #rrggbb.")
+    .transform((value) => value.toLowerCase())
+    .nullable()
+    .optional(),
   base: z.string(),
 });
+
+/** Refuses an accent the console doesn't allow, or that fails contrast. Clearing it (null) is always allowed. */
+function refuseAccent(internals: DirectoryInternals, accent: string | null | undefined) {
+  if (accent === undefined || accent === null) return;
+  if (!internals.orgCustomization) throw accentInvalid("This console doesn't allow org colors.");
+  const problem = accentProblem(accent, internals.orgCustomization.backgrounds);
+  if (problem) throw accentInvalid(problem);
+}
+
+const accentInvalid = (message: string) =>
+  new CorePlatformAdminError("invalid", `accentColor: ${message}`, {
+    problems: [message],
+    fields: [{ path: "accentColor", message }],
+  });
 
 export async function updateOrgSettings(access: Access, input: z.input<typeof updateInput>): Promise<OrgSettings> {
   const internals = directoryOfAccess(access);
   const orgId = orgOfAccess(access);
   await requireAllowed(actorFor(access), "platform:settings:manage");
   const data = parse(updateInput, input);
+  refuseReservedSlug(internals, "org", data.slug);
+  refuseAccent(internals, data.accentColor);
   const org = await internals.db.transaction(async (tx) => {
     const db = tx as unknown as CorePlatformDatabase;
     if (data.slug !== undefined) await lockSlugs(db);
@@ -185,6 +215,7 @@ export async function updateOrgSettings(access: Access, input: z.input<typeof up
       ...(data.slug !== undefined ? { slug: data.slug } : {}),
       ...(data.timezone !== undefined ? { timezone: data.timezone } : {}),
       ...(data.locale !== undefined ? { locale: data.locale } : {}),
+      ...(data.accentColor !== undefined ? { accentColor: data.accentColor } : {}),
     };
     const [updated] = await db.update(orgs).set(changes).where(eq(orgs.id, orgId)).returning();
     if (!updated) throw stale();
@@ -195,7 +226,13 @@ export async function updateOrgSettings(access: Access, input: z.input<typeof up
       resourceType: "platform::Org",
       resourceId: orgId,
       details: {
-        before: { name: row.name, slug: row.slug, timezone: row.timezone, locale: row.locale },
+        before: {
+          name: row.name,
+          slug: row.slug,
+          timezone: row.timezone,
+          locale: row.locale,
+          ...(data.accentColor !== undefined ? { accentColor: row.accentColor } : {}),
+        },
         after: changes,
       },
     });
@@ -289,13 +326,16 @@ export async function scheduleOrgDeletion(access: Access, input: { confirmName: 
   for (const owner of await orgOwners(internals.db, orgId)) {
     try {
       await internals.environment.mailer.send(
-        deletionScheduledEmail(internals.environment.brand, {
-          to: owner.email,
-          url,
-          orgName: org.name,
-          scheduledBy: person.name || person.email,
-          restorableUntil,
-        }),
+        deletionScheduledEmail(
+          orgEmailBrand(internals.environment.brand, internals.orgCustomization, org.accentColor),
+          {
+            to: owner.email,
+            url,
+            orgName: org.name,
+            scheduledBy: person.name || person.email,
+            restorableUntil,
+          },
+        ),
       );
     } catch (error) {
       console.error("[core-platform] deletion email failed", error);
@@ -422,6 +462,7 @@ export async function createOrg(
   const internals = directoryInternalsOf(directory);
   if (!internals.allowOrgCreation) throw notFound();
   const data = parse(createInput, input);
+  refuseReservedSlug(internals, "org", data.slug);
   const person = userOf(identity);
   await ensureReady(internals.authz);
   const orgId = await internals.db.transaction(async (tx) => {

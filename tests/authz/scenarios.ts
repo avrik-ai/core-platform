@@ -31,6 +31,7 @@ export const COVERAGE = [
   "inactive-member",
   "other-app-request",
   "module-off",
+  "module-not-entitled",
 ] as const;
 
 export type Coverage = (typeof COVERAGE)[number];
@@ -73,6 +74,11 @@ export type Scenario = {
   disabled?: { users?: string[]; apps?: string[]; teams?: string[]; serviceAccounts?: string[] };
   /** App keys where the demo module is off (feature 005). Every other live App has it on. */
   modulesOff?: string[];
+  /**
+   * Feature 007: the demo module is a paid module in this bundle, and these are the org's entitlements (module id →
+   * ISO expiry, or null). Fixed far-past and far-future dates keep the fixtures deterministic.
+   */
+  paid?: { entitlements: Record<string, string | null> };
   requests: ScenarioRequest[];
 };
 
@@ -447,4 +453,43 @@ export const SCENARIOS: Scenario[] = [
       },
     ],
   },
+  ...(
+    [
+      ["with no entitlement", {}, "not-found"],
+      ["with an expired entitlement", { demo: "2000-01-01T00:00:00.000Z" }, "not-found"],
+      ["with an unexpired entitlement", { demo: "2999-01-01T00:00:00.000Z" }, "allow"],
+      ["with an entitlement that never expires", { demo: null }, "allow"],
+    ] as const
+  ).map(
+    ([label, entitlements, expected]): Scenario => ({
+      name: `a paid module ${label}`,
+      covers: ["module-not-entitled"],
+      sets: {
+        reader: { rules: [rule({ actions: ["demo:project:read"] })] },
+        admin: { rules: [rule({ module: "platform", resourceType: "App", actions: ["platform:app:read"] })] },
+      },
+      roles: { reader: ["reader"], admin: ["admin"] },
+      assignments: [
+        { role: "reader", user: "u1" },
+        { role: "admin", user: "u1" },
+      ],
+      paid: { entitlements },
+      requests: [
+        {
+          name: "the paid module's action",
+          principal: "user:u1",
+          action: "demo:project:read",
+          resource: project("a"),
+          expect: expected,
+        },
+        {
+          name: "a platform action is never gated by entitlement",
+          principal: "user:u1",
+          action: "platform:app:read",
+          resource: { type: "App", app: "a" },
+          expect: "allow",
+        },
+      ],
+    }),
+  ),
 ];

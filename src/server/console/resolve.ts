@@ -1,0 +1,517 @@
+/**
+ * One request resolution, shared by the shell layout, the page and the metadata (feature 007, research R7). It runs
+ * the checks in order and stops at the first failure: the address, the session, the org, the App, the module's
+ * entitlement, then enablement and permission through feature 004's check. The page acts on the outcome; the layout
+ * only renders the shell data it holds (research R6).
+ *
+ * Nothing here changes the session or writes cookies (tasks.md, "No side effects in renders"). Decisions are audited
+ * by feature 004: one record for the page's own check, and one batch record for the shell's menus.
+ */
+import "server-only";
+
+import { cache } from "react";
+
+import { and, eq } from "drizzle-orm";
+
+import { apps as appTable } from "../../db/schema/apps";
+import { orgMembers, orgs as orgTable } from "../../db/schema/identity";
+import type { IconComponent, Module } from "../../platform/module/define-module";
+import type { RequestIdentity } from "../auth/identity";
+import { resolveSessionIdentity, safeReturnPath } from "../auth/identity";
+import { internalsOf } from "../auth/internals";
+import { type Access, accessContext, createAccess, ensureReady, snapshotFor } from "../authz/access";
+import type { ResourceRef } from "../authz/declarations";
+import { authzInternalsOf } from "../authz/internals";
+import { homeFor, myApps, myOrgs } from "../directory/home";
+import { directoryInternalsOf } from "../directory/internals";
+import { entitledModules } from "../directory/modules";
+import { probeFor } from "./gates";
+import type { ConsoleInternals } from "./internals";
+import { ADMIN_GROUPS, type AdminItem, matchRoute, type RouteMatch, SETTINGS_MENU } from "./routes";
+
+export type NavLink = { label: string; href: string; current: boolean; icon?: IconComponent | undefined };
+export type Crumb = { label: string; href?: string };
+export type ModuleState = "on" | "off" | "not-entitled";
+
+export type ShellData = {
+  /** `accent`: the org's accent color when the console's brand allows org customization (FR-031). */
+  org: { id: string; slug: string; name: string; logo: string | null; accent: string | null };
+  /** The App the page is in, or for org-level pages the App the person last used, for the module nav. */
+  app: { id: string; slug: string; name: string } | null;
+  /** Whether `app` is the page's own App (false on org-level pages). */
+  inApp: boolean;
+  lastAppId: string | null;
+  user: { name: string; email: string };
+  modules: { id: string; label: string; icon: IconComponent; accent?: string | undefined; items: NavLink[] }[];
+  admin: { group: string; items: NavLink[] }[];
+  settings: NavLink[];
+  /** The App home's tabs: the landing page, then each allowed dashboard. Null outside the App home. */
+  homeTabs: { label: string; href: string; current: boolean; module: string | null }[] | null;
+  moduleStates: Record<string, ModuleState>;
+  crumbs: Crumb[];
+  /** The page title, for metadata and the last crumb. */
+  title: string;
+};
+
+type OrgRef = { id: string; slug: string; name: string };
+
+export type Resolution =
+  | { outcome: "redirect"; to: string }
+  | { outcome: "not-found"; shell: ShellData | null }
+  | { outcome: "identity"; screen: Extract<RouteMatch, { kind: "identity" }>["screen"]; params: Record<string, string> }
+  | { outcome: "org-deletion"; org: OrgRef }
+  | { outcome: "switch-org"; org: OrgRef; returnTo: string }
+  | { outcome: "not-included"; shell: ShellData; module: Module; access: Access }
+  | { outcome: "no-access"; shell: ShellData; admins: { name: string; image: string | null }[] }
+  | { outcome: "org-home"; shell: ShellData }
+  | {
+      outcome: "allowed";
+      shell: ShellData;
+      route: Exclude<RouteMatch, { kind: "not-found" | "identity" | "root" }>;
+      access: Access;
+    };
+
+export type ResolveInput = {
+  /** The address's path segments, percent-encoded as in the URL. */
+  path: string[];
+  search: string;
+  headers: Headers;
+  /** The `cp_home` cookie: the home tab each App opens to (data-model.md, "Cookies"). */
+  homeCookie?: string | undefined;
+};
+
+const NOT_FOUND = (shell: ShellData | null = null): Resolution => ({
+  outcome: "not-found",
+  shell: shell
+    ? {
+        ...shell,
+        title: "Not found",
+        crumbs: [{ label: shell.org.name, href: `/${shell.org.slug}` }, { label: "Not found" }],
+      }
+    : null,
+});
+
+function parseHomeCookie(value: string | undefined): Record<string, string> {
+  if (!value) return {};
+  try {
+    const parsed = JSON.parse(decodeURIComponent(value)) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function lastAppOf(internals: ConsoleInternals, identity: RequestIdentity, orgId: string) {
+  if (identity.principal.type !== "user") return null;
+  const db = directoryInternalsOf(internals.directory).db;
+  const [row] = await db
+    .select({ lastAppId: orgMembers.lastAppId })
+    .from(orgMembers)
+    .where(and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, identity.principal.userId)))
+    .limit(1);
+  return row?.lastAppId ?? null;
+}
+
+type Checks = {
+  /** Keyed "<action>@app" or "<action>@org". */
+  allowed: Map<string, boolean>;
+  states: Record<string, ModuleState>;
+};
+
+/**
+ * The resource an org-level page checks its action against: the org, or for a platform action that applies only to
+ * Apps (such as `platform:app:manage`), the App the person is in or last used. Cedar decides either way.
+ */
+function orgProbe(definition: ConsoleInternals["authz"]["definition"], action: string, app: { id: string } | null) {
+  return probeFor(definition, action, null) ?? (app ? probeFor(definition, action, app.id) : null);
+}
+
+/** One batch decision for every menu item, and the module states, for the shell (research R7). */
+async function shellChecks(
+  internals: ConsoleInternals,
+  access: Access,
+  orgId: string,
+  app: { id: string } | null,
+): Promise<Checks> {
+  const { definition } = internals.authz;
+  const pairs = new Map<string, { action: string; resource: ResourceRef }>();
+  const add = (action: string, at: "app" | "org") => {
+    const key = `${action}@${at}`;
+    if (pairs.has(key)) return;
+    const resource = at === "app" ? probeFor(definition, action, app?.id ?? null) : orgProbe(definition, action, app);
+    if (resource) pairs.set(key, { action, resource });
+  };
+  if (app) {
+    for (const module of internals.modules) {
+      for (const item of module.nav) add(item.action, "app");
+      if (module.dashboard) add(module.dashboard.action, "app");
+    }
+  }
+  for (const item of internals.table.admin) {
+    add(item.action, "org");
+    if (item.alternative) add(item.alternative, "org");
+  }
+  for (const module of internals.modules) for (const item of module.admin) add(item.action, "org");
+
+  const entries = [...pairs.entries()];
+  const results = entries.length
+    ? await accessContext(access).batch(
+        entries.map(([, pair]) => pair),
+        "batch",
+      )
+    : [];
+  const allowed = new Map(entries.map(([key], index) => [key, results[index] === true]));
+
+  const db = directoryInternalsOf(internals.directory).db;
+  const entitled = await entitledModules(db, directoryInternalsOf(internals.directory), orgId);
+  const authz = authzInternalsOf(internals.authz);
+  let enabled = new Set<string>();
+  if (app) {
+    try {
+      await ensureReady(authz);
+      enabled = (await snapshotFor(authz, orgId)).appModules.get(app.id) ?? new Set();
+    } catch {
+      enabled = new Set();
+    }
+  }
+  const states: Record<string, ModuleState> = {};
+  for (const module of internals.modules) {
+    states[module.id] = !entitled.has(module.id) ? "not-entitled" : enabled.has(module.id) ? "on" : "off";
+  }
+  return { allowed, states };
+}
+
+function buildShell(
+  internals: ConsoleInternals,
+  input: {
+    identity: RequestIdentity;
+    org: ShellData["org"];
+    app: ShellData["app"];
+    inApp: boolean;
+    lastAppId: string | null;
+    checks: Checks;
+    current: string;
+    homeTab: string | null;
+  },
+): ShellData {
+  const { org, app, checks } = input;
+  const can = (action: string, at: "app" | "org") => checks.allowed.get(`${action}@${at}`) === true;
+  const orgBase = `/${org.slug}`;
+  const appBase = app ? `${orgBase}/${app.slug}` : null;
+  const link = (label: string, href: string, icon?: IconComponent): NavLink => ({
+    label,
+    href,
+    current: input.current === href || input.current.startsWith(`${href}/`),
+    ...(icon ? { icon } : {}),
+  });
+
+  const modules: ShellData["modules"] = [];
+  if (appBase) {
+    for (const module of internals.modules) {
+      if (checks.states[module.id] !== "on") continue;
+      const items = module.nav
+        .filter((item) => can(item.action, "app"))
+        .map((item) => link(item.label, `${appBase}/${module.id}/${item.page}`, item.icon));
+      if (items.length)
+        modules.push({
+          id: module.id,
+          label: module.label,
+          icon: module.icon,
+          accent: internals.accents[module.id],
+          items,
+        });
+    }
+  }
+
+  const admin: ShellData["admin"] = [];
+  for (const group of ADMIN_GROUPS) {
+    const allowedItem = (item: AdminItem) =>
+      can(item.action, "org") || (item.alternative !== undefined && can(item.alternative, "org"));
+    const items = internals.table.admin
+      .filter((item) => item.group === group && allowedItem(item))
+      .map((item) => link(item.label, `${orgBase}/admin/${item.path}`));
+    if (items.length) admin.push({ group, items });
+  }
+  for (const module of internals.modules) {
+    if (checks.states[module.id] === "not-entitled") continue;
+    const items = module.admin
+      .filter((item) => can(item.action, "org"))
+      .map((item) => link(item.label, `${orgBase}/admin/m/${module.id}/${item.source}`));
+    if (items.length) admin.push({ group: module.label, items });
+  }
+
+  let homeTabs: ShellData["homeTabs"] = null;
+  if (appBase && input.inApp && input.homeTab !== null) {
+    const dashboards = internals.modules.filter(
+      (module) => module.dashboard && checks.states[module.id] === "on" && can(module.dashboard.action, "app"),
+    );
+    homeTabs = [
+      { label: "Overview", href: `${appBase}/home`, current: input.homeTab === "home", module: null },
+      ...dashboards.map((module) => ({
+        label: module.dashboard?.label ?? module.label,
+        href: `${appBase}/home/${module.id}`,
+        current: input.homeTab === module.id,
+        module: module.id,
+      })),
+    ];
+  }
+
+  const person = input.identity.principal;
+  return {
+    org,
+    app,
+    inApp: input.inApp,
+    lastAppId: input.lastAppId,
+    user: person.type === "user" ? { name: person.name, email: person.email } : { name: person.name, email: "" },
+    modules,
+    admin,
+    settings: SETTINGS_MENU.map((item) => link(item.label, `${orgBase}/settings/${item.path}`)),
+    homeTabs,
+    moduleStates: checks.states,
+    crumbs: [],
+    title: "",
+  };
+}
+
+/**
+ * The breadcrumbs (FR-014): org › App › module or menu › page. Levels that aren't pages of their own, such as "Admin"
+ * and its groups, are plain text, and so is any level the menus didn't offer the person.
+ */
+export function crumbsFor(route: RouteMatch, shell: ShellData, title: string): Crumb[] {
+  const org = `/${shell.org.slug}`;
+  const crumbs: Crumb[] = [{ label: shell.org.name, href: org }];
+  const app = shell.inApp && shell.app ? shell.app : null;
+  const appBase = app ? `${org}/${app.slug}` : null;
+  if (app && appBase) crumbs.push({ label: app.name, href: `${appBase}/home` });
+  switch (route.kind) {
+    case "settings":
+      crumbs.push({ label: "Settings" });
+      break;
+    case "admin":
+      crumbs.push({ label: "Admin" }, { label: route.item.group });
+      break;
+    case "module-admin":
+      crumbs.push({ label: "Admin" }, { label: route.module.label });
+      break;
+    case "dashboard":
+    case "app-home":
+      crumbs.push({ label: "Home" });
+      break;
+    case "app-settings":
+      crumbs.push({ label: "Settings", href: `${appBase}/settings` });
+      break;
+    case "module-page": {
+      const first = shell.modules.find((module) => module.id === route.module.id)?.items[0];
+      crumbs.push(first ? { label: route.module.label, href: first.href } : { label: route.module.label });
+      break;
+    }
+    default:
+      break;
+  }
+  crumbs.push({ label: title });
+  return crumbs;
+}
+
+/** The current tab of an App home address, or null for any other address. */
+function homeTabOf(route: RouteMatch): string | null {
+  if (route.kind === "app-home") return "home";
+  if (route.kind === "dashboard") return route.module.id;
+  return null;
+}
+
+/** The checks for one request. Separate from Next.js, so integration tests call it with plain headers. */
+export async function resolveFor(internals: ConsoleInternals, input: ResolveInput): Promise<Resolution> {
+  const route = matchRoute(internals.table, input.path);
+  if (route.kind === "not-found") return NOT_FOUND();
+  if (route.kind === "identity") return { outcome: "identity", screen: route.screen, params: route.params };
+
+  // `path` holds the address's segments still percent-encoded; matchRoute decodes params itself.
+  const here = `/${input.path.join("/")}`;
+  const returnTo = safeReturnPath(`${here}${input.search}`) ?? "/";
+  const identity = await resolveSessionIdentity(internals.auth, input.headers);
+  const pages = internalsOf(internals.auth).environment.pages;
+  if (!identity || identity.principal.type !== "user") {
+    return {
+      outcome: "redirect",
+      to: here === "/" ? pages.signIn : `${pages.signIn}?callbackURL=${encodeURIComponent(returnTo)}`,
+    };
+  }
+
+  const orgs = await myOrgs(identity, internals.directory);
+  if (route.kind === "root") {
+    const current = orgs.find((org) => org.current && !org.scheduledForDeletion);
+    if (current) return { outcome: "redirect", to: `/${current.slug}` };
+    return { outcome: "redirect", to: orgs.some((org) => !org.scheduledForDeletion) ? pages.chooseOrg : pages.noOrg };
+  }
+
+  const found = orgs.find((org) => org.slug === route.org || (route.kind === "org-deletion" && org.id === route.org));
+  if (!found) return NOT_FOUND();
+  const org = { id: found.id, slug: found.slug, name: found.name, logo: found.logo, accent: null as string | null };
+  if (found.scheduledForDeletion) {
+    return route.kind === "org-deletion" ? { outcome: "org-deletion", org } : NOT_FOUND();
+  }
+  if (route.kind === "org-deletion") return NOT_FOUND();
+  if (identity.orgId !== found.id) return { outcome: "switch-org", org, returnTo };
+
+  if (internals.brand.orgCustomization) {
+    const db = directoryInternalsOf(internals.directory).db;
+    const [row] = await db
+      .select({ accent: orgTable.accentColor })
+      .from(orgTable)
+      .where(eq(orgTable.id, found.id))
+      .limit(1);
+    org.accent = row?.accent ?? null;
+  }
+  const authz = authzInternalsOf(internals.authz);
+  const orgAccess = createAccess(authz, identity, {});
+  const reachable = await myApps(orgAccess);
+  const lastAppId = await lastAppOf(internals, identity, found.id);
+  const routeApp = "app" in route ? route.app : null;
+  const app = routeApp ? reachable.find((candidate) => candidate.slug === routeApp || candidate.id === routeApp) : null;
+  if (routeApp && !app) {
+    // Someone whose current App became unreachable goes somewhere they can still reach (feature 005, FR-025). A shared
+    // link to an App they can't reach is not found, so it reveals nothing (FR-010).
+    // Only the App they were last in counts, and only once they can't reach it.
+    let wasCurrent = false;
+    if (lastAppId !== null && !reachable.some((candidate) => candidate.id === lastAppId)) {
+      const [last] = await directoryInternalsOf(internals.directory)
+        .db.select({ id: appTable.id, slug: appTable.slug })
+        .from(appTable)
+        .where(and(eq(appTable.id, lastAppId), eq(appTable.orgId, found.id)))
+        .limit(1);
+      wasCurrent = last !== undefined && (last.slug === routeApp || last.id === routeApp);
+    }
+    return wasCurrent ? { outcome: "redirect", to: `/${found.slug}?notice=app-unavailable` } : NOT_FOUND();
+  }
+  // The org home usually just redirects into an App, so that's decided before the shell's checks.
+  const orgHome = route.kind === "org-home" ? await homeFor(orgAccess) : null;
+  if (orgHome?.kind === "app") return { outcome: "redirect", to: `/${found.slug}/${orgHome.slug}` };
+  const navApp = app ?? reachable.find((candidate) => candidate.id === lastAppId) ?? null;
+  const access = app ? createAccess(authz, identity, { appId: app.id }) : orgAccess;
+  const checks = await shellChecks(internals, access, found.id, navApp);
+  const homeTab = homeTabOf(route);
+  const shell = buildShell(internals, {
+    identity,
+    org,
+    app: navApp ? { id: navApp.id, slug: navApp.slug, name: navApp.name } : null,
+    inApp: Boolean(app),
+    lastAppId,
+    checks,
+    current: here,
+    homeTab,
+  });
+  const allowed = (title: string): Resolution => ({
+    outcome: "allowed",
+    shell: { ...shell, title, crumbs: crumbsFor(route, shell, title) },
+    route: route as Extract<Resolution, { outcome: "allowed" }>["route"],
+    access,
+  });
+  const check = async (action: string, appId: string | null) => {
+    const probe =
+      appId === null
+        ? orgProbe(internals.authz.definition, action, navApp)
+        : probeFor(internals.authz.definition, action, appId);
+    return probe ? access.check(action, probe) : false;
+  };
+  const appBase = app ? `/${found.slug}/${app.slug}` : "";
+
+  switch (route.kind) {
+    case "org-home": {
+      const home = orgHome ?? (await homeFor(orgAccess));
+      if (home.kind === "app") return { outcome: "redirect", to: `/${found.slug}/${home.slug}` };
+      const crumbs = [{ label: org.name }];
+      if (home.kind === "no-access") {
+        return { outcome: "no-access", shell: { ...shell, title: org.name, crumbs }, admins: home.admins };
+      }
+      return { outcome: "org-home", shell: { ...shell, title: org.name, crumbs } };
+    }
+    case "settings":
+      return allowed(route.item.label);
+    case "admin": {
+      const { item } = route;
+      const ok = (await check(item.action, null)) || (item.alternative ? await check(item.alternative, null) : false);
+      return ok ? allowed(item.label) : NOT_FOUND(shell);
+    }
+    case "module-admin": {
+      if (checks.states[route.module.id] === "not-entitled") {
+        return {
+          outcome: "not-included",
+          shell: { ...shell, title: route.module.label, crumbs: crumbsFor(route, shell, route.module.label) },
+          module: route.module,
+          access,
+        };
+      }
+      return (await check(route.item.action, null)) ? allowed(route.item.label) : NOT_FOUND(shell);
+    }
+    case "app-root": {
+      const remembered = parseHomeCookie(input.homeCookie)[app?.id ?? ""];
+      const dashboard = remembered ? internals.table.byId.get(remembered) : undefined;
+      const open =
+        dashboard?.dashboard &&
+        checks.states[dashboard.id] === "on" &&
+        checks.allowed.get(`${dashboard.dashboard.action}@app`) === true;
+      return { outcome: "redirect", to: open ? `${appBase}/home/${dashboard.id}` : `${appBase}/home` };
+    }
+    case "app-home":
+      return allowed("Overview");
+    case "dashboard": {
+      const { module } = route;
+      if (checks.states[module.id] === "not-entitled") {
+        return {
+          outcome: "not-included",
+          shell: { ...shell, title: module.label, crumbs: crumbsFor(route, shell, module.label) },
+          module,
+          access,
+        };
+      }
+      const action = module.dashboard?.action ?? "";
+      return (await check(action, app?.id ?? null))
+        ? allowed(module.dashboard?.label ?? module.label)
+        : NOT_FOUND(shell);
+    }
+    case "app-settings": {
+      if (route.tab.startsWith("module:")) {
+        const moduleId = route.tab.slice("module:".length);
+        if (checks.states[moduleId] !== "on") return NOT_FOUND(shell);
+      }
+      const tab = route.tab.startsWith("module:")
+        ? (internals.table.byId.get(route.tab.slice("module:".length))?.app?.settings?.label ?? "Module")
+        : { general: "General", members: "Members", modules: "Modules" }[route.tab as "general"];
+      return (await check("platform:app:read", app?.id ?? null)) ? allowed(tab) : NOT_FOUND(shell);
+    }
+    case "module-root":
+    case "module-page": {
+      const { module } = route;
+      if (checks.states[module.id] === "not-entitled") {
+        return {
+          outcome: "not-included",
+          shell: { ...shell, title: module.label, crumbs: crumbsFor(route, shell, module.label) },
+          module,
+          access,
+        };
+      }
+      if (route.kind === "module-root") {
+        const first = module.nav.find((item) => checks.allowed.get(`${item.action}@app`) === true);
+        return first && checks.states[module.id] === "on"
+          ? { outcome: "redirect", to: `${appBase}/${module.id}/${first.page}` }
+          : NOT_FOUND(shell);
+      }
+      const nav = module.nav.find((item) => item.page === route.page.source);
+      const title = typeof route.page.title === "string" ? route.page.title : (nav?.label ?? module.label);
+      return (await check(route.page.action, app?.id ?? null)) ? allowed(title) : NOT_FOUND(shell);
+    }
+    default:
+      return NOT_FOUND(shell);
+  }
+}
+
+/** The request's resolution, once per request (React cache): the layout, page and metadata share it. */
+export const resolveRequest = cache(async (internals: ConsoleInternals, path: string, search: string) => {
+  const { headers, cookies } = await import("next/headers");
+  return resolveFor(internals, {
+    path: path ? path.split("/") : [],
+    search,
+    headers: await headers(),
+    homeCookie: (await cookies()).get("cp_home")?.value,
+  });
+});

@@ -20,6 +20,41 @@ describe("defineBrand", () => {
   it.each(["", "   "])("throws on an empty name (%j)", (name) => {
     expect(() => defineBrand({ name })).toThrow(/name/);
   });
+
+  // Feature 007 (contracts/brand.md): every new field is optional, so feature 001's brands still pass.
+  it("accepts every optional field from feature 007", () => {
+    const config = {
+      name: "Forecast",
+      tagline: "Decision models without the ML team",
+      logo: { light: "/brand/logo.svg", dark: "/brand/logo-dark.svg", mark: "/brand/mark.svg" },
+      favicon: "/brand/favicon.svg",
+      fonts: { sans: "Inter", mono: "JetBrains Mono" },
+      email: { fromName: "Forecast", footer: "Forecast by Avrik AI", color: "#1d4ed8" },
+      links: { docs: "https://docs.example.com", support: "/support", terms: "https://example.com/terms" },
+      orgCustomization: true,
+      backgrounds: { light: "#ffffff", dark: "#0a0a0a", sidebarLight: "#fafafa", sidebarDark: "#171717" },
+    } as const;
+    expect(defineBrand(config)).toEqual(config);
+  });
+
+  it("leaves org customization off unless the brand turns it on", () => {
+    expect(defineBrand({ name: "Example" }).orgCustomization).toBeUndefined();
+  });
+
+  it.each([
+    ["an email color", { email: { color: "blue" } }],
+    ["a short email color", { email: { color: "#12f" } }],
+    ["a background", { backgrounds: { dark: "rgb(0 0 0)" } }],
+  ])("throws on %s that isn't #rrggbb", (_case, extra) => {
+    expect(() => defineBrand({ name: "Example", ...(extra as object) })).toThrow(/#rrggbb/);
+  });
+
+  it.each(["http://docs.example.com", "docs", "javascript:alert(1)", "//example.com"])(
+    "throws on the link %j, which isn't https: or a path from /",
+    (docs) => {
+      expect(() => defineBrand({ name: "Example", links: { docs } })).toThrow(/link/);
+    },
+  );
 });
 
 describe("BrandProvider and useBrand", () => {

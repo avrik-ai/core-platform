@@ -19,21 +19,30 @@ pnpm ci:local
 It needs Docker and pnpm, takes about 10 minutes, and tests a copy of what git would commit. Run part of it with
 `--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `db` (database tests on Postgres 16
 and 18), `go` (the Go verifier, which needs Go 1.26 or later), `consumer`, `e2e`, `auth-e2e` (authentication screens
-against Postgres), `visual` and `clean-checkout`.
+against Postgres), `console-e2e` (the reference console against Postgres), `console-timings` (the console's timing
+targets, run alone), `visual` and `clean-checkout`.
 
-## Playground
-
-The playground shows every component, widget and planned platform screen, with mock data only.
+## Quick start: the console and the playground
 
 ```bash
 docker compose up
 ```
 
-Then open <http://localhost:3000>. The playground uses mock data only. The same command also starts Postgres on
-localhost:5432, migrated and seeded with a demo org (`demo`), App (`demo-app`) and admin user (`admin@example.com`), for
-features that use the database. It needs ports 3000 and 5432 free; set `CORE_PLATFORM_DB_PORT` to move Postgres.
+This starts:
 
-To work on it directly, run `corepack enable && pnpm install && pnpm dev`.
+- **The reference console** on <http://localhost:3000>, a product built from the example modules (Notes, Reports and
+  Status) on real Postgres. Sign in as `admin@example.com` with the development password `core-platform-dev`, then open
+  `/demo/sales/notes/notes`. See [docs/console.md](docs/console.md).
+- **The playground** on <http://localhost:3001>, showing every component, widget and platform screen, with mock data
+  only.
+- **Postgres** on localhost:5432, migrated (the platform, then the Notes module) and seeded with the demo org (`demo`),
+  Apps and people. Seed data is for development only.
+
+It needs ports 3000, 3001 and 5432 free; set `CORE_PLATFORM_DB_PORT` to move Postgres.
+
+To work on them directly, run `corepack enable && pnpm install`, then `pnpm dev` for the playground, or, with
+`DATABASE_URL` set, `pnpm core-platform migrate && pnpm example:migrate && pnpm core-platform seed && pnpm example:seed
+&& pnpm console` for the console on port 3200 (the seeds need `CORE_PLATFORM_ALLOW_SEED=true`).
 
 ## Install
 
@@ -133,6 +142,10 @@ handlers, the options, SSO and SCIM setup with the CLI, and verifying tokens in 
 | `UPDATE_AUTHZ_FIXTURES=1 pnpm test:db tests/db/authz/fixtures.test.ts` | Regenerate the shared authorization fixtures |
 | `pnpm core-platform authz …` | The authorization operator CLI (docs/authz.md) |
 | `pnpm core-platform org …`, `pnpm core-platform apps enable-module …` | The org and App operator CLI: create and restore orgs, housekeeping, turn modules on in Apps (docs/directory.md) |
+| `pnpm console` | The reference console on port 3200, against `DATABASE_URL` (docs/console.md) |
+| `pnpm example:migrate` | The example Notes module's migrations, after `core-platform migrate` |
+| `pnpm example:seed` | The reference console's development data, after `core-platform seed`. Needs `CORE_PLATFORM_ALLOW_SEED=true` |
+| `pnpm test:console-e2e` | The console's end-to-end, authorization matrix and accessibility tests against a build of the reference console. Needs `DATABASE_URL` |
 
 
 ## Authorization

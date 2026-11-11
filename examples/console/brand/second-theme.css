@@ -1,0 +1,16 @@
+/* The second brand's colors, scoped to it (RootLayout marks <html> with the brand's name). */
+:root[data-brand="second-product"] {
+  --primary: #15803d;
+  --primary-foreground: #ffffff;
+  --sidebar-primary: #15803d;
+  --sidebar-primary-foreground: #ffffff;
+  --ring: #15803d;
+  --chart-1: #16a34a;
+}
+:root[data-brand="second-product"].dark {
+  --primary: #4ade80;
+  --primary-foreground: #052e16;
+  --sidebar-primary: #4ade80;
+  --sidebar-primary-foreground: #052e16;
+  --ring: #4ade80;
+}

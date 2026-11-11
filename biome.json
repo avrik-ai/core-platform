@@ -43,6 +43,8 @@
       "!src/ui/components",
       "!src/ui/styles/vendor",
       "!src/db/migrations",
+      "!examples/modules/*/migrations",
+      "!tests/console-e2e/routes.json",
       "!go/authz/testdata",
       "!.specify",
       "!.claude",
