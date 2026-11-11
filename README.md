@@ -21,19 +21,27 @@ It needs Docker and pnpm, takes about 10 minutes, and tests a copy of what git w
 and 18), `go` (the Go verifier, which needs Go 1.26 or later), `consumer`, `e2e`, `auth-e2e` (authentication screens
 against Postgres), `visual` and `clean-checkout`.
 
-## Playground
-
-The playground shows every component, widget and planned platform screen, with mock data only.
+## Quick start: the console and the playground
 
 ```bash
 docker compose up
 ```
 
-Then open <http://localhost:3000>. The playground uses mock data only. The same command also starts Postgres on
-localhost:5432, migrated and seeded with a demo org (`demo`), App (`demo-app`) and admin user (`admin@example.com`), for
-features that use the database. It needs ports 3000 and 5432 free; set `CORE_PLATFORM_DB_PORT` to move Postgres.
+This starts:
 
-To work on it directly, run `corepack enable && pnpm install && pnpm dev`.
+- **The reference console** on <http://localhost:3000>, a product built from the example modules (Notes, Reports and
+  Status) on real Postgres. Sign in as `admin@example.com` with the development password `core-platform-dev`, then open
+  `/demo/sales/notes/notes`. See [docs/console.md](docs/console.md).
+- **The playground** on <http://localhost:3001>, showing every component, widget and platform screen, with mock data
+  only.
+- **Postgres** on localhost:5432, migrated (the platform, then the Notes module) and seeded with the demo org (`demo`),
+  Apps and people. Seed data is for development only.
+
+It needs ports 3000, 3001 and 5432 free; set `CORE_PLATFORM_DB_PORT` to move Postgres.
+
+To work on them directly, run `corepack enable && pnpm install`, then `pnpm dev` for the playground, or, with
+`DATABASE_URL` set, `pnpm core-platform migrate && pnpm example:migrate && pnpm core-platform seed && pnpm example:seed
+&& pnpm console` for the console on port 3200 (the seeds need `CORE_PLATFORM_ALLOW_SEED=true`).
 
 ## Install
 

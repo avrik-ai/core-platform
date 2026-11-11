@@ -294,14 +294,37 @@ async function runDatabaseE2eJob(job: "auth-e2e" | "console-e2e", copy: string, 
   }
 }
 
+/** The one-off tasks `docker compose up` must finish cleanly, in order (constitution Principle VII, feature 007 R16). */
+export const CLEAN_CHECKOUT_TASKS = ["migrate", "migrate-notes", "seed", "seed-example"] as const;
+
+/** Signs in to the seeded console as the development admin, and opens a Notes page (feature 007, SC-005). */
+export async function consoleSignInCheck(base: string): Promise<{ passed: boolean; note?: string }> {
+  const signIn = await fetch(`${base}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: base },
+    body: JSON.stringify({ email: "admin@example.com", password: "core-platform-dev" }),
+  });
+  if (!signIn.ok) return { passed: false, note: `signing in to the console returned ${signIn.status}` };
+  const cookie = signIn.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0])
+    .join("; ");
+  const page = await fetch(`${base}/demo/sales/notes/notes`, { headers: { cookie }, redirect: "manual" });
+  return page.status === 200
+    ? { passed: true }
+    : { passed: false, note: `the console's Notes page returned ${page.status}` };
+}
+
 async function runCleanCheckoutJob(copy: string, logPath: string) {
   const compose = (args: string[]) => runLogged("docker", ["compose", "-p", COMPOSE_PROJECT, ...args], copy, logPath);
   try {
     if (compose(["up", "--build", "--detach", "--wait", "--wait-timeout", "300"]) !== 0) {
-      return { passed: false, note: "docker compose up failed; are ports 3000 and 5432 free?" };
+      return { passed: false, note: "docker compose up failed; are ports 3000, 3001 and 5432 free?" };
     }
-    const response = await fetch("http://localhost:3000/components/button");
+    const response = await fetch("http://localhost:3001/components/button");
     if (!response.ok) return { passed: false, note: `the playground returned ${response.status}` };
+    const signedIn = await consoleSignInCheck("http://localhost:3000");
+    if (!signedIn.passed) return signedIn;
     // The one-off tasks finished, and the demo data is there (FR-034, SC-008).
     const exits = spawnSync(
       "docker",
@@ -311,7 +334,7 @@ async function runCleanCheckoutJob(copy: string, logPath: string) {
         encoding: "utf8",
       },
     ).stdout;
-    for (const task of ["migrate", "seed"]) {
+    for (const task of CLEAN_CHECKOUT_TASKS) {
       if (!new RegExp(`^${task} 0$`, "m").test(exits)) return { passed: false, note: `${task} didn't finish cleanly` };
     }
     const orgs = spawnSync(
@@ -334,7 +357,7 @@ async function runCleanCheckoutJob(copy: string, logPath: string) {
       { cwd: copy, encoding: "utf8" },
     ).stdout;
     return orgs.split("\n").includes("demo")
-      ? { passed: true, note: "playground up, database migrated and seeded" }
+      ? { passed: true, note: "console signed in, playground up, database migrated and seeded" }
       : { passed: false, note: "the demo org wasn't seeded" };
   } finally {
     compose(["down", "--rmi", "local", "--volumes"]);

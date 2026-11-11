@@ -2,7 +2,13 @@
 
 import { describe, expect, it } from "vitest";
 
-import { changesAffectPackage, JOB_NAMES, parseContainerResults, selectJobs } from "../../scripts/ci-local.ts";
+import {
+  CLEAN_CHECKOUT_TASKS,
+  changesAffectPackage,
+  JOB_NAMES,
+  parseContainerResults,
+  selectJobs,
+} from "../../scripts/ci-local.ts";
 
 describe("selectJobs", () => {
   it("runs every job by default", () => {
@@ -41,5 +47,15 @@ describe("changesAffectPackage", () => {
     [[], false],
   ])("for %j returns %s", (files, expected) => {
     expect(changesAffectPackage(files)).toBe(expected);
+  });
+});
+
+describe("the clean-checkout job (feature 007, SC-005)", () => {
+  it("expects the platform's and the example module's migrations and seeds, platform first", () => {
+    expect([...CLEAN_CHECKOUT_TASKS]).toEqual(["migrate", "migrate-notes", "seed", "seed-example"]);
+  });
+
+  it("runs the console end-to-end tests as their own job", () => {
+    expect(JOB_NAMES).toContain("console-e2e");
   });
 });
