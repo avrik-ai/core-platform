@@ -191,10 +191,46 @@ export const badgeVariants: (props?: ({
 // @public (undocumented)
 export type Brand = Readonly<BrandConfig>;
 
+// @public
+export type BrandBackgrounds = {
+    light?: HexColor;
+    dark?: HexColor;
+    sidebarLight?: HexColor;
+    sidebarDark?: HexColor;
+};
+
 // @public (undocumented)
 export type BrandConfig = {
     name: string;
     logo?: BrandLogos;
+    tagline?: string;
+    favicon?: string;
+    fonts?: BrandFonts;
+    email?: BrandEmail;
+    links?: BrandLinks;
+    orgCustomization?: boolean;
+    backgrounds?: BrandBackgrounds;
+};
+
+// @public (undocumented)
+export type BrandEmail = {
+    fromName?: string;
+    footer?: string;
+    color?: HexColor;
+};
+
+// @public
+export type BrandFonts = {
+    sans?: string;
+    mono?: string;
+};
+
+// @public
+export type BrandLinks = {
+    docs?: string;
+    support?: string;
+    terms?: string;
+    privacy?: string;
 };
 
 // @public
@@ -870,6 +906,9 @@ export function FieldSet(input: React.ComponentProps<"fieldset">): JSX.Element;
 
 // @public (undocumented)
 export function FieldTitle(input: React.ComponentProps<"div">): JSX.Element;
+
+// @public
+export type HexColor = `#${string}`;
 
 // @public (undocumented)
 export function HoverCard(input: React_2.ComponentProps<typeof HoverCard_2.Root>): React_2.JSX.Element;

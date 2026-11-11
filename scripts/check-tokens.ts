@@ -80,6 +80,8 @@ const EXCLUDED = [
   /^app\/_brands\//,
   /^app\/globals\.css$/,
   /^examples\/(?:[^/]+\/)*brand(?:\.ts|\/)/,
+  // Build output and dependencies of the example apps.
+  /(?:^|\/)(?:\.next|node_modules)\//,
 ];
 
 /** Whether the check scans a repository-relative path. */
@@ -93,6 +95,7 @@ export function isScanned(path: string): boolean {
 
 function walk(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
+    if (name === ".next" || name === "node_modules") return [];
     const path = join(directory, name);
     return statSync(path).isDirectory() ? walk(path) : [path];
   });

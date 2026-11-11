@@ -60,6 +60,7 @@ describe("isScanned", () => {
     "examples/modules/notes/brand.ts",
     "src/server/console/brand.ts",
     "examples/README.md",
+    "examples/console/.next/dev/static/chunks/app.css",
   ])("leaves out the theme definition or non-source file %s", (path) => {
     expect(isScanned(path)).toBe(false);
   });

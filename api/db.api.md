@@ -1628,6 +1628,23 @@ baseColumn: never;
 identity: undefined;
 generated: undefined;
 }, {}, {}>;
+accentColor: PgColumn<    {
+name: "accent_color";
+tableName: "orgs";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
 createdAt: PgColumn<    {
 name: "created_at";
 tableName: "orgs";

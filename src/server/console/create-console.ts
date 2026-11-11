@@ -152,10 +152,15 @@ export function createConsole(options: ConsoleOptions): Console {
     directory,
     // The render layer loads on first use, so seeds, CLIs and tests that only need auth, authz and the directory never
     // load React client components outside Next.js.
+    // biome-ignore lint/correctness/noComponentHookFactories: created once per console, when console.ts is imported, not per render
     RootLayout: async (props) => (await render()).renderRootLayout(internals, props),
+    // biome-ignore lint/correctness/noComponentHookFactories: created once per console, when console.ts is imported, not per render
     ShellLayout: async (props) => (await render()).renderShellLayout(internals, props),
+    // biome-ignore lint/correctness/noComponentHookFactories: created once per console, when console.ts is imported, not per render
     Page: async (props) => (await render()).renderPage(internals, props),
+    // biome-ignore lint/correctness/noComponentHookFactories: created once per console, when console.ts is imported, not per render
     Loading: async () => (await render()).renderLoading(),
+    // biome-ignore lint/correctness/noComponentHookFactories: created once per console, when console.ts is imported, not per render
     NotFound: async () => (await render()).renderNotFound(internals),
     metadata: async () => (await render()).renderMetadata(internals),
     pageMetadata: async (props) => (await render()).renderPageMetadata(internals, props.params),

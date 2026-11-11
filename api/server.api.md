@@ -4,8 +4,14 @@
 
 ```ts
 
+import type { ComponentType } from 'react';
+import type { Metadata } from 'next';
+import type { NextRequest } from 'next/server';
+import type { NextResponse } from 'next/server';
 import type { NodePgClient } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { ReactNode } from 'react';
+import type { Viewport } from 'next';
 import { z } from 'zod';
 
 // @public
@@ -189,10 +195,73 @@ export type Capabilities = {
     allowed: Record<string, boolean>;
 };
 
+// @public (undocumented)
+type Console_2 = {
+    auth: CorePlatformAuth;
+    authz: CorePlatformAuthz;
+    directory: CorePlatformDirectory;
+    RootLayout: (props: {
+        children: ReactNode;
+    }) => Promise<ReactNode>;
+    ShellLayout: (props: {
+        children: ReactNode;
+        params: PathParams;
+    }) => Promise<ReactNode>;
+    Page: (props: {
+        params: PathParams;
+        searchParams: Promise<SearchParams>;
+    }) => Promise<ReactNode>;
+    Loading: () => Promise<ReactNode>;
+    NotFound: () => Promise<ReactNode>;
+    metadata: () => Promise<Metadata>;
+    pageMetadata: (props: {
+        params: PathParams;
+    }) => Promise<Metadata>;
+    viewport: Viewport;
+    api: Record<"GET" | "POST" | "PUT" | "PATCH" | "DELETE", (request: Request) => Promise<Response>>;
+    proxy: (request: NextRequest) => Promise<NextResponse>;
+    start: () => Promise<void>;
+    routes: () => ConsoleRoute[];
+};
+export { Console_2 as Console }
+
+// @public
+export function consoleAccess(scope?: {
+    appId?: string;
+}): Promise<Access>;
+
+// @public (undocumented)
+export type ConsoleContext = {
+    access: Access;
+    org: {
+        id: string;
+        slug: string;
+        name: string;
+    };
+    app: {
+        id: string;
+        slug: string;
+        name: string;
+    };
+    module: string;
+    href(path: string): string;
+};
+
 // @public
 export function consoleMailer(options?: {
     file?: string;
 }): Mailer;
+
+// @public (undocumented)
+export type ConsoleOptions = {
+    brand: Brand;
+    landing: Loader<LandingPageProps>;
+    modules: Module[];
+    database: CorePlatformDatabase;
+    auth: Omit<CorePlatformAuthOptions, "db" | "brand">;
+    directory?: Omit<CorePlatformDirectoryOptions, "modules" | "reservedSlugs">;
+    reservedPaths?: string[];
+};
 
 // @public (undocumented)
 export const copyRole: (access: Access, input: {
@@ -279,12 +348,19 @@ export type CorePlatformDirectoryOptions = {
     paths?: {
         invitation?: string;
     };
+    reservedSlugs?: {
+        org?: readonly string[];
+        app?: readonly string[];
+    };
 };
 
 // Warning: (ae-forgotten-export) The symbol "createInput" needs to be exported by the entry point index.d.ts
 //
 // @public
 export function createApp(access: Access, input: z.input<typeof createInput>): Promise<AppRow>;
+
+// @public (undocumented)
+export function createConsole(options: ConsoleOptions): Console_2;
 
 // @public (undocumented)
 export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePlatformAuth;
@@ -477,6 +553,11 @@ export type InviteResult = {
 };
 
 // @public
+export type LandingPageProps = {
+    context: Omit<ConsoleContext, "module">;
+};
+
+// @public
 export function leaveOrg(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<void>;
 
 // @public
@@ -626,6 +707,11 @@ export type MemberRow = {
     };
 };
 
+// @public
+export type ModuleAdminPageProps = Omit<ModulePageProps, "context"> & {
+    context: Omit<ConsoleContext, "app">;
+};
+
 // @public (undocumented)
 export type ModuleAuthorization = {
     id: string;
@@ -644,6 +730,16 @@ export type ModuleAuthorization = {
         type: string;
         id: string;
     }) => Promise<ResourceRef | null>;
+    license?: {
+        required: true;
+    };
+};
+
+// @public (undocumented)
+export type ModulePageProps = {
+    context: ConsoleContext;
+    params: Record<string, string | string[]>;
+    searchParams: SearchParams;
 };
 
 // @public (undocumented)
@@ -1053,6 +1149,9 @@ export function scheduleOrgDeletion(access: Access, input: {
     restorableUntil: string;
 }>;
 
+// @public (undocumented)
+export type SearchParams = Record<string, string | string[] | undefined>;
+
 // @public
 export function searchPeopleForApp(access: Access, input: {
     id: string;
@@ -1191,11 +1290,16 @@ export function updateTeam(access: Access, input: z.input<typeof updateInput_3>)
 
 // Warnings were encountered during analysis:
 //
-// types/server/auth/create-auth.d.ts:13:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/auth/create-auth.d.ts:63:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:64:5 - (ae-forgotten-export) The symbol "Change" needs to be exported by the entry point index.d.ts
 // types/server/authz/create-authz.d.ts:21:5 - (ae-forgotten-export) The symbol "AuthzDefinition" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:25:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:27:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:29:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:31:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:52:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:72:5 - (ae-forgotten-export) The symbol "ConsoleRoute" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
