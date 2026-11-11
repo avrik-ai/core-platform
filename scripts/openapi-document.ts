@@ -29,6 +29,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   cloud: "Cloud accounts and access to them (feature 006).",
   "service-accounts": "Service accounts and their API keys (feature 008).",
   audit: "The audit log, its export and retention (feature 008).",
+  license: "License keys, paid modules and their seats (feature 009).",
   api: "This document.",
 };
 

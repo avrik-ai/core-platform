@@ -20,8 +20,15 @@ export type BrandEmail = {
   color?: HexColor;
 };
 
-/** Absolute `https:` URLs, or paths starting with `/`. */
-export type BrandLinks = { docs?: string; support?: string; terms?: string; privacy?: string };
+/** Absolute `https:` URLs, or paths starting with `/`. `sales` must be an `https:` URL. */
+export type BrandLinks = {
+  docs?: string;
+  support?: string;
+  terms?: string;
+  privacy?: string;
+  /** Feature 009: where the upgrade screen sends people when a paid module gives no link of its own. */
+  sales?: string;
+};
 
 /** The backgrounds module and org accent colors are checked against. Defaults to the platform's tokens. */
 export type BrandBackgrounds = {
@@ -71,5 +78,8 @@ export function defineBrand(config: BrandConfig): Brand {
   checkHex("email.color", config.email?.color);
   for (const [key, value] of Object.entries(config.backgrounds ?? {})) checkHex(`backgrounds.${key}`, value);
   for (const [key, value] of Object.entries(config.links ?? {})) checkLink(key, value);
+  if (config.links?.sales !== undefined && !config.links.sales.startsWith("https://")) {
+    throw new Error("defineBrand: the sales link must be an https: URL.");
+  }
   return config;
 }

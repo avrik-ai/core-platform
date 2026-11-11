@@ -8,7 +8,7 @@
 import type { Browser, Page } from "@playwright/test";
 
 import { DEV_EMAIL, DEV_PASSWORD, LARGE_PERSON } from "../../examples/console/fixtures";
-import { expect, test } from "./support";
+import { clearDemoLicensing, demoOrgId, expect, insertDemoKey, sql, test } from "./support";
 
 test.skip(!process.env.CONSOLE_E2E_TIMINGS, "Run with CONSOLE_E2E_TIMINGS=1, alone.");
 test.describe.configure({ mode: "serial" });
@@ -94,4 +94,60 @@ test("SC-006: the palette finds and opens one of 1,000 Apps", async ({ browser }
   }
   console.log(`SC-006 palette, 1,000 Apps (${runs.length} runs): ${summary(runs)}`);
   for (const value of runs) expect(value).toBeLessThan(5000);
+});
+
+test("SC-008: a paid module's page with a key, a seat limit and 50 seats, against a free module's", async ({
+  browser,
+}) => {
+  test.setTimeout(10 * 60_000);
+  const orgId = await demoOrgId();
+  await clearDemoLicensing();
+  await insertDemoKey(365, { modules: { reports: { seats: 60 } } });
+  // 50 seat holders: 49 extra members, and the signed-in Org Owner.
+  await sql(
+    `insert into core_platform.users (id, email, name, email_verified)
+     select gen_random_uuid(), 'seat-' || n || '@example.com', 'Seat ' || n, true from generate_series(1, 49) n
+     on conflict do nothing`,
+  );
+  await sql(
+    `insert into core_platform.org_members (id, org_id, user_id, status)
+     select gen_random_uuid(), $1, id, 'active' from core_platform.users where email like 'seat-%@example.com'
+     on conflict do nothing`,
+    [orgId],
+  );
+  await sql(
+    `insert into core_platform.module_seats (org_id, module_id, user_id)
+     select $1, 'reports', id from core_platform.users where email like 'seat-%@example.com' or email = $2
+     on conflict do nothing`,
+    [orgId, DEV_EMAIL],
+  );
+  try {
+    const page = await freshPage(browser);
+    await signInThroughTheScreen(page, DEV_EMAIL, "/demo/sales/notes/notes");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByText("Notes in this App")).toBeVisible();
+    const time = async (address: string, text: string) => {
+      const start = Date.now();
+      await page.goto(address);
+      await expect(page.getByText(text)).toBeVisible();
+      return Date.now() - start;
+    };
+    // Warm both routes once.
+    await time("/demo/sales/reports/reports", "Usage reports for Sales.");
+    await time("/demo/sales/notes/notes", "Notes in this App");
+    const paidTimes: number[] = [];
+    const freeTimes: number[] = [];
+    for (let run = 0; run < RUNS; run++) {
+      paidTimes.push(await time("/demo/sales/reports/reports", "Usage reports for Sales."));
+      freeTimes.push(await time("/demo/sales/notes/notes", "Notes in this App"));
+    }
+    const added = p95(paidTimes) - p95(freeTimes);
+    console.log(
+      `SC-008 paid module: ${summary(paidTimes)}; free module: ${summary(freeTimes)}; added p95 ${Math.round(added)} ms`,
+    );
+    expect(added).toBeLessThan(50);
+    await page.context().close();
+  } finally {
+    await clearDemoLicensing();
+  }
 });

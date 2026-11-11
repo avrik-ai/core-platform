@@ -27,6 +27,10 @@ const shell = (inApp: boolean): ShellData => ({
   settings: [],
   homeTabs: null,
   moduleStates: { notes: "on" },
+  orgModuleStates: { notes: "off" },
+  canManageLicense: false,
+  licenseTerms: {},
+  licenseNotices: [],
   crumbs: [],
   title: "",
 });

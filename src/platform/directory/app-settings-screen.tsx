@@ -78,6 +78,8 @@ export type AppSettingsScreenProps = DirectoryScreenProps & {
   initialTab?: string;
   /** A product's own settings tab for a module, used instead of the generic form. Saving still goes to the server. */
   moduleTabs?: Record<string, ComponentType<ModuleSettingsTabProps>>;
+  /** Feature 009: paid modules that are read-only until their license is renewed. Their tabs open with saving off. */
+  readOnlyModules?: string[];
 };
 
 type AppMember = {
@@ -634,6 +636,7 @@ function ModuleTab(props: {
   moduleId: string;
   apiBase?: string;
   custom?: ComponentType<ModuleSettingsTabProps>;
+  readOnly?: boolean;
 }) {
   const api = useDirectoryApi(props.apiBase);
   const settings = useLoad(
@@ -659,10 +662,21 @@ function ModuleTab(props: {
     }
   };
   const Custom = props.custom;
-  return Custom ? (
-    <Custom values={data.values} canEdit={data.canEdit} save={save} />
-  ) : (
-    <GenericSettingsForm values={data.values} canEdit={data.canEdit} save={save} jsonSchema={data.jsonSchema} />
+  // A read-only module's settings can't be saved (feature 009, FR-016); the server refuses too.
+  const canEdit = data.canEdit && !props.readOnly;
+  return (
+    <>
+      {props.readOnly ? (
+        <p className="text-muted-foreground mb-3 text-sm" data-testid="read-only-settings">
+          This module is read-only until its license is renewed, so its settings can't be changed.
+        </p>
+      ) : null}
+      {Custom ? (
+        <Custom values={data.values} canEdit={canEdit} save={save} />
+      ) : (
+        <GenericSettingsForm values={data.values} canEdit={canEdit} save={save} jsonSchema={data.jsonSchema} />
+      )}
+    </>
   );
 }
 
@@ -736,6 +750,7 @@ export function AppSettingsScreen(props: AppSettingsScreenProps) {
                 moduleId={module.moduleId}
                 {...(props.apiBase ? { apiBase: props.apiBase } : {})}
                 {...(props.moduleTabs?.[module.moduleId] ? { custom: props.moduleTabs[module.moduleId] } : {})}
+                readOnly={props.readOnlyModules?.includes(module.moduleId) ?? false}
               />
             </TabsContent>
           ))}

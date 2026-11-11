@@ -480,6 +480,25 @@ generated: undefined;
 }, {}, {
 $type: Record<string, unknown>;
 }>;
+modulesEnabledAt: PgColumn<    {
+name: "modules_enabled_at";
+tableName: "apps";
+dataType: "json";
+columnType: "PgJsonb";
+data: Record<string, string>;
+driverParam: unknown;
+notNull: true;
+hasDefault: true;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {
+$type: Record<string, string>;
+}>;
 createdAt: PgColumn<    {
 name: "created_at";
 tableName: "apps";
@@ -1373,7 +1392,10 @@ name: "limits";
 tableName: "entitlements";
 dataType: "json";
 columnType: "PgJsonb";
-data: Record<string, unknown>;
+data: Record<string, unknown> & {
+seats?: number;
+apps?: number;
+};
 driverParam: unknown;
 notNull: true;
 hasDefault: true;
@@ -1385,7 +1407,10 @@ baseColumn: never;
 identity: undefined;
 generated: undefined;
 }, {}, {
-$type: Record<string, unknown>;
+$type: Record<string, unknown> & {
+seats?: number;
+apps?: number;
+};
 }>;
 expiresAt: PgColumn<    {
 name: "expires_at";
@@ -1394,6 +1419,40 @@ dataType: "date";
 columnType: "PgTimestamp";
 data: Date;
 driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+graceDays: PgColumn<    {
+name: "grace_days";
+tableName: "entitlements";
+dataType: "number";
+columnType: "PgInteger";
+data: number;
+driverParam: string | number;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+readOnlyDays: PgColumn<    {
+name: "read_only_days";
+tableName: "entitlements";
+dataType: "number";
+columnType: "PgInteger";
+data: number;
+driverParam: string | number;
 notNull: false;
 hasDefault: false;
 isPrimaryKey: false;
@@ -1883,7 +1942,7 @@ name: "edition";
 tableName: "orgs";
 dataType: "string";
 columnType: "PgText";
-data: "oss" | "pro" | "enterprise";
+data: "pro" | "enterprise" | "oss";
 driverParam: string;
 notNull: true;
 hasDefault: true;

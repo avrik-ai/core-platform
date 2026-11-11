@@ -32,6 +32,7 @@ func TestFixtureParity(t *testing.T) {
 				} `json:"resource"`
 				Decision string   `json:"decision"`
 				Policies []string `json:"policies"`
+				Reason   string   `json:"reason"`
 			} `json:"requests"`
 		} `json:"scenarios"`
 	}
@@ -61,6 +62,9 @@ func TestFixtureParity(t *testing.T) {
 			})
 			if got.Decision != request.Decision {
 				t.Errorf("%s / %s: decision %s, the console decided %s", scenario.Name, request.Name, got.Decision, request.Decision)
+			}
+			if got.Reason != request.Reason {
+				t.Errorf("%s / %s: reason %q, the console had %q", scenario.Name, request.Name, got.Reason, request.Reason)
 			}
 			want := request.Policies
 			if want == nil {

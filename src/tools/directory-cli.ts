@@ -3,7 +3,7 @@
  * access and acts as the installation: it creates orgs whatever the console allows, restores deleted orgs, records
  * finalized deletions and expired invitations, and turns modules on in Apps created before feature 005.
  */
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
@@ -18,6 +18,8 @@ import { ORG_OWNER_ROLE } from "../server/authz/grants";
 import { recordChange } from "../server/directory/common";
 import { insertInvitation, recordExpiries } from "../server/directory/invitations";
 import { finalizeDeletions, insertOrg } from "../server/directory/orgs";
+import { orgLicensing } from "../server/license/org-licensing";
+import { lockModule } from "../server/license/seats";
 import { operatorInternals } from "./authz-cli";
 import { EXIT_CODES } from "./db-usage";
 
@@ -186,7 +188,8 @@ async function run(command: DirectoryCommand, db: CorePlatformDatabase, context:
     if (!org) throw new NotFound();
     orgId = org.id;
   }
-  const changed = await enableModule(db, moduleId, { orgId, appSlug: options.app });
+  const limited = { skipped: 0 };
+  const changed = await enableModule(db, moduleId, { orgId, appSlug: options.app }, limited);
   if (options.app && changed === 0) {
     const [exists] = await db
       .select({ id: apps.id })
@@ -195,21 +198,31 @@ async function run(command: DirectoryCommand, db: CorePlatformDatabase, context:
     if (!exists) throw new NotFound();
   }
   context.log(`Turned ${moduleId} on in ${changed} App(s).`);
+  if (limited.skipped > 0) {
+    context.error(
+      `Skipped ${limited.skipped} App(s): ${moduleId} is at its license's App limit there, or read-only until renewed.`,
+    );
+    return EXIT_CODES.refused;
+  }
   return EXIT_CODES.ok;
 }
 
-/** Adds a module to Apps' enabled modules, keeping their settings (research R9). Returns how many Apps changed. */
+/**
+ * Adds a module to Apps' enabled modules, keeping their settings (research R9). Returns how many Apps changed.
+ *
+ * Feature 009 (research R9): it applies a paid module's App limit, from the org's derived entitlements, under the same
+ * advisory lock as the console. Apps past the limit, and every App while the module is read-only, are skipped and counted in `skipped`. The CLI has no module
+ * definitions, so it can't tell which modules are paid without a limit; the authorization gate stays the backstop.
+ */
 export async function enableModule(
   db: CorePlatformDatabase,
   moduleId: string,
   scope: { orgId?: string | undefined; appSlug?: string | undefined; appId?: string | undefined },
+  result: { skipped: number } = { skipped: 0 },
 ): Promise<number> {
-  const changed = await db
-    .update(apps)
-    .set({
-      enabledModules: sql`(select coalesce(jsonb_agg(distinct m order by m), '[]'::jsonb)
-      from jsonb_array_elements_text(${apps.enabledModules} || ${JSON.stringify([moduleId])}::jsonb) m)`,
-    })
+  const candidates = await db
+    .select({ id: apps.id, orgId: apps.orgId })
+    .from(apps)
     .where(
       and(
         isNull(apps.removedAt),
@@ -219,20 +232,55 @@ export async function enableModule(
         scope.appId ? eq(apps.id, scope.appId) : undefined,
       ),
     )
-    .returning({ id: apps.id, orgId: apps.orgId });
-  for (const app of changed) {
-    await recordChange(db, {
-      action: "platform:app:module-enabled",
-      orgId: app.orgId,
-      appId: app.id,
-      actor: CLI,
-      source: "cli",
-      resourceType: "platform::App",
-      resourceId: app.id,
-      details: { module: moduleId },
+    .orderBy(apps.createdAt, apps.id);
+  const byOrg = new Map<string, string[]>();
+  for (const app of candidates) byOrg.set(app.orgId, [...(byOrg.get(app.orgId) ?? []), app.id]);
+  let total = 0;
+  for (const [orgId, appIds] of byOrg) {
+    total += await db.transaction(async (tx) => {
+      const t = tx as unknown as CorePlatformDatabase;
+      await lockModule(t, orgId, moduleId);
+      const derived = (await orgLicensing(t, orgId)).modules.get(moduleId);
+      // A read-only paid module isn't turned on in more Apps, as in the console (FR-033).
+      if (derived?.stage === "read-only") {
+        result.skipped += appIds.length;
+        return 0;
+      }
+      const limit = derived?.limits.apps;
+      let allowed = appIds;
+      if (limit !== undefined) {
+        const using = await t
+          .select({ id: apps.id })
+          .from(apps)
+          .where(and(eq(apps.orgId, orgId), isNull(apps.removedAt), sql`${apps.enabledModules} ? ${moduleId}`));
+        allowed = appIds.slice(0, Math.max(0, limit - using.length));
+        result.skipped += appIds.length - allowed.length;
+      }
+      if (allowed.length === 0) return 0;
+      const changed = await t
+        .update(apps)
+        .set({
+          enabledModules: sql`(select coalesce(jsonb_agg(distinct m order by m), '[]'::jsonb)
+      from jsonb_array_elements_text(${apps.enabledModules} || ${JSON.stringify([moduleId])}::jsonb) m)`,
+        })
+        .where(and(inArray(apps.id, allowed), sql`not ${apps.enabledModules} ? ${moduleId}`))
+        .returning({ id: apps.id, orgId: apps.orgId });
+      for (const app of changed) {
+        await recordChange(t, {
+          action: "platform:app:module-enabled",
+          orgId: app.orgId,
+          appId: app.id,
+          actor: CLI,
+          source: "cli",
+          resourceType: "platform::App",
+          resourceId: app.id,
+          details: { module: moduleId },
+        });
+      }
+      return changed.length;
     });
   }
-  return changed.length;
+  return total;
 }
 
 /** The seed's directory part (005 task T053): every installed module on in the demo App. */

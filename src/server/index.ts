@@ -252,6 +252,19 @@ export {
   setServiceAccountStatus,
   updateServiceAccount,
 } from "./keys/service-accounts";
+export type { CorePlatformLicensing, LicensingOptions } from "./license/create-licensing";
+export type { Grant } from "./license/grants";
+export {
+  addLicenseKey,
+  type LicenseView,
+  licenseKeysFor,
+  licenseView,
+  removeLicenseKey,
+} from "./license/keys-store";
+export { assignSeat, releaseSeat } from "./license/seats";
+export type { LicenseNotice } from "./license/shell";
+export type { LicenseStage } from "./license/stage";
+export { type JsonWebKeySet, type LicenseCheck, type LicenseRefusal, verifyLicense } from "./license/verify";
 export type { ConnectionCheck } from "./security/connection-test";
 export { addDomain, listOrgDomains, type OrgDomainRow, removeDomain, verifyDomain } from "./security/domains";
 export {

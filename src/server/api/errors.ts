@@ -68,7 +68,11 @@ export const errorBody = z
     field: z.string().optional(),
     missing: z.array(z.object({ action: z.string(), scope: z.string() })).optional(),
     retryAfter: z.number().int().nonnegative().optional(),
+    // A finer reason within `error`: feature 009's seat-limit and app-limit (under limit) and module-read-only and
+    // keys-disabled (under managed).
     code: z.string().optional(),
+    // Feature 009: a refused license key's reason (contracts/license-key.md).
+    reason: z.string().optional(),
   })
   .catchall(z.unknown())
   .meta({ id: "ErrorBody", description: "Every error from the versioned API." });

@@ -164,6 +164,30 @@ export async function seedExample(db: Db, setup: ExampleSetup, env: Record<strin
   await assign(DEMO.orgId, ids.otherOrg, "notes:viewer", appIds.sales as string);
   await assign(otherId, ids.otherOrg, "platform:org-owner");
 
+  // Feature 009 (research R15): an org with a billing grant for Reports, so License and modules has a subscription
+  // source to show. 007's "on but not entitled" case stays in demo.
+  const [acmeOrg] = await db.select().from(orgs).where(eq(orgs.slug, "acme")).limit(1);
+  const acmeId = acmeOrg?.id ?? newId();
+  if (!acmeOrg) await db.insert(orgs).values({ id: acmeId, name: "Acme", slug: "acme" });
+  await membership(db, acmeId, admin);
+  await assign(acmeId, admin, "platform:org-owner");
+  if (paid.includes("reports")) {
+    const [granted] = await db
+      .select({ id: entitlements.id })
+      .from(entitlements)
+      .where(and(eq(entitlements.orgId, acmeId), eq(entitlements.moduleId, "reports")))
+      .limit(1);
+    if (!granted) {
+      await db.insert(entitlements).values({
+        id: newId(),
+        orgId: acmeId,
+        moduleId: "reports",
+        limits: { seats: 5 },
+        expiresAt: new Date(Date.now() + 365 * 86_400_000),
+      });
+    }
+  }
+
   // Sample notebooks and notes, once per App.
   for (const [slug, appId] of Object.entries(appIds)) {
     const [existing] = await db.select({ id: notebooks.id }).from(notebooks).where(eq(notebooks.appId, appId)).limit(1);

@@ -55,6 +55,13 @@ describe("defineBrand", () => {
       expect(() => defineBrand({ name: "Example", links: { docs } })).toThrow(/link/);
     },
   );
+
+  it("takes links.sales as an https URL only (feature 009)", () => {
+    expect(defineBrand({ name: "Example", links: { sales: "https://example.com/sales" } }).links?.sales).toBe(
+      "https://example.com/sales",
+    );
+    expect(() => defineBrand({ name: "Example", links: { sales: "/sales" } })).toThrow(/sales link must be an https/);
+  });
 });
 
 describe("BrandProvider and useBrand", () => {

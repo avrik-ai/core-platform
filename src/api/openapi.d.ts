@@ -840,6 +840,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/license": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the org's license and paid modules
+         * @description The keys, the plan, and each paid module's stage, sources, seats and App use. Needs `platform:license:manage`.
+         */
+        get: operations["getLicense"];
+        /**
+         * Add or replace the org's license key
+         * @description Verified offline. A refused key answers `invalid` with `reason`: malformed, unknown-signer, invalid-signature, wrong-scope, not-yet-valid or ended.
+         */
+        put: operations["putLicense"];
+        post?: never;
+        /**
+         * Remove the org's license key
+         * @description Never a billing grant or the installation's key.
+         */
+        delete: operations["deleteLicense"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/license/modules/{module}/seats/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign a member one of a paid module's seats
+         * @description Assigning a seat the member holds already changes nothing.
+         */
+        put: operations["putLicenseModulesByModuleSeatsByUser"];
+        post?: never;
+        /** Release a member's seat */
+        delete: operations["deleteLicenseModulesByModuleSeatsByUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/access": {
         parameters: {
             query?: never;
@@ -2085,6 +2134,10 @@ export interface components {
             };
             createdBy?: string | null;
         };
+        LicenseKeyBody: {
+            /** @description The license key, as Avrik sent it. */
+            key: string;
+        };
         /** @description A SCIM resource or message, as RFC 7643 and RFC 7644 define it. */
         ScimResource: {
             [key: string]: unknown;
@@ -2120,6 +2173,7 @@ export interface components {
             }[];
             retryAfter?: number;
             code?: string;
+            reason?: string;
         } & {
             [key: string]: unknown;
         };
@@ -2350,9 +2404,30 @@ export interface components {
                 [key: string]: string[];
             };
             paidModules?: string[];
+            /** @description Module id → when its actions stop for consumers before feature 009: the read-only start. */
             entitlements?: {
                 [key: string]: string | null;
             };
+            /** @description Each entitled module's license terms. */
+            licensing?: {
+                [key: string]: {
+                    endsAt?: string | null;
+                    readOnlyAt: string | null;
+                    lockedAt: string | null;
+                    seats?: string[];
+                    overLimitSeats?: string[];
+                    overLimitApps?: string[];
+                };
+            };
+            /** @description The license keys covering the org, for paid modules' own verification. */
+            licenseKeys?: string[];
+            /** @description When a license source locks; fetch the bundle again, without If-None-Match, after it. */
+            licensingRefreshAt?: string;
+            invalidLicenseKeys?: {
+                /** @enum {string} */
+                scope: "org" | "installation";
+                reason: string;
+            }[];
             disabled: {
                 users: string[];
                 apps: string[];
@@ -2362,6 +2437,8 @@ export interface components {
             actions: {
                 id: string;
                 parents: string[];
+                /** @enum {string} */
+                level?: "read" | "write" | "admin" | "owner";
             }[];
             labels: {
                 policies: {
@@ -2854,6 +2931,73 @@ export interface components {
             email: string;
             requiresSso: boolean;
         };
+        LicenseView: {
+            /** Format: uuid */
+            orgId: string;
+            /** Format: uuid */
+            installationId: string;
+            /** @description False on hosted installs, which take licenses from billing. */
+            canAddKeys: boolean;
+            plan: ("pro" | "enterprise") | null;
+            keys: {
+                /** @enum {string} */
+                scope: "org" | "installation";
+                licenseId: string;
+                customer: string;
+                /** @enum {string} */
+                edition: "pro" | "enterprise";
+                /** Format: date-time */
+                startsAt: string;
+                /** Format: date-time */
+                endsAt: string;
+                /** @description Signed by a test key. */
+                test: boolean;
+                /** @description Why the key no longer verifies; it then counts for nothing. */
+                invalid: {
+                    reason: string;
+                } | null;
+            }[];
+            modules: {
+                moduleId: string;
+                /** @description Null when this console doesn't include the module. */
+                label: string | null;
+                installed: boolean;
+                /** @enum {string} */
+                stage: "not-licensed" | "active" | "expiring" | "grace" | "read-only" | "locked";
+                endsAt: string | null;
+                nextStageAt: string | null;
+                sources: ("org-key" | "installation-key" | "subscription")[];
+                seats: {
+                    limit: number;
+                    holders: {
+                        /** Format: uuid */
+                        userId: string;
+                        name: string;
+                        email: string;
+                        /** Format: date-time */
+                        assignedAt: string;
+                        overLimit: boolean;
+                        /** @description The holder no longer has any of the module's roles. */
+                        unused: boolean;
+                    }[];
+                    withoutSeat: {
+                        /** Format: uuid */
+                        userId: string;
+                        name: string;
+                        email: string;
+                    }[];
+                } | null;
+                apps: {
+                    limit: number;
+                    used: number;
+                    overLimit: {
+                        /** Format: uuid */
+                        appId: string;
+                        name: string;
+                    }[];
+                } | null;
+            }[];
+        };
         MyAccess: {
             orgs: {
                 /** Format: uuid */
@@ -2927,7 +3071,12 @@ export interface components {
                 moduleId: string;
                 label: string;
                 expiresAt: string | null;
+                /** @enum {string} */
+                stage: "active" | "expiring" | "grace" | "read-only" | "locked";
+                nextStageAt: string | null;
             }[];
+            /** @description The highest edition among the org's license keys. */
+            plan: ("pro" | "enterprise") | null;
             requiresSso: boolean;
         };
         MyOrg: {
@@ -3392,7 +3541,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, taken */
+            /** @description Error: managed, org_changed, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3403,6 +3552,15 @@ export interface operations {
             };
             /** @description Error: invalid */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: limit */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3834,7 +3992,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
+            /** @description Error: managed, org_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3845,6 +4003,15 @@ export interface operations {
             };
             /** @description Error: invalid */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: limit */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3985,7 +4152,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, stale */
+            /** @description Error: managed, org_changed, stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7396,6 +7563,371 @@ export interface operations {
                 };
             };
             /** @description Error: forbidden_origin, sso_required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: org_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getLicense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenseView"];
+                };
+            };
+            /** @description Error: unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: org_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    putLicense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LicenseKeyBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenseView"];
+                };
+            };
+            /** @description Error: unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: forbidden_origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: managed, org_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteLicense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error: unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: forbidden_origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: managed, org_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    putLicenseModulesByModuleSeatsByUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module: string;
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error: unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: forbidden_origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: org_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: limit */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteLicenseModulesByModuleSeatsByUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module: string;
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error: unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: forbidden_origin */
             403: {
                 headers: {
                     [name: string]: unknown;

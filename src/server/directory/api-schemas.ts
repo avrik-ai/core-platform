@@ -388,7 +388,20 @@ export const orgViewSchema = z
     name: z.string(),
     slug: z.string(),
     logo: imageLink.nullable(),
-    licensedModules: z.array(z.strictObject({ moduleId: z.string(), label: z.string(), expiresAt: iso.nullable() })),
+    licensedModules: z.array(
+      z.strictObject({
+        moduleId: z.string(),
+        label: z.string(),
+        expiresAt: iso.nullable(),
+        // Feature 009: the module's license stage, and when the next one starts.
+        stage: z.enum(["active", "expiring", "grace", "read-only", "locked"]),
+        nextStageAt: iso.nullable(),
+      }),
+    ),
+    plan: z
+      .enum(["pro", "enterprise"])
+      .nullable()
+      .meta({ description: "The highest edition among the org's license keys." }),
     requiresSso: z.boolean(),
   })
   .meta({ id: "OrgView" });

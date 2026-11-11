@@ -314,14 +314,46 @@ export const bundleSchema = z
     apps: z.array(z.string()),
     appModules: stringRecord(z.array(z.string())),
     paidModules: z.array(z.string()).optional(),
-    entitlements: stringRecord(z.string().nullable()).optional(),
+    entitlements: stringRecord(z.string().nullable()).optional().meta({
+      description: "Module id → when its actions stop for consumers before feature 009: the read-only start.",
+    }),
+    // Feature 009 (specs/009-licensing-paid-modules/contracts/authz-bundle.md).
+    licensing: stringRecord(
+      z.strictObject({
+        endsAt: z.string().nullable().optional(),
+        readOnlyAt: z.string().nullable(),
+        lockedAt: z.string().nullable(),
+        seats: z.array(z.string()).optional(),
+        overLimitSeats: z.array(z.string()).optional(),
+        overLimitApps: z.array(z.string()).optional(),
+      }),
+    )
+      .optional()
+      .meta({ description: "Each entitled module's license terms." }),
+    licenseKeys: z
+      .array(z.string())
+      .optional()
+      .meta({ description: "The license keys covering the org, for paid modules' own verification." }),
+    licensingRefreshAt: z
+      .string()
+      .optional()
+      .meta({ description: "When a license source locks; fetch the bundle again, without If-None-Match, after it." }),
+    invalidLicenseKeys: z
+      .array(z.strictObject({ scope: z.enum(["org", "installation"]), reason: z.string() }))
+      .optional(),
     disabled: z.strictObject({
       users: z.array(z.string()),
       apps: z.array(z.string()),
       teams: z.array(z.string()),
       serviceAccounts: z.array(z.string()),
     }),
-    actions: z.array(z.strictObject({ id: z.string(), parents: z.array(z.string()) })),
+    actions: z.array(
+      z.strictObject({
+        id: z.string(),
+        parents: z.array(z.string()),
+        level: z.enum(["read", "write", "admin", "owner"]).optional(),
+      }),
+    ),
     labels: z.strictObject({
       policies: stringRecord(
         z.strictObject({

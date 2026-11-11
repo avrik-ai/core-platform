@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { sessions } from "../../db/schema/auth";
 import { orgMembers, users } from "../../db/schema/identity";
+import { moduleSeats } from "../../db/schema/license";
 import {
   scimGroupMembers,
   scimGroups,
@@ -181,6 +182,15 @@ export async function reconcileConnection(db: CorePlatformDatabase, connection: 
     if (added.length > 0) changes.push({ action: "platform:scim:user-provisioned", details: { userId } });
   }
   for (const userId of leaving) {
+    // Feature 009 (research R8): the cascade also releases the person's seats, which the change lists.
+    const seats = (
+      await db
+        .select({ moduleId: moduleSeats.moduleId })
+        .from(moduleSeats)
+        .where(and(eq(moduleSeats.orgId, orgId), eq(moduleSeats.userId, userId)))
+    )
+      .map((row) => row.moduleId)
+      .sort();
     // Deleting the membership also deletes the person's team memberships, role assignments and personal tokens in
     // this org (feature 002's foreign keys); sessions lose this as their current org (FR-020).
     const removed = await db
@@ -191,7 +201,11 @@ export async function reconcileConnection(db: CorePlatformDatabase, connection: 
       .update(sessions)
       .set({ activeOrgId: null })
       .where(and(eq(sessions.userId, userId), eq(sessions.activeOrgId, orgId)));
-    if (removed.length > 0) changes.push({ action: "platform:scim:user-deactivated", details: { userId } });
+    if (removed.length > 0)
+      changes.push({
+        action: "platform:scim:user-deactivated",
+        details: { userId, ...(seats.length ? { releasedSeats: seats } : {}) },
+      });
   }
 
   const groups = await db

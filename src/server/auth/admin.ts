@@ -48,7 +48,12 @@ export type AdminErrorCode =
   | "lockout"
   | "limit"
   | "managed"
-  | "provider-not-configured";
+  | "provider-not-configured"
+  // Feature 009 (contracts/http.md, "New error codes"), each 409.
+  | "keys-disabled"
+  | "seat-limit"
+  | "app-limit"
+  | "module-read-only";
 
 /** A refused admin action. "not-found" is also the answer for another org's record (constitution Principle II). */
 export class CorePlatformAdminError extends Error {
@@ -64,6 +69,8 @@ export class CorePlatformAdminError extends Error {
       fields?: { path: string; message: string }[];
       missing?: { action: string; scope: string }[];
       field?: string;
+      /** Feature 009: why a license key was refused (contracts/license-key.md). */
+      reason?: string;
     },
   ) {
     super(message);

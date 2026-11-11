@@ -91,6 +91,8 @@ export function refusal(error: unknown): Response {
         problems: detail.problems ?? [error.message],
         ...(detail.fields ? { fields: detail.fields } : {}),
         ...(detail.field ? { field: detail.field } : {}),
+        // Feature 009: why a license key was refused.
+        ...(detail.reason ? { reason: detail.reason } : {}),
       });
     case "taken":
       return errorResponse("taken", error.message, detail.field ? { field: detail.field } : {});
@@ -103,6 +105,13 @@ export function refusal(error: unknown): Response {
     case "sso-required":
     case "lockout":
       return errorResponse(error.code.replaceAll("-", "_") as ErrorCode, error.message);
+    // Feature 009's refusals, within feature 008's codes so the API stays additive: `code` says which.
+    case "seat-limit":
+    case "app-limit":
+      return errorResponse("limit", error.message, { code: error.code });
+    case "keys-disabled":
+    case "module-read-only":
+      return errorResponse("managed", error.message, { code: error.code });
     default:
       return errorResponse("invalid", error.message, { problems: [error.message] });
   }

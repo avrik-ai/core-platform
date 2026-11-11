@@ -61,6 +61,20 @@ export type ModuleDeclaration = {
   admin?: ModuleAdminItem[] | undefined;
   /** A "use client" component used instead of feature 005's generic settings form. Needs `app.settings`. */
   settingsTab?: ComponentType<ModuleSettingsTabProps> | undefined;
+  /**
+   * Feature 009 (FR-021): what the upgrade screen says about getting this paid module. Allowed only on modules with
+   * `license.required`.
+   */
+  upgrade?: ModuleUpgrade | undefined;
+};
+
+export type ModuleUpgrade = {
+  /** Up to 500 characters, shown on the upgrade screen. */
+  text?: string;
+  /** An https URL, or a path in this console starting with "/". */
+  href?: string;
+  /** The link's text. Default "Learn more". */
+  label?: string;
 };
 
 export type CompiledModulePage = CompiledPattern & ModulePage;
@@ -129,6 +143,21 @@ export function defineModule(declaration: ModuleDeclaration): Module {
   if (declaration.settingsTab && !app?.settings) {
     throw new ConsoleDeclarationError(id, "a custom settings tab needs settings declared in its App declaration.");
   }
+  const { upgrade } = declaration;
+  if (upgrade) {
+    if (app?.license?.required !== true)
+      throw new ConsoleDeclarationError(
+        id,
+        "upgrade text is only for paid modules: declare license: { required: true }.",
+      );
+    if (upgrade.text !== undefined && (upgrade.text.trim() === "" || upgrade.text.length > 500))
+      throw new ConsoleDeclarationError(id, "the upgrade text must be 1 to 500 characters.");
+    const path = upgrade.href?.startsWith("/") && !upgrade.href.startsWith("//");
+    if (upgrade.href !== undefined && !path && !/^https:\/\/[^\s]+$/.test(upgrade.href))
+      throw new ConsoleDeclarationError(id, "the upgrade link must be an https URL, or a path in this console.");
+    if (upgrade.label !== undefined && (upgrade.label.trim() === "" || upgrade.label.length > 60))
+      throw new ConsoleDeclarationError(id, "the upgrade link's label must be 1 to 60 characters.");
+  }
 
   const pages = compileAll(id, "pages", Object.entries(declaration.pages ?? {}));
   const admin = compileAll(
@@ -153,6 +182,7 @@ export function defineModule(declaration: ModuleDeclaration): Module {
     version: authorization.version,
     description: app?.description ?? "",
     license: app?.license,
+    ...(upgrade ? { upgrade: { ...upgrade, label: upgrade.label ?? "Learn more" } } : {}),
     nav,
     pages,
     admin,

@@ -62,7 +62,13 @@ describe("modules in Apps", () => {
   it("turns a paid module on only with an unexpired entitlement", async () => {
     const { org, owner, appA } = await setupOrg();
     expect(await code(setModuleEnabled(owner, { id: appA, moduleId: "paid", enabled: true }))).toBe("invalid");
-    await make.entitlement(org.id, { module_id: "paid", expires_at: new Date(Date.now() - 1000) });
+    // Feature 009: no grace and no read-only period, so the entitlement is locked as soon as it ends.
+    await make.entitlement(org.id, {
+      module_id: "paid",
+      expires_at: new Date(Date.now() - 1000),
+      grace_days: 0,
+      read_only_days: 0,
+    });
     expect(await code(setModuleEnabled(owner, { id: appA, moduleId: "paid", enabled: true }))).toBe("invalid");
     await database().query("update core_platform.entitlements set expires_at = null where org_id = $1", [org.id]);
     expect((await setModuleEnabled(owner, { id: appA, moduleId: "paid", enabled: true })).enabled).toBe(true);

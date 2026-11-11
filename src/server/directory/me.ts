@@ -5,12 +5,12 @@
  */
 import "server-only";
 
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { roleAssignments, roles } from "../../db/schema/access";
-import { apps, entitlements } from "../../db/schema/apps";
+import { apps } from "../../db/schema/apps";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { teamMembers, teams } from "../../db/schema/teams";
 import { type AdminContext, createPersonalToken, listPersonalTokens, revokePersonalToken } from "../auth/admin";
@@ -18,6 +18,7 @@ import { orgRequiresSso } from "../auth/credentials";
 import type { RequestIdentity } from "../auth/identity";
 import { createAccess } from "../authz/access";
 import { type EffectivePermissions, ownEffectivePermissions } from "../authz/explain";
+import { orgLicensing } from "../license/org-licensing";
 import { actorOfIdentity, invalidMessage, notFound, parse, recordChange, userOf } from "./common";
 import type { CorePlatformDirectory } from "./create-directory";
 import { myApps } from "./home";
@@ -377,7 +378,19 @@ export type OrgView = {
   name: string;
   slug: string;
   logo: string | null;
-  licensedModules: { moduleId: string; label: string; expiresAt: string | null }[];
+  /**
+   * Every paid module the org has, in any stage (feature 009). `expiresAt` is the end date, kept from feature 005.
+   * Seat holders are never included (FR-037).
+   */
+  licensedModules: {
+    moduleId: string;
+    label: string;
+    expiresAt: string | null;
+    stage: "active" | "expiring" | "grace" | "read-only" | "locked";
+    nextStageAt: string | null;
+  }[];
+  /** Feature 009: the highest edition among the org's license keys, or null. */
+  plan: "pro" | "enterprise" | null;
   requiresSso: boolean;
 };
 
@@ -390,12 +403,8 @@ export async function orgView(identity: RequestIdentity, directory: CorePlatform
     .from(orgs)
     .where(and(eq(orgs.id, identity.orgId), isNull(orgs.removedAt)));
   if (!org) throw notFound();
-  const licensed = await internals.db
-    .select({ moduleId: entitlements.moduleId, expiresAt: entitlements.expiresAt })
-    .from(entitlements)
-    .where(
-      and(eq(entitlements.orgId, org.id), or(isNull(entitlements.expiresAt), gt(entitlements.expiresAt, new Date()))),
-    );
+  // Feature 009: from the org's key, the installation key and its grants (research R13).
+  const licensing = await orgLicensing(internals.db, org.id);
   return {
     id: org.id,
     name: org.name,
@@ -403,11 +412,14 @@ export async function orgView(identity: RequestIdentity, directory: CorePlatform
     logo: org.logoImageId
       ? pictureUrl(internals.environment.secret, internals.environment.baseURL, `${IMAGE_REF_PREFIX}${org.logoImageId}`)
       : null,
-    licensedModules: licensed.map((row) => ({
-      moduleId: row.moduleId,
-      label: internals.modules.get(row.moduleId)?.label ?? row.moduleId,
-      expiresAt: row.expiresAt?.toISOString() ?? null,
+    licensedModules: [...licensing.modules.values()].map((module) => ({
+      moduleId: module.moduleId,
+      label: internals.modules.get(module.moduleId)?.label ?? module.moduleId,
+      expiresAt: module.endsAt?.toISOString() ?? null,
+      stage: module.stage as OrgView["licensedModules"][number]["stage"],
+      nextStageAt: module.nextStageAt?.toISOString() ?? null,
     })),
+    plan: licensing.plan,
     requiresSso: await orgRequiresSso(internals.db, org.id),
   };
 }

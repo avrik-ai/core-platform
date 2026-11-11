@@ -35,6 +35,8 @@ type loadInput struct {
 	RequestApp    string
 	Action        string
 	Resource      located
+	// Now is the decision's clock (feature 009); zero means time.Now().
+	Now time.Time
 }
 
 type holding struct {
@@ -59,17 +61,41 @@ func (s *snapshot) locationProblem(in loadInput) string {
 	return ""
 }
 
-// moduleProblem is the module gates (src/server/authz/loader.ts). Entitlement (feature 007): a paid module's action
-// without an unexpired entitlement is not found, at org-level resources too. Enablement (feature 005): a module's
-// action on a resource in an App where the module isn't on is not found. Platform actions aren't gated.
+// moduleProblem is the module gates (src/server/authz/loader.ts). Entitlement (features 007 and 009,
+// specs/009-licensing-paid-modules/contracts/authz-bundle.md): a paid module's action is not found when the org has no
+// license or it's locked; from the read-only stage only reading actions are allowed; a user needs a seat when the
+// module has a seat limit; and an App over a lowered App limit is refused. Enablement (feature 005): a module's action
+// on a resource in an App where the module isn't on is not found. Platform actions aren't gated.
 func (s *snapshot) moduleProblem(in loadInput) string {
 	module, _, found := strings.Cut(in.Action, ":")
 	if !found || module == "platform" || module == "" {
 		return ""
 	}
+	now := in.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
 	if s.paidModules[module] {
 		expires, entitled := s.entitlements[module]
-		if !entitled || (!expires.IsZero() && !expires.After(time.Now())) {
+		if !entitled {
+			return "module-not-entitled"
+		}
+		terms, licensed := s.licensing[module]
+		if licensed {
+			if !terms.lockedAt.IsZero() && !now.Before(terms.lockedAt) {
+				return "module-not-entitled"
+			}
+			if !terms.readOnlyAt.IsZero() && !now.Before(terms.readOnlyAt) && s.actionLevels[in.Action] != "read" {
+				return "module-read-only"
+			}
+			if terms.seats != nil && in.Principal.Type == "user" && !terms.seats[in.Principal.ID] {
+				return "module-no-seat"
+			}
+			if in.Resource.AppID != "" && terms.overLimitApps[in.Resource.AppID] {
+				return "module-over-limit"
+			}
+		} else if !expires.IsZero() && !expires.After(now) {
+			// A bundle from before feature 009: 007's rule.
 			return "module-not-entitled"
 		}
 	}
@@ -278,13 +304,28 @@ type outcome struct {
 	Decision string
 	Policies []string
 	Errors   []string
+	// Reason is the gate's reason for a not-found decision, such as module-read-only.
+	Reason   string
 	holdings []holding
+}
+
+// errorText is what a decision record's Error holds: the evaluation errors, or the gate's reason.
+func (o outcome) errorText() string {
+	if len(o.Errors) > 0 {
+		return strings.Join(o.Errors, "; ")
+	}
+	return o.Reason
 }
 
 // decide runs the loader and Cedar for one request. A policy that errors fails closed, as in the console.
 func (s *snapshot) decide(in loadInput) outcome {
-	if s.locationProblem(in) != "" || s.moduleProblem(in) != "" {
-		return outcome{Decision: "not-found"}
+	problem := s.locationProblem(in)
+	if problem == "" {
+		problem = s.moduleProblem(in)
+	}
+	if problem != "" {
+		// The reason goes into the decision record's Error, as the console records it (feature 009).
+		return outcome{Decision: "not-found", Reason: problem}
 	}
 	l := s.load(in, true)
 	decision, diagnostic := cedar.Authorize(l.policies, l.entities, l.request)

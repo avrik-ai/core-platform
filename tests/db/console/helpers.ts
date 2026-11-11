@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { CorePlatformDatabase } from "../../../src/db/migrate.ts";
 import { defineModule, type Module } from "../../../src/platform/module/define-module.ts";
 import { simulatedAwsProvider } from "../../../src/server/cloud/providers/simulated.ts";
-import { type Console, createConsole } from "../../../src/server/console/create-console.ts";
+import { type Console, type ConsoleOptions, createConsole } from "../../../src/server/console/create-console.ts";
 import { consoleInternalsOf } from "../../../src/server/console/internals.ts";
 import { resolveFor } from "../../../src/server/console/resolve.ts";
 import { defineBrand } from "../../../src/ui/brand/define-brand.ts";
@@ -51,10 +51,12 @@ export type TestConsole = { cp: Console; mail: ReturnType<typeof memoryMailer>; 
 export function createTestConsole(
   database: TestDatabase,
   modules: Module[] = testModules(),
-  options: { cloud?: boolean } = {},
+  /** `cloud` adds the simulated provider; `licensing` is feature 009's console option. */
+  options: { cloud?: boolean; licensing?: ConsoleOptions["licensing"] } = {},
 ): TestConsole {
   const mail = memoryMailer();
   const cp = createConsole({
+    ...(options.licensing ? { licensing: options.licensing } : {}),
     brand: defineBrand({ name: "Test Console" }),
     landing: load,
     modules,

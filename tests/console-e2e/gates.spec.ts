@@ -68,12 +68,16 @@ test.describe("the three gates", () => {
     await expect(sidebar(page).getByRole("button", { name: "Reports" })).toHaveCount(0);
   });
 
-  test("an entitlement that expires in a minute shows Reports, then hides it without a restart", async ({ page }) => {
+  // Feature 009: with no grace and no read-only period, the module locks at its end date and shows the renewal screen,
+  // and its menu item stays, leading there (FR-017a).
+  test("an entitlement that ends in a minute shows Reports, then the renewal screen without a restart", async ({
+    page,
+  }) => {
     test.setTimeout(150_000);
     await signInFast(page, "owner");
     const [demo] = await sql<{ id: string }>("select id from core_platform.orgs where slug = 'demo'");
     await sql(
-      "insert into core_platform.entitlements (id, org_id, module_id, expires_at) values (gen_random_uuid(), $1, 'reports', now() + interval '60 seconds')",
+      "insert into core_platform.entitlements (id, org_id, module_id, expires_at, grace_days, read_only_days) values (gen_random_uuid(), $1, 'reports', now() + interval '60 seconds', 0, 0)",
       [demo?.id],
     );
     try {
@@ -84,12 +88,13 @@ test.describe("the three gates", () => {
         .poll(
           async () => {
             await page.goto("/demo/sales/reports/reports");
-            return page.getByTestId("module-not-included").count();
+            return page.locator('[data-testid="module-not-included"][data-variant="renew"]').count();
           },
           { timeout: 100_000, intervals: [5_000] },
         )
         .toBe(1);
-      await expect(sidebar(page).getByRole("link", { name: "Reports" })).toHaveCount(0);
+      await expect(page.getByTestId("module-not-included")).toContainText("The Reports license has ended");
+      await expect(sidebar(page).getByRole("link", { name: "Reports" })).toBeVisible();
     } finally {
       await sql("delete from core_platform.entitlements where org_id = $1 and module_id = 'reports'", [demo?.id]);
     }

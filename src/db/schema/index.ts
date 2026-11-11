@@ -8,6 +8,7 @@ import { cloudAccountApps, cloudAccountChecks, cloudConnections } from "./cloud"
 import { images, invitations } from "./directory";
 import { orgMembers, orgs, users } from "./identity";
 import { apiKeyRate, apiKeyRefusals, installationSettings } from "./keys";
+import { installation, licenseNotices, licenses, moduleSeats } from "./license";
 import { moduleRegistry } from "./modules";
 import {
   scimConnectionBindings,
@@ -39,10 +40,14 @@ export {
   cloudConnections,
   entitlements,
   images,
+  installation,
   installationSettings,
   invitations,
   jwks,
+  licenseNotices,
+  licenses,
   moduleRegistry,
+  moduleSeats,
   orgDomains,
   orgMembers,
   orgs,
@@ -113,3 +118,10 @@ export type CloudAccountApp = typeof cloudAccountApps.$inferSelect;
 export type CloudAccountCheck = typeof cloudAccountChecks.$inferSelect;
 export type InstallationSettings = typeof installationSettings.$inferSelect;
 export type { CloudCheckWarning } from "./cloud";
+export type Installation = typeof installation.$inferSelect;
+export type License = typeof licenses.$inferSelect;
+export type NewLicense = typeof licenses.$inferInsert;
+export type ModuleSeat = typeof moduleSeats.$inferSelect;
+export type NewModuleSeat = typeof moduleSeats.$inferInsert;
+export type LicenseNotice = typeof licenseNotices.$inferSelect;
+export type NewLicenseNotice = typeof licenseNotices.$inferInsert;

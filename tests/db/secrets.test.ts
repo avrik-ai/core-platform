@@ -43,6 +43,7 @@ describe("secrets in storage", () => {
       "invitations.token_hash", // a SHA-256 of a random link token (feature 005 research R4)
       "jwks.private_key", // encrypted with the auth secret (FR-026)
       "jwks.public_key", // public
+      "licenses.key", // a license key: signed and meant to be shown to its holder, never written to the audit log (009)
       "org_domains.verification_token", // published in DNS by design
       "permission_sets.builtin_key", // a built-in permission set's name, such as "insights:viewer"
       "policies.system_key", // the name of a system policy, such as "org-boundary"

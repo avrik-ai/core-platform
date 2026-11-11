@@ -1,4 +1,7 @@
-/** A product's module (feature 007, contracts/console.md): navigation, pages, a dashboard, an Admin page and settings. */
+/**
+ * A product's module (feature 007, contracts/console.md): navigation, pages, a dashboard, an Admin page and settings.
+ * Feature 009: it's a paid module, with its upgrade screen's text and link.
+ */
 import { defineModule } from "@avrik/core-platform/platform";
 import { defineAppModule } from "@avrik/core-platform/server";
 import { FileChartColumn } from "lucide-react";
@@ -12,6 +15,7 @@ export const reportsModule = defineModule({
     id: "reports",
     label: "Reports",
     description: "Saved reports.",
+    license: { required: true },
     settings: {
       label: "Reports",
       schema: z.object({ pageSize: z.number().int().min(10).max(100).describe("Rows per page") }),
@@ -20,6 +24,7 @@ export const reportsModule = defineModule({
   }),
   icon: FileChartColumn,
   accent: "#1d4ed8",
+  upgrade: { text: "Reports saves and shares reports.", href: "https://consumer.example/pricing", label: "See plans" },
   nav: [{ label: "Reports", page: "reports", action: "reports:report:read" }],
   pages: {
     reports: { action: "reports:report:read", load: () => import("./pages/list") },

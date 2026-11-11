@@ -294,7 +294,8 @@ export async function setOrgLogo(
 }
 
 /** Members holding Org Owner for the whole org, directly or through a team, for the deletion emails. */
-async function orgOwners(db: CorePlatformDatabase, orgId: string) {
+/** The org's active Org Owners, directly or through teams. Internal: for emails and the license screens (feature 009). */
+export async function orgOwners(db: CorePlatformDatabase, orgId: string) {
   return db
     .selectDistinct({ id: users.id, email: users.email, name: users.name })
     .from(roleAssignments)

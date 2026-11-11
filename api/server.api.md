@@ -49,6 +49,11 @@ export function addDomain(access: Access, input: {
     domain: string;
 }): Promise<OrgDomainRow>;
 
+// @public
+export function addLicenseKey(access: Access, input: {
+    key: string;
+}): Promise<LicenseView>;
+
 // Warning: (ae-forgotten-export) The symbol "ConnectionInput" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
@@ -173,6 +178,12 @@ export type AssignmentSummary = {
 //
 // @public (undocumented)
 export const assignRole: (access: Access, input: Parameters<typeof assignRoleAs>[1]) => Promise<AssignmentSummary>;
+
+// @public
+export function assignSeat(access: Access, value: {
+    moduleId: string;
+    userId: string;
+}): Promise<void>;
 
 // @public (undocumented)
 export type AttributeDeclaration = {
@@ -583,6 +594,7 @@ type Console_2 = {
     authz: CorePlatformAuthz;
     directory: CorePlatformDirectory;
     cloud: CorePlatformCloud | null;
+    licensing: CorePlatformLicensing;
     keys: CorePlatformKeys;
     audit: CorePlatformAudit;
     RootLayout: (props: {
@@ -648,6 +660,7 @@ export type ConsoleOptions = {
     directory?: Omit<CorePlatformDirectoryOptions, "modules" | "reservedSlugs">;
     reservedPaths?: string[];
     cloud?: Omit<CorePlatformCloudOptions, "paths">;
+    licensing?: LicensingOptions;
 };
 
 // @public
@@ -790,6 +803,35 @@ export type CorePlatformKeysOptions = {
     paths?: {
         serviceAccounts?: string | undefined;
     } | undefined;
+};
+
+// @public (undocumented)
+export type CorePlatformLicensing = {
+    grant(input: {
+        orgId: string;
+        moduleId: string;
+        limits?: {
+            seats?: number;
+            apps?: number;
+        };
+        endsAt?: Date | null;
+        graceDays?: number;
+        readOnlyDays?: number;
+    }): Promise<void>;
+    revoke(input: {
+        orgId: string;
+        moduleId: string;
+    }): Promise<void>;
+    list(input?: {
+        orgId?: string;
+    }): Promise<Grant[]>;
+    sendNotices(input?: {
+        now?: Date;
+    }): Promise<{
+        sent: number;
+        failed: number;
+    }>;
+    installationId(): Promise<string>;
 };
 
 // Warning: (ae-forgotten-export) The symbol "createInput" needs to be exported by the entry point index.d.ts
@@ -1019,6 +1061,21 @@ export function getTeam(access: Access, input: {
     id: string;
 }): Promise<TeamDetail>;
 
+// @public (undocumented)
+export type Grant = {
+    orgId: string;
+    moduleId: string;
+    limits: {
+        seats?: number;
+        apps?: number;
+    };
+    endsAt: Date | null;
+    graceDays: number | null;
+    readOnlyDays: number | null;
+    createdAt: Date;
+    updatedAt: Date;
+};
+
 // Warning: (ae-forgotten-export) The symbol "guardrailSchema" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
@@ -1058,6 +1115,11 @@ export type InviteResult = {
     emailFailed?: boolean;
 };
 
+// @public
+export type JsonWebKeySet = {
+    keys: Record<string, unknown>[];
+};
+
 // @public (undocumented)
 export type KeyStatus = "active" | "expiring" | "overlap" | "expired" | "revoked" | "unusable";
 
@@ -1085,6 +1147,118 @@ export type LandingPageProps = {
 
 // @public
 export function leaveOrg(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<void>;
+
+// @public
+export type LicenseCheck = {
+    licensed: true;
+    stage: "active" | "expiring" | "grace" | "read-only";
+    endsAt: Date;
+    nextStageAt: Date;
+    limits: {
+        seats?: number;
+        apps?: number;
+    };
+    edition: "pro" | "enterprise";
+    licenseId: string;
+    customer: string;
+} | {
+    licensed: false;
+    reason: LicenseRefusal | "module-not-covered";
+};
+
+// @public
+export function licenseKeysFor(access: Access): Promise<string[]>;
+
+// @public (undocumented)
+export type LicenseNotice = {
+    kind: "expiring" | "grace" | "read-only";
+    module: string;
+    label: string;
+    at: string;
+} | {
+    kind: "over-seat-limit" | "over-app-limit";
+    module: string;
+    label: string;
+    count: number;
+} | {
+    kind: "waiting-for-seats";
+    module: string;
+    label: string;
+    count: number;
+} | {
+    kind: "invalid-key";
+    scope: "org" | "installation";
+    reason: string;
+};
+
+// @public (undocumented)
+export type LicenseRefusal = "malformed" | "unknown-signer" | "invalid-signature" | "wrong-scope" | "not-yet-valid" | "ended";
+
+// @public (undocumented)
+export type LicenseStage = "not-licensed" | "active" | "expiring" | "grace" | "read-only" | "locked";
+
+// @public
+export type LicenseView = {
+    orgId: string;
+    installationId: string;
+    canAddKeys: boolean;
+    plan: "pro" | "enterprise" | null;
+    keys: {
+        scope: "org" | "installation";
+        licenseId: string;
+        customer: string;
+        edition: "pro" | "enterprise";
+        startsAt: string;
+        endsAt: string;
+        test: boolean;
+        invalid: null | {
+            reason: string;
+        };
+    }[];
+    modules: {
+        moduleId: string;
+        label: string | null;
+        installed: boolean;
+        stage: LicenseStage;
+        endsAt: string | null;
+        nextStageAt: string | null;
+        sources: LicenseSource[];
+        seats: null | {
+            limit: number;
+            holders: {
+                userId: string;
+                name: string;
+                email: string;
+                assignedAt: string;
+                overLimit: boolean;
+                unused: boolean;
+            }[];
+            withoutSeat: {
+                userId: string;
+                name: string;
+                email: string;
+            }[];
+        };
+        apps: null | {
+            limit: number;
+            used: number;
+            overLimit: {
+                appId: string;
+                name: string;
+            }[];
+        };
+    }[];
+};
+
+// @public
+export function licenseView(access: Access, options?: {
+    now?: Date;
+}): Promise<LicenseView>;
+
+// @public (undocumented)
+export type LicensingOptions = {
+    keys?: boolean;
+};
 
 // @public
 export function listAppMembers(access: Access, input: {
@@ -1416,7 +1590,10 @@ export type OrgView = {
         moduleId: string;
         label: string;
         expiresAt: string | null;
+        stage: "active" | "expiring" | "grace" | "read-only" | "locked";
+        nextStageAt: string | null;
     }[];
+    plan: "pro" | "enterprise" | null;
     requiresSso: boolean;
 };
 
@@ -1570,6 +1747,12 @@ export function recordAppUsed(access: Access, input: {
 }): Promise<void>;
 
 // @public
+export function releaseSeat(access: Access, value: {
+    moduleId: string;
+    userId: string;
+}): Promise<void>;
+
+// @public
 export function removeApp(access: Access, input: {
     id: string;
     confirmName: string;
@@ -1580,6 +1763,9 @@ export function removeApp(access: Access, input: {
 export function removeDomain(access: Access, input: {
     domain: string;
 }): Promise<void>;
+
+// @public
+export function removeLicenseKey(access: Access): Promise<void>;
 
 // @public (undocumented)
 export function removeMember(access: Access, input: z.input<typeof changeInput>): Promise<void>;
@@ -2100,6 +2286,15 @@ export function verifyDomain(access: Access, input: {
     domain: string;
 }, options?: SecurityOptions): Promise<OrgDomainRow>;
 
+// @public
+export function verifyLicense(key: string, options: {
+    module: string;
+    orgId?: string | undefined;
+    installationId?: string | undefined;
+    now?: Date | undefined;
+    testKeys?: JsonWebKeySet | undefined;
+}): Promise<LicenseCheck>;
+
 // Warnings were encountered during analysis:
 //
 // types/server/audit/query.d.ts:30:5 - (ae-forgotten-export) The symbol "AuditKind" needs to be exported by the entry point index.d.ts
@@ -2114,11 +2309,12 @@ export function verifyDomain(access: Access, input: {
 // types/server/cloud/providers/aws.d.ts:26:5 - (ae-forgotten-export) The symbol "AwsPartition" needs to be exported by the entry point index.d.ts
 // types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "ClientConfig" needs to be exported by the entry point index.d.ts
 // types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "AwsClient" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:28:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:30:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:32:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:34:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:68:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:29:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:31:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:33:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:35:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:73:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
+// types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

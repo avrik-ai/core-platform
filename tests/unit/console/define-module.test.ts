@@ -108,4 +108,25 @@ describe("defineModule (feature 007, contracts/console.md)", () => {
     const declaration = fakeModule("notes", { authorization: { ...authorizationFor("notes"), id: "" } });
     expect(refusal(declaration).problem).toMatch(/id/);
   });
+
+  describe("upgrade (feature 009, FR-021)", () => {
+    const paid = (upgrade: object) =>
+      fakeModule("reports", { app: appFor("reports", { license: { required: true } }), upgrade } as never);
+
+    it("is only for paid modules, naming the module", () => {
+      const problem = refusal(fakeModule("notes", { upgrade: { text: "Buy it" } } as never));
+      expect(problem.module).toBe("notes");
+      expect(problem.problem).toMatch(/paid modules/);
+    });
+
+    it("takes text of up to 500 characters, an https URL or a console path, and a label defaulting to Learn more", () => {
+      const module = defineModule(paid({ text: "x".repeat(500), href: "https://example.com/plans" }));
+      expect(module.upgrade).toEqual({ text: "x".repeat(500), href: "https://example.com/plans", label: "Learn more" });
+      expect(defineModule(paid({ href: "/pricing", label: "See plans" })).upgrade?.label).toBe("See plans");
+      expect(refusal(paid({ text: "x".repeat(501) })).problem).toMatch(/500/);
+      expect(refusal(paid({ href: "http://example.com" })).problem).toMatch(/https/);
+      expect(refusal(paid({ href: "//example.com" })).problem).toMatch(/https/);
+      expect(refusal(paid({ label: "" })).problem).toMatch(/label/);
+    });
+  });
 });

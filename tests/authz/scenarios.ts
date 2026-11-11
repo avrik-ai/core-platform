@@ -32,6 +32,9 @@ export const COVERAGE = [
   "other-app-request",
   "module-off",
   "module-not-entitled",
+  "module-read-only",
+  "module-no-seat",
+  "module-over-limit",
 ] as const;
 
 export type Coverage = (typeof COVERAGE)[number];
@@ -78,7 +81,19 @@ export type Scenario = {
    * Feature 007: the demo module is a paid module in this bundle, and these are the org's entitlements (module id →
    * ISO expiry, or null). Fixed far-past and far-future dates keep the fixtures deterministic.
    */
-  paid?: { entitlements: Record<string, string | null> };
+  paid?: {
+    entitlements: Record<string, string | null>;
+    /**
+     * Feature 009 (contracts/authz-bundle.md): the bundle's `licensing`, with user keys in `seats` and App keys in
+     * `overLimitApps`. Absent: an older producer, so 007's rule applies.
+     */
+    licensing?: Record<
+      string,
+      { readOnlyAt: string | null; lockedAt: string | null; seats?: string[]; overLimitApps?: string[] }
+    >;
+    /** Actions whose `level` the bundle leaves out, which then count as not reading. */
+    unlevelled?: string[];
+  };
   requests: ScenarioRequest[];
 };
 
@@ -550,6 +565,143 @@ export const SCENARIOS: Scenario[] = [
         action: "platform:audit:read",
         resource: { type: "Org" },
         expect: "allow",
+      },
+    ],
+  },
+  {
+    name: "a paid module in its read-only stage",
+    covers: ["module-read-only"],
+    sets: { editor: { rules: [rule({ actions: "all" }), rule({ resourceType: "Document", actions: "all" })] } },
+    roles: { editor: ["editor"] },
+    assignments: [{ role: "editor", user: "u1" }],
+    paid: {
+      entitlements: { demo: "2000-01-01T00:00:00.000Z" },
+      licensing: { demo: { readOnlyAt: "2000-01-01T00:00:00.000Z", lockedAt: "2999-01-01T00:00:00.000Z" } },
+      unlevelled: ["demo:document:read"],
+    },
+    requests: [
+      {
+        name: "a reading action is allowed",
+        principal: "user:u1",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "allow",
+      },
+      {
+        name: "a write action is refused",
+        principal: "user:u1",
+        action: "demo:project:update",
+        resource: project("a"),
+        expect: "not-found",
+      },
+      {
+        name: "an admin action is refused",
+        principal: "user:u1",
+        action: "demo:project:delete",
+        resource: project("a"),
+        expect: "not-found",
+      },
+      {
+        name: "an action with no level counts as a write",
+        principal: "user:u1",
+        action: "demo:document:read",
+        resource: { type: "Document", id: "d-a", app: "a" },
+        expect: "not-found",
+      },
+    ],
+  },
+  {
+    name: "a paid module past its read-only period",
+    covers: ["module-not-entitled"],
+    sets: {
+      editor: { rules: [rule({ actions: "all" })] },
+      admin: { rules: [rule({ module: "platform", resourceType: "App", actions: ["platform:app:read"] })] },
+    },
+    roles: { editor: ["editor"], admin: ["admin"] },
+    assignments: [
+      { role: "editor", user: "u1" },
+      { role: "admin", user: "u1" },
+    ],
+    paid: {
+      entitlements: { demo: "2000-01-01T00:00:00.000Z" },
+      licensing: { demo: { readOnlyAt: "2000-01-01T00:00:00.000Z", lockedAt: "2000-01-01T00:00:00.000Z" } },
+    },
+    requests: [
+      {
+        name: "even reading is refused once locked",
+        principal: "user:u1",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "not-found",
+      },
+      {
+        name: "platform actions are never gated",
+        principal: "user:u1",
+        action: "platform:app:read",
+        resource: { type: "App", app: "a" },
+        expect: "allow",
+      },
+    ],
+  },
+  {
+    name: "a paid module with a seat limit",
+    covers: ["module-no-seat"],
+    sets: { reader: { rules: [rule({ actions: ["demo:project:read"] })] } },
+    roles: { reader: ["reader"] },
+    assignments: [
+      { role: "reader", user: "u1" },
+      { role: "reader", user: "u2" },
+      { role: "reader", serviceAccount: "s1" },
+    ],
+    paid: { entitlements: { demo: null }, licensing: { demo: { readOnlyAt: null, lockedAt: null, seats: ["u1"] } } },
+    requests: [
+      {
+        name: "a user with a seat is allowed",
+        principal: "user:u1",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "allow",
+      },
+      {
+        name: "a user without a seat is refused",
+        principal: "user:u2",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "not-found",
+      },
+      {
+        name: "a service account needs no seat",
+        principal: "sa:s1",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "allow",
+      },
+    ],
+  },
+  {
+    name: "a paid module over a lowered App limit",
+    covers: ["module-over-limit"],
+    sets: { reader: { rules: [rule({ actions: ["demo:project:read"] })] } },
+    roles: { reader: ["reader"] },
+    assignments: [{ role: "reader", user: "u1" }],
+    paid: {
+      entitlements: { demo: null },
+      licensing: { demo: { readOnlyAt: null, lockedAt: null, overLimitApps: ["b"] } },
+    },
+    requests: [
+      {
+        name: "the App within the limit is allowed",
+        principal: "user:u1",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "allow",
+      },
+      {
+        name: "the App over the limit is refused",
+        principal: "user:u1",
+        action: "demo:project:read",
+        resource: project("b"),
+        expect: "not-found",
       },
     ],
   },

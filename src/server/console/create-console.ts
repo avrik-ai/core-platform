@@ -31,6 +31,11 @@ import {
   createCorePlatformDirectory,
 } from "../directory/create-directory";
 import { type CorePlatformKeys, createCorePlatformKeys } from "../keys/create-keys";
+import {
+  type CorePlatformLicensing,
+  createCorePlatformLicensing,
+  type LicensingOptions,
+} from "../license/create-licensing";
 import { brandEmailOptions, moduleAccents } from "./brand";
 import { probeFor } from "./gates";
 import { type ConsoleInternals, registerConsole } from "./internals";
@@ -59,6 +64,8 @@ export type ConsoleOptions = {
    * accounts and Connection setup; without them, the group is hidden.
    */
   cloud?: Omit<CorePlatformCloudOptions, "paths">;
+  /** Feature 009: license keys and paid modules (contracts/server.md). */
+  licensing?: LicensingOptions;
 };
 
 type PathParams = Promise<{ path?: string[] }>;
@@ -70,6 +77,8 @@ export type Console = {
   directory: CorePlatformDirectory;
   /** Feature 006's cloud accounts, when the console was given `cloud`. */
   cloud: CorePlatformCloud | null;
+  /** Feature 009: billing grants, notices and the installation id, for installation-level code. */
+  licensing: CorePlatformLicensing;
   /** Feature 008's service accounts and keys; schedule `checkExpiringKeys(cp.keys)` daily. */
   keys: CorePlatformKeys;
   /** Feature 008's audit log; schedule `applyAuditRetention(cp.audit)` daily. */
@@ -161,6 +170,8 @@ export function createConsole(options: ConsoleOptions): Console {
   const keys = createCorePlatformKeys(directory, { paths: { serviceAccounts: "/{org}/admin/org/service-accounts" } });
   const audit = createCorePlatformAudit(directory);
 
+  const licensing = createCorePlatformLicensing(directory, options.licensing);
+
   const internals: ConsoleInternals = {
     brand: options.brand,
     landing: options.landing,
@@ -184,6 +195,7 @@ export function createConsole(options: ConsoleOptions): Console {
     authz,
     directory,
     cloud,
+    licensing,
     keys,
     audit,
     // The render layer loads on first use, so seeds, CLIs and tests that only need auth, authz and the directory never

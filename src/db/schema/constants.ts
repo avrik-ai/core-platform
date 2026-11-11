@@ -50,3 +50,13 @@ export const MAX_AUDIT_EXPORT_ROWS = 1_000_000;
 /** Keys expiring within this many days are "expiring" and get the warning email (FR-011). */
 export const KEY_EXPIRY_WARNING_DAYS = 7;
 export const CLOUD_CHECK_WARNINGS_LIMIT = 200;
+/** Licensing (feature 009, data-model.md). */
+export const LICENSE_EDITIONS = ["pro", "enterprise"] as const;
+export const LICENSE_NOTICE_KINDS = [
+  "expiring-30",
+  "expiring-7",
+  "expiring-1",
+  "grace",
+  "read-only",
+  "locked",
+] as const;

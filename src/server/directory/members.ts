@@ -16,6 +16,7 @@ import { type Access, ensureReady } from "../authz/access";
 import { actorFor, checkLockout, freshBundle, requireAllowed } from "../authz/admin";
 import { lockOrg } from "../authz/grants";
 import type { AuthzBundle } from "../authz/snapshot";
+import { seatsOf } from "../license/seats";
 import {
   actorOfIdentity,
   decodeCursor,
@@ -323,6 +324,7 @@ async function changeMembership(
     throw managed("Your identity provider manages this person's membership. Change it there.");
   }
   await ensureReady(internals.authz);
+  let released: string[] = [];
   await internals.db.transaction(async (tx) => {
     const db = tx as unknown as CorePlatformDatabase;
     await lockOrg(db, orgId);
@@ -344,6 +346,8 @@ async function changeMembership(
         .set({ status: change === "suspend" ? "suspended" : "active" })
         .where(and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, userId)));
     } else {
+      // Feature 009 (research R8): the cascade releases the person's seats; this change's record lists them.
+      released = await seatsOf(db, orgId, userId);
       await db.delete(orgMembers).where(and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, userId)));
     }
     // Sessions keep this as their current org until their next request, which finds the membership gone, drops it
@@ -355,6 +359,7 @@ async function changeMembership(
       actor: input.actor,
       resourceType: "platform::User",
       resourceId: userId,
+      ...(released.length ? { details: { releasedSeats: released } } : {}),
     });
   });
 }

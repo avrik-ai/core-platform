@@ -127,6 +127,13 @@
       "when": 1794415929258,
       "tag": "0017_audit-retention",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794428631962,
+      "tag": "0018_licensing",
+      "breakpoints": true
     }
   ]
 }

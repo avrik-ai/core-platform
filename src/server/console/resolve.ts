@@ -22,16 +22,60 @@ import { internalsOf } from "../auth/internals";
 import { type Access, accessContext, createAccess, ensureReady, snapshotFor } from "../authz/access";
 import type { ResourceRef } from "../authz/declarations";
 import { authzInternalsOf } from "../authz/internals";
+import type { OrgSnapshot } from "../authz/snapshot";
 import { homeFor, myApps, myOrgs } from "../directory/home";
 import { directoryInternalsOf } from "../directory/internals";
-import { entitledModules } from "../directory/modules";
+import { type LicenseNotice, type LicenseTermsView, licenseNoticesFor, licenseTerms } from "../license/shell";
 import { appliesToOrgAndApps, probeFor } from "./gates";
 import type { ConsoleInternals } from "./internals";
 import { ADMIN_GROUPS, type AdminItem, matchRoute, type RouteMatch, SETTINGS_MENU } from "./routes";
 
 export type NavLink = { label: string; href: string; current: boolean; icon?: IconComponent | undefined };
 export type Crumb = { label: string; href?: string };
-export type ModuleState = "on" | "off" | "not-entitled";
+/**
+ * A module's state for the person, in the App (feature 009, data-model.md, "Module state"). Expiring and grace are
+ * "on". `not-licensed`, `locked`, `no-seat` and `over-limit` show a `ModuleUnavailableScreen` variant instead of the
+ * module's content, and `read-only` shows its pages with a notice.
+ */
+export type ModuleState = "on" | "off" | "not-licensed" | "locked" | "read-only" | "no-seat" | "over-limit";
+
+/** States in which the module's pages show an unavailable screen, and its variant. */
+export const UNAVAILABLE: Partial<Record<ModuleState, UnavailableVariant>> = {
+  "not-licensed": "upgrade",
+  locked: "renew",
+  "no-seat": "no-seat",
+  "over-limit": "over-limit",
+};
+export type UnavailableVariant = "upgrade" | "renew" | "no-seat" | "over-limit";
+/** States whose menu items stay visible, leading to the screen (FR-017a). */
+const GATED: ReadonlySet<ModuleState> = new Set(["locked", "no-seat", "over-limit"]);
+
+/**
+ * A module's state from the authorization snapshot (feature 009, research R13), so the shell and the gate can't
+ * disagree. Times are compared with the clock, like the gate.
+ */
+export function moduleStateFor(
+  snapshot: OrgSnapshot | null,
+  moduleId: string,
+  userId: string | null,
+  appId: string | null,
+  now: number = Date.now(),
+): ModuleState {
+  const enabled = appId !== null && (snapshot?.appModules.get(appId)?.has(moduleId) ?? false);
+  if (snapshot?.paidModules?.has(moduleId)) {
+    if (!snapshot.entitlements.has(moduleId)) return "not-licensed";
+    const terms = snapshot.licensing.get(moduleId);
+    const expires = snapshot.entitlements.get(moduleId);
+    if (terms ? terms.lockedAt !== null && now >= terms.lockedAt : expires != null && !(expires > now)) return "locked";
+    if (appId !== null && !enabled) return "off";
+    if (terms) {
+      if (appId !== null && terms.overLimitApps.has(appId)) return "over-limit";
+      if (terms.seats && userId !== null && !terms.seats.has(userId)) return "no-seat";
+      if (terms.readOnlyAt !== null && now >= terms.readOnlyAt) return "read-only";
+    }
+  }
+  return enabled ? "on" : "off";
+}
 
 export type ShellData = {
   /** `accent`: the org's accent color when the console's brand allows org customization (FR-031). */
@@ -48,6 +92,14 @@ export type ShellData = {
   /** The App home's tabs: the landing page, then each allowed dashboard. Null outside the App home. */
   homeTabs: { label: string; href: string; current: boolean; module: string | null }[] | null;
   moduleStates: Record<string, ModuleState>;
+  /** Feature 009: each module's state at the org, ignoring the App, for its Admin pages. */
+  orgModuleStates: Record<string, ModuleState>;
+  /** Feature 009: whether the person holds `platform:license:manage`, for the License and modules links (FR-022). */
+  canManageLicense: boolean;
+  /** Feature 009: each paid module's terms, for the renewal screen and notices. */
+  licenseTerms: Record<string, LicenseTermsView>;
+  /** Feature 009 (FR-024): the shell's license notices, only for people with `platform:license:manage`. */
+  licenseNotices: LicenseNotice[];
   crumbs: Crumb[];
   /** The page title, for metadata and the last crumb. */
   title: string;
@@ -61,7 +113,7 @@ export type Resolution =
   | { outcome: "identity"; screen: Extract<RouteMatch, { kind: "identity" }>["screen"]; params: Record<string, string> }
   | { outcome: "org-deletion"; org: OrgRef }
   | { outcome: "switch-org"; org: OrgRef; returnTo: string }
-  | { outcome: "not-included"; shell: ShellData; module: Module; access: Access }
+  | { outcome: "unavailable"; variant: UnavailableVariant; shell: ShellData; module: Module; access: Access }
   | { outcome: "no-access"; shell: ShellData; admins: { name: string; image: string | null }[] }
   | { outcome: "org-home"; shell: ShellData }
   | {
@@ -113,9 +165,12 @@ async function lastAppOf(internals: ConsoleInternals, identity: RequestIdentity,
 }
 
 type Checks = {
-  /** Keyed "<action>@app" or "<action>@org". */
+  /** Keyed "<action>@app" or "<action>@org", with "#license" when decided without the license gate. */
   allowed: Map<string, boolean>;
   states: Record<string, ModuleState>;
+  /** Each module's state at the org, ignoring the App. */
+  orgStates: Record<string, ModuleState>;
+  snapshot: OrgSnapshot | null;
 };
 
 /**
@@ -129,7 +184,11 @@ function orgProbe(definition: ConsoleInternals["authz"]["definition"], action: s
 /** At most this many Apps are probed for an Admin item allowed only per App. */
 const APP_PROBE_LIMIT = 200;
 
-/** One batch decision for every menu item, and the module states, for the shell (research R7). */
+/**
+ * One batch decision for every menu item, and the module states, for the shell (research R7). For a paid module
+ * that's locked, out of seats or over its App limit, the items are decided without the license gate as well, so they
+ * stay visible and lead to its screen (feature 009, FR-017a); that's recorded in the same batch.
+ */
 async function shellChecks(
   internals: ConsoleInternals,
   access: Access,
@@ -139,24 +198,46 @@ async function shellChecks(
   appIds: string[],
 ): Promise<Checks> {
   const { definition } = internals.authz;
-  const pairs = new Map<string, { action: string; resource: ResourceRef }>();
-  const add = (action: string, at: "app" | "org") => {
-    const key = `${action}@${at}`;
+  const authz = authzInternalsOf(internals.authz);
+  let snapshot: OrgSnapshot | null = null;
+  try {
+    await ensureReady(authz);
+    snapshot = await snapshotFor(authz, orgId);
+  } catch {
+    snapshot = null;
+  }
+  const person = access.identity.principal;
+  const userId = person.type === "user" ? person.userId : null;
+  const states: Record<string, ModuleState> = {};
+  for (const module of internals.modules)
+    states[module.id] = moduleStateFor(snapshot, module.id, userId, app?.id ?? null);
+  // An org-level state ignores the App: for the module's Admin items.
+  const orgStates: Record<string, ModuleState> = {};
+  for (const module of internals.modules) orgStates[module.id] = moduleStateFor(snapshot, module.id, userId, null);
+
+  const pairs = new Map<string, { action: string; resource: ResourceRef; ignoreLicense?: boolean }>();
+  const add = (action: string, at: "app" | "org", ignoreLicense = false) => {
+    const key = `${action}@${at}${ignoreLicense ? "#license" : ""}`;
     if (pairs.has(key)) return;
     const resource = at === "app" ? probeFor(definition, action, app?.id ?? null) : orgProbe(definition, action, app);
-    if (resource) pairs.set(key, { action, resource });
+    if (resource) pairs.set(key, { action, resource, ...(ignoreLicense ? { ignoreLicense } : {}) });
   };
   if (app) {
     for (const module of internals.modules) {
-      for (const item of module.nav) add(item.action, "app");
-      if (module.dashboard) add(module.dashboard.action, "app");
+      const gated = GATED.has(states[module.id] as ModuleState);
+      for (const item of module.nav) add(item.action, "app", gated);
+      if (module.dashboard) add(module.dashboard.action, "app", gated);
     }
   }
   for (const item of internals.table.admin) {
     add(item.action, "org");
     if (item.alternative) add(item.alternative, "org");
   }
-  for (const module of internals.modules) for (const item of module.admin) add(item.action, "org");
+  add("platform:license:manage", "org");
+  for (const module of internals.modules) {
+    const gated = GATED.has(orgStates[module.id] as ModuleState);
+    for (const item of module.admin) add(item.action, "org", gated);
+  }
   // Admin items whose action can be granted per App are also checked on each App the person can reach, in the same
   // batch, so the shell stays one audit record (feature 008, research R2). Inside an App, the page's access limits
   // these probes to that App.
@@ -181,23 +262,7 @@ async function shellChecks(
     if (appIds.some((id) => allowed.get(`${action}@app:${id}`) === true)) allowed.set(`${action}@org`, true);
   }
 
-  const db = directoryInternalsOf(internals.directory).db;
-  const entitled = await entitledModules(db, directoryInternalsOf(internals.directory), orgId);
-  const authz = authzInternalsOf(internals.authz);
-  let enabled = new Set<string>();
-  if (app) {
-    try {
-      await ensureReady(authz);
-      enabled = (await snapshotFor(authz, orgId)).appModules.get(app.id) ?? new Set();
-    } catch {
-      enabled = new Set();
-    }
-  }
-  const states: Record<string, ModuleState> = {};
-  for (const module of internals.modules) {
-    states[module.id] = !entitled.has(module.id) ? "not-entitled" : enabled.has(module.id) ? "on" : "off";
-  }
-  return { allowed, states };
+  return { allowed, states, orgStates, snapshot };
 }
 
 function buildShell(
@@ -215,6 +280,13 @@ function buildShell(
 ): ShellData {
   const { org, app, checks } = input;
   const can = (action: string, at: "app" | "org") => checks.allowed.get(`${action}@${at}`) === true;
+  // A gated paid module's items are shown when the person would be allowed but for the license (FR-017a).
+  const canIn = (module: string, action: string, at: "app" | "org") => {
+    const state = at === "app" ? checks.states[module] : checks.orgStates[module];
+    return GATED.has(state as ModuleState) ? checks.allowed.get(`${action}@${at}#license`) === true : can(action, at);
+  };
+  // Menus show a module unless it's off here or not licensed at all (FR-017a).
+  const listed = (state: ModuleState | undefined) => state !== undefined && state !== "off" && state !== "not-licensed";
   const orgBase = `/${org.slug}`;
   const appBase = app ? `${orgBase}/${app.slug}` : null;
   const link = (label: string, href: string, icon?: IconComponent): NavLink => ({
@@ -227,9 +299,9 @@ function buildShell(
   const modules: ShellData["modules"] = [];
   if (appBase) {
     for (const module of internals.modules) {
-      if (checks.states[module.id] !== "on") continue;
+      if (!listed(checks.states[module.id])) continue;
       const items = module.nav
-        .filter((item) => can(item.action, "app"))
+        .filter((item) => canIn(module.id, item.action, "app"))
         .map((item) => link(item.label, `${appBase}/${module.id}/${item.page}`, item.icon));
       if (items.length)
         modules.push({
@@ -252,9 +324,9 @@ function buildShell(
     if (items.length) admin.push({ group, items });
   }
   for (const module of internals.modules) {
-    if (checks.states[module.id] === "not-entitled") continue;
+    if (checks.orgStates[module.id] === "not-licensed") continue;
     const items = module.admin
-      .filter((item) => can(item.action, "org"))
+      .filter((item) => canIn(module.id, item.action, "org"))
       .map((item) => link(item.label, `${orgBase}/admin/m/${module.id}/${item.source}`));
     if (items.length) admin.push({ group: module.label, items });
   }
@@ -262,7 +334,8 @@ function buildShell(
   let homeTabs: ShellData["homeTabs"] = null;
   if (appBase && input.inApp && input.homeTab !== null) {
     const dashboards = internals.modules.filter(
-      (module) => module.dashboard && checks.states[module.id] === "on" && can(module.dashboard.action, "app"),
+      (module) =>
+        module.dashboard && listed(checks.states[module.id]) && canIn(module.id, module.dashboard.action, "app"),
     );
     homeTabs = [
       { label: "Overview", href: `${appBase}/home`, current: input.homeTab === "home", module: null },
@@ -287,6 +360,18 @@ function buildShell(
     settings: SETTINGS_MENU.map((item) => link(item.label, `${orgBase}/settings/${item.path}`)),
     homeTabs,
     moduleStates: checks.states,
+    orgModuleStates: checks.orgStates,
+    canManageLicense: can("platform:license:manage", "org"),
+    licenseTerms: licenseTerms(
+      checks.snapshot,
+      internals.modules.filter((module) => module.license?.required).map((module) => module.id),
+    ),
+    licenseNotices: can("platform:license:manage", "org")
+      ? licenseNoticesFor(
+          checks.snapshot,
+          internals.modules.map((module) => ({ id: module.id, label: module.label })),
+        )
+      : [],
     crumbs: [],
     title: "",
   };
@@ -433,6 +518,17 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
         : probeFor(internals.authz.definition, action, appId);
     return probe ? access.check(action, probe) : false;
   };
+  const unavailable = (module: Module, state: ModuleState | undefined): Resolution | null => {
+    const variant = state ? UNAVAILABLE[state] : undefined;
+    if (!variant) return null;
+    return {
+      outcome: "unavailable",
+      variant,
+      shell: { ...shell, title: module.label, crumbs: crumbsFor(route, shell, module.label) },
+      module,
+      access,
+    };
+  };
   const appBase = app ? `/${found.slug}/${app.slug}` : "";
 
   switch (route.kind) {
@@ -458,14 +554,8 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
       return ok ? allowed(item.label) : NOT_FOUND(shell);
     }
     case "module-admin": {
-      if (checks.states[route.module.id] === "not-entitled") {
-        return {
-          outcome: "not-included",
-          shell: { ...shell, title: route.module.label, crumbs: crumbsFor(route, shell, route.module.label) },
-          module: route.module,
-          access,
-        };
-      }
+      const screen = unavailable(route.module, checks.orgStates[route.module.id]);
+      if (screen) return screen;
       return (await check(route.item.action, null)) ? allowed(route.item.label) : NOT_FOUND(shell);
     }
     case "app-root": {
@@ -473,7 +563,7 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
       const dashboard = remembered ? internals.table.byId.get(remembered) : undefined;
       const open =
         dashboard?.dashboard &&
-        checks.states[dashboard.id] === "on" &&
+        (checks.states[dashboard.id] === "on" || checks.states[dashboard.id] === "read-only") &&
         checks.allowed.get(`${dashboard.dashboard.action}@app`) === true;
       return { outcome: "redirect", to: open ? `${appBase}/home/${dashboard.id}` : `${appBase}/home` };
     }
@@ -481,14 +571,8 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
       return allowed("Overview");
     case "dashboard": {
       const { module } = route;
-      if (checks.states[module.id] === "not-entitled") {
-        return {
-          outcome: "not-included",
-          shell: { ...shell, title: module.label, crumbs: crumbsFor(route, shell, module.label) },
-          module,
-          access,
-        };
-      }
+      const screen = unavailable(module, checks.states[module.id]);
+      if (screen) return screen;
       const action = module.dashboard?.action ?? "";
       return (await check(action, app?.id ?? null))
         ? allowed(module.dashboard?.label ?? module.label)
@@ -497,7 +581,11 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
     case "app-settings": {
       if (route.tab.startsWith("module:")) {
         const moduleId = route.tab.slice("module:".length);
-        if (checks.states[moduleId] !== "on") return NOT_FOUND(shell);
+        const module = internals.table.byId.get(moduleId);
+        // The settings tab shows the unavailable screen too (FR-017), and opens read-only with saving off.
+        const screen = module ? unavailable(module, checks.states[moduleId]) : null;
+        if (screen) return screen;
+        if (checks.states[moduleId] !== "on" && checks.states[moduleId] !== "read-only") return NOT_FOUND(shell);
       }
       const tab = route.tab.startsWith("module:")
         ? (internals.table.byId.get(route.tab.slice("module:".length))?.app?.settings?.label ?? "Module")
@@ -507,17 +595,11 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
     case "module-root":
     case "module-page": {
       const { module } = route;
-      if (checks.states[module.id] === "not-entitled") {
-        return {
-          outcome: "not-included",
-          shell: { ...shell, title: module.label, crumbs: crumbsFor(route, shell, module.label) },
-          module,
-          access,
-        };
-      }
+      const screen = unavailable(module, checks.states[module.id]);
+      if (screen) return screen;
       if (route.kind === "module-root") {
         const first = module.nav.find((item) => checks.allowed.get(`${item.action}@app`) === true);
-        return first && checks.states[module.id] === "on"
+        return first && (checks.states[module.id] === "on" || checks.states[module.id] === "read-only")
           ? { outcome: "redirect", to: `${appBase}/${module.id}/${first.page}` }
           : NOT_FOUND(shell);
       }

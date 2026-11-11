@@ -30,6 +30,7 @@ export type AppSettingsScreenProps = DirectoryScreenProps & {
     appId: string;
     initialTab?: string;
     moduleTabs?: Record<string, ComponentType<ModuleSettingsTabProps>>;
+    readOnlyModules?: string[];
 };
 
 // @public (undocumented)
@@ -314,6 +315,90 @@ export type InvitationScreenProps = DirectoryScreenProps & {
     authBasePath?: string;
 };
 
+// @public (undocumented)
+export type LicenseNoticeItem = {
+    kind: "expiring" | "grace" | "read-only";
+    module: string;
+    label: string;
+    at: string;
+} | {
+    kind: "over-seat-limit" | "over-app-limit" | "waiting-for-seats";
+    module: string;
+    label: string;
+    count: number;
+} | {
+    kind: "invalid-key";
+    scope: "org" | "installation";
+    reason: string;
+};
+
+// @public (undocumented)
+export function LicenseNotices(props: {
+    notices: LicenseNoticeItem[];
+    manageHref: string;
+}): JSX.Element | null;
+
+// @public (undocumented)
+export function LicenseScreen(props?: LicenseScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type LicenseScreenProps = {
+    apiBase?: string;
+};
+
+// @public (undocumented)
+export type LicenseViewData = {
+    orgId: string;
+    installationId: string;
+    canAddKeys: boolean;
+    plan: "pro" | "enterprise" | null;
+    keys: {
+        scope: "org" | "installation";
+        licenseId: string;
+        customer: string;
+        edition: "pro" | "enterprise";
+        startsAt: string;
+        endsAt: string;
+        test: boolean;
+        invalid: null | {
+            reason: string;
+        };
+    }[];
+    modules: {
+        moduleId: string;
+        label: string | null;
+        installed: boolean;
+        stage: LicenseStageName;
+        endsAt: string | null;
+        nextStageAt: string | null;
+        sources: ("org-key" | "installation-key" | "subscription")[];
+        seats: null | {
+            limit: number;
+            holders: {
+                userId: string;
+                name: string;
+                email: string;
+                assignedAt: string;
+                overLimit: boolean;
+                unused: boolean;
+            }[];
+            withoutSeat: {
+                userId: string;
+                name: string;
+                email: string;
+            }[];
+        };
+        apps: null | {
+            limit: number;
+            used: number;
+            overLimit: {
+                appId: string;
+                name: string;
+            }[];
+        };
+    }[];
+};
+
 // @public
 export type Loader<P> = () => Promise<{
     default: ComponentType<P>;
@@ -362,6 +447,7 @@ export type ModuleDeclaration = {
     dashboard?: ModuleDashboard | undefined;
     admin?: ModuleAdminItem[] | undefined;
     settingsTab?: ComponentType<ModuleSettingsTabProps> | undefined;
+    upgrade?: ModuleUpgrade | undefined;
 };
 
 // @public (undocumented)
@@ -372,7 +458,7 @@ export type ModuleNavItem = {
     action: string;
 };
 
-// @public (undocumented)
+// @public @deprecated
 export function ModuleNotIncludedScreen(props: {
     module: string;
     label: string;
@@ -402,9 +488,34 @@ export type ModuleSettingsTabProps = {
 
 // @public
 export type ModuleStates = Record<string, {
-    state: "on" | "off" | "not-entitled";
+    state: "on" | "off" | "not-licensed" | "locked" | "read-only" | "no-seat" | "over-limit" | "not-entitled";
     label: string;
 }>;
+
+// @public (undocumented)
+export function ModuleUnavailableScreen(props: ModuleUnavailableScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type ModuleUnavailableScreenProps = {
+    module: string;
+    label: string;
+    variant?: ModuleUnavailableVariant;
+    description?: string;
+    upgrade?: {
+        text?: string;
+        href?: string;
+        label?: string;
+    };
+    salesHref?: string;
+    manageHref?: string | null;
+    endedAt?: string | null;
+    admins?: {
+        name: string;
+    }[];
+};
+
+// @public (undocumented)
+export type ModuleUnavailableVariant = "upgrade" | "renew" | "no-seat" | "over-limit";
 
 // @public (undocumented)
 export function MyAccessScreen(props?: SettingsProps): JSX.Element;
@@ -503,6 +614,13 @@ export type PrincipalRef = {
 // @public (undocumented)
 export function ProfileScreen(props?: SettingsProps): JSX.Element;
 
+// @public (undocumented)
+export function ReadOnlyNotice(props: {
+    label: string;
+    lockedAt?: string | null;
+    manageHref?: string | null;
+}): JSX.Element;
+
 // @public
 export function ResetPasswordScreen(props: AuthScreenProps): JSX.Element;
 
@@ -552,6 +670,11 @@ export type SingleSignOnScreenProps = {
 export type SocialProvider = "google" | "github" | "microsoft";
 
 // @public (undocumented)
+export function StageBadge(input: {
+    stage: LicenseStageName;
+}): JSX.Element;
+
+// @public (undocumented)
 export function SwitchingOrg(props: {
     orgId: string;
     orgName: string;
@@ -575,18 +698,38 @@ export function useAccess(): AccessValue;
 // @public
 export function useConsoleContext(): ConsoleContextValue;
 
+// @public (undocumented)
+export function useLicenseApi(apiBase?: string): {
+    view: () => Promise<LicenseViewData>;
+    add: (key: string) => Promise<LicenseViewData>;
+    remove: () => Promise<void>;
+    assignSeat: (moduleId: string, userId: string) => Promise<void>;
+    releaseSeat: (moduleId: string, userId: string) => Promise<void>;
+    members: () => Promise<{
+        items: {
+            kind: string;
+            id: string;
+            name: string | null;
+            email: string;
+            status: string;
+        }[];
+    }>;
+};
+
 // @public
 export function VerifyEmailScreen(props: AuthScreenProps): JSX.Element;
 
 // Warnings were encountered during analysis:
 //
 // types/platform/directory/app-settings-screen.d.ts:10:9 - (ae-forgotten-export) The symbol "FieldProblem" needs to be exported by the entry point index.d.ts
+// types/platform/license/api.d.ts:23:9 - (ae-forgotten-export) The symbol "LicenseStageName" needs to be exported by the entry point index.d.ts
 // types/platform/module/define-module.d.ts:44:5 - (ae-forgotten-export) The symbol "ModulePageProps" needs to be exported by the entry point index.d.ts
 // types/platform/module/define-module.d.ts:50:5 - (ae-forgotten-export) The symbol "ModuleAdminPageProps" needs to be exported by the entry point index.d.ts
 // types/platform/module/define-module.d.ts:54:5 - (ae-forgotten-export) The symbol "ModuleAuthorization" needs to be exported by the entry point index.d.ts
 // types/platform/module/define-module.d.ts:56:5 - (ae-forgotten-export) The symbol "AppModule" needs to be exported by the entry point index.d.ts
-// types/platform/module/define-module.d.ts:80:5 - (ae-forgotten-export) The symbol "CompiledModulePage" needs to be exported by the entry point index.d.ts
-// types/platform/module/define-module.d.ts:81:5 - (ae-forgotten-export) The symbol "CompiledAdminItem" needs to be exported by the entry point index.d.ts
+// types/platform/module/define-module.d.ts:72:5 - (ae-forgotten-export) The symbol "ModuleUpgrade" needs to be exported by the entry point index.d.ts
+// types/platform/module/define-module.d.ts:93:5 - (ae-forgotten-export) The symbol "CompiledModulePage" needs to be exported by the entry point index.d.ts
+// types/platform/module/define-module.d.ts:94:5 - (ae-forgotten-export) The symbol "CompiledAdminItem" needs to be exported by the entry point index.d.ts
 // types/platform/shell/command-palette.d.ts:16:5 - (ae-forgotten-export) The symbol "Targets" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)

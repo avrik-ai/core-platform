@@ -5,14 +5,17 @@
  */
 import "server-only";
 
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
-import { apps, entitlements } from "../../db/schema/apps";
+import { apps } from "../../db/schema/apps";
+import { CorePlatformAdminError } from "../auth/admin";
 import type { Access } from "../authz/access";
 import { actorFor, requireAllowed } from "../authz/admin";
 import type { ResourceRef } from "../authz/declarations";
+import { moduleStage, orgLicensing } from "../license/org-licensing";
+import { refuseOverAppLimit } from "../license/seats";
 import {
   actorOfIdentity,
   directoryOfAccess,
@@ -27,18 +30,38 @@ import {
 import type { AppModuleInfo, DirectoryInternals } from "./internals";
 import { createHash } from "node:crypto";
 
-/** The module ids the org is entitled to: free modules always, paid ones with an unexpired entitlement (FR-018). */
-export async function entitledModules(db: CorePlatformDatabase, internals: DirectoryInternals, orgId: string) {
-  const rows = await db
-    .select({ moduleId: entitlements.moduleId })
-    .from(entitlements)
-    .where(
-      and(eq(entitlements.orgId, orgId), or(isNull(entitlements.expiresAt), gt(entitlements.expiresAt, new Date()))),
-    );
-  const paid = new Set(rows.map((row) => row.moduleId));
+/**
+ * The module ids the org is entitled to: free modules always, and paid ones whose license isn't locked (FR-018;
+ * feature 009, research R13). Derived from the org's key, the installation key and its grants, as the authorization
+ * snapshot is, so the two can't disagree.
+ */
+export async function entitledModules(
+  db: CorePlatformDatabase,
+  internals: DirectoryInternals,
+  orgId: string,
+  now: Date = new Date(),
+) {
+  const licensing = await orgLicensing(db, orgId, { now });
+  const licensed = (id: string) => {
+    const stage = licensing.modules.get(id)?.stage;
+    return stage !== undefined && stage !== "locked" && stage !== "not-licensed";
+  };
   return new Set(
-    [...internals.modules.values()].filter((module) => !module.licensed || paid.has(module.id)).map((m) => m.id),
+    [...internals.modules.values()].filter((module) => !module.licensed || licensed(module.id)).map((m) => m.id),
   );
+}
+
+/** Refuses changes to a paid module that's read-only until its license is renewed (feature 009, FR-016). */
+export async function refuseReadOnly(db: CorePlatformDatabase, module: AppModuleInfo, orgId: string) {
+  if (!module.licensed) return;
+  const stage = await moduleStage(db, orgId, module.id);
+  // Locked is stricter than read-only: neither may change the module (FR-016, FR-017).
+  if (stage === "read-only" || stage === "locked") {
+    throw new CorePlatformAdminError(
+      "module-read-only",
+      `${module.label} ${stage === "locked" ? "is locked" : "is read-only"} until the license is renewed, so it can't be changed.`,
+    );
+  }
 }
 
 /** A new module's starting settings. */
@@ -143,6 +166,8 @@ export async function setModuleEnabled(
         );
       }
       if (on.has(module.id)) return;
+      // Feature 009: the App limit, and no new Apps while read-only (FR-033).
+      if (module.licensed) await refuseOverAppLimit(db, orgId, module, app.id);
       on.add(module.id);
     } else {
       if (!on.has(input.moduleId)) return;
@@ -189,12 +214,14 @@ export async function getModuleSettings(access: Access, input: { id: string; mod
   const app = await appRow(internals.db, orgId, input.id);
   if (!app || !module?.settings || !app.enabledModules.includes(module.id)) throw notFound();
   const values = (app.moduleConfig[module.id] as Record<string, unknown> | undefined) ?? defaultsFor(module);
+  const stage = module.licensed ? await moduleStage(internals.db, orgId, module.id) : null;
+  const readOnly = stage === "read-only" || stage === "locked";
   return {
     label: module.settings.label,
     jsonSchema: z.toJSONSchema(module.settings.schema, { unrepresentable: "any" }),
     values,
     base: settingsBase(app.moduleConfig[module.id]),
-    canEdit: canManage,
+    canEdit: canManage && !readOnly,
   };
 }
 
@@ -213,6 +240,7 @@ export async function saveModuleSettings(access: Access, input: z.input<typeof s
   const data = parse(saveInput, input);
   const module = internals.modules.get(data.moduleId);
   if (!module?.settings) throw notFound();
+  await refuseReadOnly(internals.db, module, orgId);
   const parsed = module.settings.schema.safeParse(data.settings);
   if (!parsed.success) throw invalidFields(parsed.error);
   const values = parsed.data as Record<string, unknown>;

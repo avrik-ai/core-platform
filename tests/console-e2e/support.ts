@@ -1,9 +1,12 @@
 /** Helpers for the console end-to-end tests (feature 007, task T019). */
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
+import type { JWK } from "jose";
 import pg from "pg";
+import { v5 } from "uuid";
 
 import { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE } from "../../examples/console/fixtures";
+import { datedClaims, type LicenseClaims, signerFromJwk } from "../support/license-signer";
 import { readFileSync } from "node:fs";
 
 /** Each test is its own source, so Better Auth's per-source sign-in limits don't carry over between tests. */
@@ -82,3 +85,68 @@ type RouteFile = {
 
 /** The reference console's route table, kept current by tests/unit/console/reference-routes.test.ts. */
 export const ROUTES: RouteFile = JSON.parse(readFileSync(new URL("./routes.json", import.meta.url), "utf8"));
+
+/**
+ * Signs a license key with the run's test key pair (feature 009, research R15). The private key comes from
+ * CONSOLE_E2E_LICENSE_SIGNER, which playwright.config.ts sets in memory.
+ */
+export async function signKey(claims: LicenseClaims): Promise<string> {
+  const jwk = JSON.parse(process.env.CONSOLE_E2E_LICENSE_SIGNER ?? "null") as (JWK & { kid: string }) | null;
+  if (!jwk) throw new Error("CONSOLE_E2E_LICENSE_SIGNER isn't set: run through playwright.config.ts.");
+  return (await signerFromJwk(jwk)).sign(claims);
+}
+
+/** Claims for the seeded `demo` org, with an end `endsInDays` from now (negative for the past). */
+export async function demoClaims(endsInDays: number, overrides: Partial<LicenseClaims> = {}): Promise<LicenseClaims> {
+  const [org] = await sql<{ id: string }>("select id from core_platform.orgs where slug = 'demo'");
+  return datedClaims(new Date(), endsInDays, { scope: { org: String(org?.id) }, ...overrides });
+}
+
+/** A built-in role's id, as src/server/authz/builtins.ts derives it (feature 004). */
+export const builtInRoleId = (key: string) => v5(`core-platform:role:${key}`, "4b1d0c4e-5d0a-4c3a-9a77-6d2f0f6c1a10");
+
+export const demoOrgId = async () =>
+  String((await sql<{ id: string }>("select id from core_platform.orgs where slug = 'demo'"))[0]?.id);
+
+/** Stores a signed key as demo's license key, as License and modules would. The gate verifies it again. */
+export async function insertDemoKey(endsInDays: number, overrides: Partial<LicenseClaims> = {}): Promise<string> {
+  const claims = await demoClaims(endsInDays, overrides);
+  const key = await signKey(claims);
+  const orgId = await demoOrgId();
+  await sql("delete from core_platform.licenses where org_id = $1", [orgId]);
+  await sql(
+    `insert into core_platform.licenses (id, org_id, key, license_id, customer, edition, starts_at, ends_at, claims)
+     values (gen_random_uuid(), $1, $2, $3, $4, $5, to_timestamp($6), to_timestamp($7), '{}')`,
+    [orgId, key, claims.jti, claims.customer, claims.edition, claims.nbf, claims.exp],
+  );
+  return key;
+}
+
+/** A billing grant for demo, with any extra columns. */
+export async function grantDemo(
+  row: { module?: string; endsInDays?: number | null; limits?: object; extra?: string } = {},
+) {
+  const orgId = await demoOrgId();
+  await sql(
+    `insert into core_platform.entitlements (id, org_id, module_id, expires_at, limits)
+     values (gen_random_uuid(), $1, $2, $3, $4)
+     on conflict (org_id, module_id) do update set expires_at = excluded.expires_at, limits = excluded.limits`,
+    [
+      orgId,
+      row.module ?? "reports",
+      row.endsInDays === undefined || row.endsInDays === null
+        ? null
+        : new Date(Date.now() + row.endsInDays * 86_400_000),
+      JSON.stringify(row.limits ?? {}),
+    ],
+  );
+}
+
+/** Back to the seed's state: demo has Reports on in Sales, with no key, grant or seats. */
+export async function clearDemoLicensing() {
+  const orgId = await demoOrgId();
+  await sql("delete from core_platform.licenses where org_id = $1 or org_id is null", [orgId]);
+  await sql("delete from core_platform.entitlements where org_id = $1", [orgId]);
+  await sql("delete from core_platform.module_seats where org_id = $1", [orgId]);
+  await sql("delete from core_platform.license_notices where org_id = $1", [orgId]);
+}
