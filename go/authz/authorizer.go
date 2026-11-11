@@ -139,7 +139,10 @@ func (a *Authorizer) fetch(ctx context.Context, orgID string, entry *orgEntry) e
 		return err
 	}
 	request.Header.Set("Authorization", "Bearer "+a.options.Credential)
-	if entry.etag != "" {
+	// A bundle whose licensing terms change by time (feature 009) is fetched whole once that time passes: the
+	// version, and so the ETag, doesn't change then.
+	stale := entry.snapshot != nil && !entry.snapshot.licensingRefreshAt.IsZero() && !a.now().Before(entry.snapshot.licensingRefreshAt)
+	if entry.etag != "" && !stale {
 		request.Header.Set("If-None-Match", entry.etag)
 	}
 	response, err := a.client.Do(request)

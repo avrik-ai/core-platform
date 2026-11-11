@@ -72,6 +72,26 @@ describe("App limits", () => {
     expect(using).toHaveLength(1);
   });
 
+  it("refuses a read-only module in the CLI's enable-module too (review of PR #9)", async () => {
+    const { org } = await withLimit({ expires_at: new Date(Date.now() - 20 * DAY_MS) });
+    const command = parseDirectoryArgs(
+      ["apps", "enable-module", "--module", "reports", "--org", String(org.slug), "--all-apps"],
+      { DATABASE_URL: "postgres://unused" },
+    );
+    if ("error" in command) throw new Error(command.error);
+    const result = await runDirectoryCommand(command, {
+      log: () => undefined,
+      error: () => undefined,
+      db: database().db as never,
+    });
+    expect(result).toBe(EXIT_CODES.refused);
+    const using = await database().query(
+      "select id from core_platform.apps where org_id = $1 and enabled_modules ? 'reports'",
+      [org.id],
+    );
+    expect(using).toHaveLength(1);
+  });
+
   it("leaves the limit intact with two concurrent enables", async () => {
     const { org, asOwner, first, second } = await withLimit({ limits: { apps: 2 } });
     const third = await make.app(org.id, { slug: slug(), enabled_modules: [] });

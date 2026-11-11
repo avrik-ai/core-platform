@@ -41,29 +41,12 @@ import { useLoad } from "../authz/api";
 import { messagesOf } from "../directory/api";
 import { LoadError, Loading, Nothing, Problems } from "../directory/parts";
 import { type LicenseStageName, type LicenseViewData, useLicenseApi } from "./api";
+import { StageBadge } from "./stage-badge";
 
 export type LicenseScreenProps = { apiBase?: string };
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 const date = (iso: string | null) => (iso ? dateFormat.format(new Date(iso)) : "—");
-
-export const STAGE_LABELS: Record<LicenseStageName, string> = {
-  "not-licensed": "Not licensed",
-  active: "Active",
-  expiring: "Expiring",
-  grace: "Grace period",
-  "read-only": "Read-only",
-  locked: "Locked",
-};
-
-const STAGE_VARIANTS: Record<LicenseStageName, "default" | "secondary" | "destructive" | "outline"> = {
-  "not-licensed": "outline",
-  active: "default",
-  expiring: "secondary",
-  grace: "secondary",
-  "read-only": "destructive",
-  locked: "destructive",
-};
 
 const SOURCE_LABELS = { "org-key": "Org key", "installation-key": "Installation key", subscription: "Subscription" };
 const REASONS: Record<string, string> = {
@@ -78,14 +61,6 @@ const REASONS: Record<string, string> = {
 function endsText(module: { stage: LicenseStageName; endsAt: string | null }) {
   if (module.stage === "not-licensed") return "—";
   return module.endsAt ? date(module.endsAt) : "No end";
-}
-
-export function StageBadge({ stage }: { stage: LicenseStageName }) {
-  return (
-    <Badge variant={STAGE_VARIANTS[stage]} data-stage={stage}>
-      {STAGE_LABELS[stage]}
-    </Badge>
-  );
 }
 
 function CopyValue(props: { label: string; value: string }) {

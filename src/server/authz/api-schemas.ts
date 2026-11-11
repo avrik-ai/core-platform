@@ -334,6 +334,10 @@ export const bundleSchema = z
       .array(z.string())
       .optional()
       .meta({ description: "The license keys covering the org, for paid modules' own verification." }),
+    licensingRefreshAt: z
+      .string()
+      .optional()
+      .meta({ description: "When a license source locks; fetch the bundle again, without If-None-Match, after it." }),
     invalidLicenseKeys: z
       .array(z.strictObject({ scope: z.enum(["org", "installation"]), reason: z.string() }))
       .optional(),

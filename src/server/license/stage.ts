@@ -49,7 +49,15 @@ export function licenseStage(
   now: Date = new Date(),
 ): { stage: LicenseStage; nextStageAt: Date | null } {
   if (!terms) return { stage: "not-licensed", nextStageAt: null };
-  const { endsAt, readOnlyAt, lockedAt } = termDates(terms);
+  return stageOf(termDates(terms), now);
+}
+
+/** The stage at `now` from a source's (or a merged entitlement's) dates. A null end never ends. */
+export function stageOf(
+  dates: { endsAt: Date | null; readOnlyAt: Date | null; lockedAt: Date | null },
+  now: Date = new Date(),
+): { stage: LicenseStage; nextStageAt: Date | null } {
+  const { endsAt, readOnlyAt, lockedAt } = dates;
   if (!endsAt || !readOnlyAt || !lockedAt) return { stage: "active", nextStageAt: null };
   const at = now.getTime();
   const expiringAt = new Date(endsAt.getTime() - WARNING_DAYS * DAY_MS);

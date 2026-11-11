@@ -44,7 +44,8 @@ export { AppSwitcher, type AppSwitcherProps, OrgSwitcher, type OrgSwitcherProps 
 export { TeamsScreen } from "./directory/teams-screen";
 export { ServiceAccountsScreen, type ServiceAccountsScreenProps } from "./keys/service-accounts-screen";
 export { type LicenseViewData, useLicenseApi } from "./license/api";
-export { LicenseScreen, type LicenseScreenProps, StageBadge } from "./license/license-screen";
+export { LicenseScreen, type LicenseScreenProps } from "./license/license-screen";
+export { StageBadge } from "./license/stage-badge";
 export {
   ConsoleDeclarationError,
   defineModule,

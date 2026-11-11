@@ -2421,6 +2421,8 @@ export interface components {
             };
             /** @description The license keys covering the org, for paid modules' own verification. */
             licenseKeys?: string[];
+            /** @description When a license source locks; fetch the bundle again, without If-None-Match, after it. */
+            licensingRefreshAt?: string;
             invalidLicenseKeys?: {
                 /** @enum {string} */
                 scope: "org" | "installation";

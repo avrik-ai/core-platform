@@ -96,6 +96,11 @@ export type AuthzBundle = {
   licensing?: Record<string, BundleLicensing>;
   /** Feature 009: the license keys covering the org, for paid modules' own verification (research R12). */
   licenseKeys?: string[];
+  /**
+   * Feature 009: when a license source locks, which can lower the merged seats or App limit. Nothing bumps the
+   * version then, so consumers build or fetch the bundle again once this passes.
+   */
+  licensingRefreshAt?: string;
   /** Feature 009: stored keys that fail verification now, with their reason. They contribute nothing. */
   invalidLicenseKeys?: { scope: "org" | "installation"; reason: LicenseRefusal }[];
   disabled: { users: string[]; apps: string[]; teams: string[]; serviceAccounts: string[] };
@@ -125,6 +130,8 @@ export type OrgSnapshot = {
   entitlements: Map<string, number | null>;
   /** Feature 009: module id → its licensing terms, in milliseconds. */
   licensing: Map<string, IndexedLicensing>;
+  /** Feature 009: when to build the snapshot again, in milliseconds; null when no licensing change is due. */
+  refreshAt: number | null;
   actionParents: Map<string, string[]>;
   actionLevels: Map<string, ActionLevel>;
 };
@@ -188,6 +195,7 @@ export function indexBundle(bundle: AuthzBundle): OrgSnapshot {
         },
       ]),
     ),
+    refreshAt: time(bundle.licensingRefreshAt),
     actionParents: new Map(bundle.actions.map((action) => [action.id, action.parents])),
     actionLevels: new Map(
       bundle.actions.filter((action) => action.level).map((action) => [action.id, action.level as ActionLevel]),
@@ -285,7 +293,14 @@ export async function loadBundle(
     .from(teamMembers)
     .where(eq(teamMembers.orgId, orgId));
   const appRows = await db
-    .select({ id: apps.id, name: apps.name, removedAt: apps.removedAt, enabledModules: apps.enabledModules })
+    .select({
+      id: apps.id,
+      name: apps.name,
+      removedAt: apps.removedAt,
+      enabledModules: apps.enabledModules,
+      createdAt: apps.createdAt,
+      modulesEnabledAt: apps.modulesEnabledAt,
+    })
     .from(apps)
     .where(eq(apps.orgId, orgId));
   const disabledAccounts = await db
@@ -345,6 +360,7 @@ export async function loadBundle(
     ),
     licensing: licensing.licensing,
     licenseKeys: licensing.keys,
+    ...(licensing.derived.changesAt ? { licensingRefreshAt: licensing.derived.changesAt.toISOString() } : {}),
     ...(licensing.invalid.length ? { invalidLicenseKeys: licensing.invalid } : {}),
     disabled: {
       users: inactiveMembers.map((row) => row.userId).sort(),
@@ -440,7 +456,7 @@ export async function loadLicensing(
   orgId: string,
   input: {
     grants: GrantRow[];
-    apps: { id: string; removedAt: Date | null; enabledModules: string[] }[];
+    apps: AppStampRow[];
     keys?: LicensePublicKey[] | undefined;
     now?: Date | undefined;
   },
@@ -466,7 +482,10 @@ export async function loadLicensing(
           ),
         )
     : [];
-  const enabledAt = await appsEnabledAt(db, orgId, input.apps);
+  // Only modules with an App limit need when each App turned them on.
+  const enabledAt = [...derived.modules.values()].some((module) => module.limits.apps !== undefined)
+    ? appsEnabledAt(input.apps)
+    : [];
   const result: Record<string, BundleLicensing> = {};
   for (const module of derived.modules.values()) {
     const terms: BundleLicensing = {
@@ -501,30 +520,27 @@ export async function loadLicensing(
   };
 }
 
-async function appsEnabledAt(
-  db: CorePlatformDatabase,
-  orgId: string,
-  rows: { id: string; removedAt: Date | null; enabledModules: string[] }[],
-) {
-  const live = rows.filter((row) => !row.removedAt);
-  if (live.length === 0) return [];
-  const stamps = await db
-    .select({ id: apps.id, createdAt: apps.createdAt, modulesEnabledAt: apps.modulesEnabledAt })
-    .from(apps)
-    .where(and(eq(apps.orgId, orgId), isNull(apps.removedAt)));
-  const byId = new Map(stamps.map((row) => [row.id, row]));
-  return live.map((row) => {
-    const stamp = byId.get(row.id);
-    return {
+/** The live Apps, with when each turned each module on: modules on before feature 009 take the App's creation. */
+function appsEnabledAt(rows: AppStampRow[]) {
+  return rows
+    .filter((row) => !row.removedAt)
+    .map((row) => ({
       id: row.id,
       modules: new Set(row.enabledModules),
       enabledAt: (module: string) => {
-        const at = stamp?.modulesEnabledAt?.[module];
-        return at ? new Date(at) : (stamp?.createdAt ?? new Date(0));
+        const at = row.modulesEnabledAt?.[module];
+        return at ? new Date(at) : (row.createdAt ?? new Date(0));
       },
-    };
-  });
+    }));
 }
+
+type AppStampRow = {
+  id: string;
+  removedAt: Date | null;
+  enabledModules: string[];
+  createdAt?: Date;
+  modulesEnabledAt?: Record<string, string>;
+};
 
 /** A per-process LRU of org snapshots (research R8). */
 export class SnapshotCache {
@@ -538,7 +554,9 @@ export class SnapshotCache {
 
   async get(orgId: string, versions: Versions, load: () => Promise<AuthzBundle>): Promise<OrgSnapshot> {
     const cached = this.entries.get(orgId);
-    if (cached && cached.versions === versions.key) {
+    // A licensing change due by time (feature 009) rebuilds the snapshot at the same version.
+    const due = cached?.snapshot.refreshAt != null && Date.now() >= cached.snapshot.refreshAt;
+    if (cached && cached.versions === versions.key && !due) {
       this.entries.delete(orgId);
       this.entries.set(orgId, cached);
       return cached.snapshot;

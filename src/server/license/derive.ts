@@ -5,7 +5,7 @@
  */
 import "server-only";
 
-import { type LicenseStage, licenseStage, type TermDates, termDates } from "./stage";
+import { type LicenseStage, stageOf, type TermDates, termDates } from "./stage";
 import type { LicenseRefusal, VerifyResult } from "./verify";
 
 export type LicenseSource = "org-key" | "installation-key" | "subscription";
@@ -39,11 +39,22 @@ export type DerivedLicensing = {
   plan: "pro" | "enterprise" | null;
   /** Keys that fail verification now, with their reason. They contribute nothing. */
   invalidKeys: { scope: "org" | "installation"; reason: LicenseRefusal }[];
+  /**
+   * The next time a source locks, which can lower a merged limit or the plan; null when none will. The authorization
+   * snapshot is built again at that time, since nothing else changes its version then.
+   */
+  changesAt: Date | null;
 };
 
 type Candidate = { source: LicenseSource; dates: TermDates; limits: Limits; locked: boolean };
 
-const lockedSortValue = (dates: TermDates) => (dates.lockedAt ? dates.lockedAt.getTime() : Number.POSITIVE_INFINITY);
+const time = (date: Date | null) => (date ? date.getTime() : Number.POSITIVE_INFINITY);
+/** The latest of the dates, with null (no end) counting as latest. */
+const latest = (dates: (Date | null)[]): Date | null => {
+  const at = Math.max(...dates.map(time));
+  return at === Number.POSITIVE_INFINITY ? null : new Date(at);
+};
+const DAY_MS = 86_400_000;
 
 function mergeLimits(candidates: Candidate[]): Limits {
   const live = candidates.filter((candidate) => !candidate.locked);
@@ -98,18 +109,24 @@ export function deriveEntitlements(input: {
 
   const modules = new Map<string, DerivedEntitlement>();
   for (const [moduleId, candidates] of [...byModule.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    // The source covering the module longest wins its dates: the latest lockedAt, with no end counting as latest.
-    const winner = candidates.reduce((best, candidate) =>
-      lockedSortValue(candidate.dates) > lockedSortValue(best.dates) ? candidate : best,
-    );
-    const { stage, nextStageAt } = licenseStage(
-      { endsAt: winner.dates.endsAt, graceDays: winner.dates.graceDays, readOnlyDays: winner.dates.readOnlyDays },
-      now,
-    );
+    // The module is as usable as its most usable source: each stage boundary is the latest among the sources, with
+    // no end counting as latest. So a source still active keeps the module active however long another lapsed one's
+    // read-only period runs, and the module locks only once every source has locked.
+    const endsAt = latest(candidates.map((candidate) => candidate.dates.endsAt));
+    const readOnlyAt = latest(candidates.map((candidate) => candidate.dates.readOnlyAt));
+    const lockedAt = latest(candidates.map((candidate) => candidate.dates.lockedAt));
+    const dates: TermDates = {
+      endsAt,
+      readOnlyAt,
+      lockedAt,
+      graceDays: endsAt && readOnlyAt ? Math.round((readOnlyAt.getTime() - endsAt.getTime()) / DAY_MS) : 0,
+      readOnlyDays: readOnlyAt && lockedAt ? Math.round((lockedAt.getTime() - readOnlyAt.getTime()) / DAY_MS) : 0,
+    };
+    const { stage, nextStageAt } = stageOf(dates, now);
     const order: LicenseSource[] = ["org-key", "installation-key", "subscription"];
     modules.set(moduleId, {
       moduleId,
-      ...winner.dates,
+      ...dates,
       limits: mergeLimits(candidates),
       sources: order.filter((source) => candidates.some((candidate) => candidate.source === source)),
       installed: input.installedModules ? input.installedModules.has(moduleId) : true,
@@ -117,7 +134,13 @@ export function deriveEntitlements(input: {
       nextStageAt,
     });
   }
-  return { modules, plan, invalidKeys };
+  // A source locking later can lower a merged limit or the plan.
+  const upcoming = [...byModule.values()]
+    .flat()
+    .map((candidate) => candidate.dates.lockedAt)
+    .filter((at): at is Date => at !== null && at.getTime() > now.getTime())
+    .map((at) => at.getTime());
+  return { modules, plan, invalidKeys, changesAt: upcoming.length ? new Date(Math.min(...upcoming)) : null };
 }
 
 /** The effective seats (FR-034): the earliest-assigned, up to the limit. The rest are over it. */

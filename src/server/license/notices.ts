@@ -126,31 +126,51 @@ export async function sendNotices(
       const claimed = await claim(db, org.id, module.id, latest.kind, terms.endsAt, now);
       if (!claimed) continue;
       const outcome = await deliver(internals, { org, module, kind: latest.kind, terms });
-      if (outcome.ok) {
+      // Sent to anyone: the notice stays claimed, so nobody who got it gets it again. Sent to no one: the claim is
+      // released, so the next run tries again. Either way a failure is audited.
+      const sentToSomeone = outcome.delivered > 0 || outcome.failed === 0;
+      if (outcome.failed > 0) failed++;
+      if (sentToSomeone) {
         await db.transaction(async (tx) => {
           const t = tx as unknown as CorePlatformDatabase;
           await t.update(licenseNotices).set({ sentAt: new Date() }).where(eq(licenseNotices.id, claimed));
           await recordStage(t, org.id, module.id, latest);
+          if (outcome.failed > 0) await noticeFailed(t, org.id, module.id, latest.kind, outcome);
         });
         sent++;
       } else {
-        failed++;
         await db.transaction(async (tx) => {
           const t = tx as unknown as CorePlatformDatabase;
           await t.delete(licenseNotices).where(eq(licenseNotices.id, claimed));
-          await recordChange(t, {
-            action: "license.notice_failed",
-            orgId: org.id,
-            actor: ACTOR,
-            resourceType: "platform::License",
-            resourceId: module.id,
-            details: { module: module.id, kind: latest.kind, recipients: outcome.recipients, error: outcome.error },
-          });
+          await noticeFailed(t, org.id, module.id, latest.kind, outcome);
         });
       }
     }
   }
   return { sent, failed };
+}
+
+async function noticeFailed(
+  db: CorePlatformDatabase,
+  orgId: string,
+  moduleId: string,
+  kind: Kind,
+  outcome: { delivered: number; failed: number; error: string | null },
+) {
+  await recordChange(db, {
+    action: "license.notice_failed",
+    orgId,
+    actor: ACTOR,
+    resourceType: "platform::License",
+    resourceId: moduleId,
+    details: {
+      module: moduleId,
+      kind,
+      recipients: outcome.delivered + outcome.failed,
+      failed: outcome.failed,
+      error: outcome.error,
+    },
+  });
 }
 
 async function claim(
@@ -190,16 +210,19 @@ async function deliver(
     kind: Kind;
     terms: { endsAt: Date; readOnlyAt: Date; lockedAt: Date };
   },
-): Promise<{ ok: true } | { ok: false; recipients: number; error: string }> {
+): Promise<{ delivered: number; failed: number; error: string | null }> {
   const recipients = await orgOwners(internals.db, input.org.id);
-  if (recipients.length === 0) return { ok: true };
+  if (recipients.length === 0) return { delivered: 0, failed: 0, error: null };
   const url = new URL(
     `/${encodeURIComponent(input.org.slug)}/admin/general/license`,
     internals.environment.baseURL,
   ).toString();
   const text = content(input.kind, { label: input.module.label, org: input.org.name, ...input.terms });
-  try {
-    for (const recipient of recipients) {
+  let delivered = 0;
+  let failed = 0;
+  let error: string | null = null;
+  for (const recipient of recipients) {
+    try {
       await internals.environment.mailer.send(
         renderEmail(internals.environment.brand, {
           to: recipient.email,
@@ -209,11 +232,13 @@ async function deliver(
           outro: text.outro,
         }),
       );
+      delivered++;
+    } catch (cause) {
+      failed++;
+      error = cause instanceof Error ? cause.message : String(cause);
     }
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, recipients: recipients.length, error: error instanceof Error ? error.message : String(error) };
   }
+  return { delivered, failed, error };
 }
 
 /** For tests: whether a notice was claimed. */

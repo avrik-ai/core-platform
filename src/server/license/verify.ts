@@ -25,7 +25,8 @@ export type LicenseRefusal =
   | "ended";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const limit = z.number().int().min(1);
+// The same bound as go/license, so both runtimes refuse the same keys.
+const limit = z.number().int().min(1).max(2_147_483_647);
 const days = z.number().int().min(0).max(MAX_STAGE_DAYS);
 
 const claimsSchema = z

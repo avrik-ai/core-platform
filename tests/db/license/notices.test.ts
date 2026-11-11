@@ -109,6 +109,31 @@ describe("license notices", () => {
     expect(mailTo(owner.email)).toHaveLength(1);
   });
 
+  it("keeps a notice that reached some owners, so they don't get it again (review of PR #9)", async () => {
+    const { org, owner } = await orgWithGrant();
+    const second = await make.user();
+    await make.orgMember(org.id, second.id);
+    await assign({ org: org.id, role: builtInRole("platform:org-owner"), user: second.id });
+    const mail = world().setup.mail;
+    const send = mail.send;
+    mail.send = async (message) => {
+      if (message.to === String(second.email)) throw new Error("Simulated mail failure");
+      return send(message);
+    };
+    try {
+      await world().setup.cp.licensing.sendNotices({ now: at(-3) });
+    } finally {
+      mail.send = send;
+    }
+    await world().setup.cp.licensing.sendNotices({ now: at(-3) });
+    expect(mailTo(owner.email)).toHaveLength(1);
+    const [failed] = await database().query<{ details: Record<string, unknown> }>(
+      "select details from core_platform.audit_log where org_id = $1 and action = 'license.notice_failed'",
+      [org.id],
+    );
+    expect(failed?.details).toMatchObject({ kind: "expiring-7", recipients: 2, failed: 1 });
+  });
+
   it("starts new notices for a renewal with a new end date", async () => {
     const { org, owner } = await orgWithGrant();
     await world().setup.cp.licensing.sendNotices({ now: at(-2) });

@@ -220,6 +220,43 @@ describe("the entitlement gate", () => {
       }
     });
 
+    it("applies a lower merged limit once a source locks, without a version bump (review of PR #9)", async () => {
+      const { org, user, app, access } = await reader();
+      const other = await make.user();
+      await make.orgMember(org.id, other.id);
+      await assign({ org: org.id, role: builtInRole("reports:owner"), user: other.id });
+      // A key with 2 seats that locks in 1.5 s, and a grant with 1 seat and no end.
+      await addKey(org.id, { reports: { seats: 2 } }, Date.now() + 1500);
+      await database().query("update core_platform.licenses set key = $2 where org_id = $1", [
+        org.id,
+        await signer.sign(
+          claims({
+            scope: { org: String(org.id) },
+            modules: { reports: { seats: 2 } },
+            nbf: Math.floor((Date.now() - DAY) / 1000),
+            iat: Math.floor((Date.now() - DAY) / 1000),
+            exp: Math.floor((Date.now() + 1500) / 1000),
+            grace_days: 0,
+            read_only_days: 0,
+          }),
+        ),
+      ]);
+      await make.entitlement(org.id, { module_id: "reports", limits: { seats: 1 } });
+      await make.insert("module_seats", {
+        org_id: org.id,
+        module_id: "reports",
+        user_id: user.id,
+        assigned_at: new Date(Date.now() - 60_000),
+      });
+      await make.insert("module_seats", { org_id: org.id, module_id: "reports", user_id: other.id });
+      const asOther = () => asUser(setup.authz, other, org.id);
+      expect(await access().check("reports:item:read", item("reports", app.id))).toBe(true);
+      expect(await asOther().check("reports:item:read", item("reports", app.id))).toBe(true);
+      await new Promise((done) => setTimeout(done, 2000));
+      expect(await access().check("reports:item:read", item("reports", app.id))).toBe(true);
+      expect(await asOther().check("reports:item:read", item("reports", app.id))).toBe(false);
+    });
+
     it("puts the read-only start in the bundle's entitlements, and the terms in licensing", async () => {
       const { org } = await reader();
       const ends = new Date("2030-01-01T00:00:00.000Z");

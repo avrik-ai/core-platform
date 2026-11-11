@@ -31,10 +31,13 @@ type Bundle struct {
 	// Licensing holds each entitled module's terms (feature 009). Absent from older producers: 007's rule applies.
 	Licensing map[string]BundleLicensing `json:"licensing,omitempty"`
 	// LicenseKeys are the license keys covering the org, for a paid module's own license.Verify (feature 009).
-	LicenseKeys []string       `json:"licenseKeys,omitempty"`
-	Disabled    BundleDisabled `json:"disabled"`
-	Actions     []BundleAction `json:"actions"`
-	Labels      BundleLabels   `json:"labels"`
+	LicenseKeys []string `json:"licenseKeys,omitempty"`
+	// LicensingRefreshAt is when a license source locks, which can change the seats and Apps above; fetch the
+	// bundle again after it (feature 009). Absent when no change is due.
+	LicensingRefreshAt *string        `json:"licensingRefreshAt,omitempty"`
+	Disabled           BundleDisabled `json:"disabled"`
+	Actions            []BundleAction `json:"actions"`
+	Labels             BundleLabels   `json:"labels"`
 }
 
 // BundleGuardrail is one guardrail policy and the Apps it covers: ["all"] or App ids, decoded from "all" or a list.
@@ -129,10 +132,12 @@ type snapshot struct {
 	appModules  map[string]map[string]bool
 	paidModules map[string]bool
 	// entitlements maps a module to its expiry; the zero time means no expiry.
-	entitlements  map[string]time.Time
-	licensing     map[string]licensingTerms
-	actionParents map[string][]string
-	actionLevels  map[string]string
+	entitlements map[string]time.Time
+	licensing    map[string]licensingTerms
+	// licensingRefreshAt is the bundle's LicensingRefreshAt; zero when none.
+	licensingRefreshAt time.Time
+	actionParents      map[string][]string
+	actionLevels       map[string]string
 }
 
 // licensingTerms is a module's indexed licensing; zero times mean no end, and nil seats mean no seat limit.
@@ -181,6 +186,11 @@ func newSnapshot(bundle *Bundle) (*snapshot, error) {
 		actionLevels:  map[string]string{},
 		licensing:     make(map[string]licensingTerms, len(bundle.Licensing)),
 	}
+	refreshAt, err := parseTime(bundle.LicensingRefreshAt, "licensingRefreshAt")
+	if err != nil {
+		return nil, err
+	}
+	s.licensingRefreshAt = refreshAt
 	for module, terms := range bundle.Licensing {
 		readOnlyAt, err := parseTime(terms.ReadOnlyAt, module+" readOnlyAt")
 		if err != nil {

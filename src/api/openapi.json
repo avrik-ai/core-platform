@@ -17119,6 +17119,10 @@
               "type": "string"
             }
           },
+          "licensingRefreshAt": {
+            "description": "When a license source locks; fetch the bundle again, without If-None-Match, after it.",
+            "type": "string"
+          },
           "invalidLicenseKeys": {
             "type": "array",
             "items": {

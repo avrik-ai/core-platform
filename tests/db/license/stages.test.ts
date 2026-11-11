@@ -92,6 +92,23 @@ describe("license stages", () => {
     ).toBe("ok");
   });
 
+  it("refuses saving a locked module's settings too (review of PR #9)", async () => {
+    const { org, app, asOwner } = await setupWithApp();
+    await setGrant(org.id, -50);
+    const settings = await getModuleSettings(asOwner(), { id: String(app.id), moduleId: "reports" });
+    expect(settings.canEdit).toBe(false);
+    expect(
+      await code(
+        saveModuleSettings(asOwner(), {
+          id: String(app.id),
+          moduleId: "reports",
+          settings: { days: 3 },
+          base: settings.base,
+        }),
+      ),
+    ).toBe("module-read-only");
+  });
+
   it("goes from grace straight to locked with no read-only period", async () => {
     const { w, org, app, asOwner } = await setupWithApp();
     // A key with no grace and no read-only period is refused once it ends (FR-003): it's already locked.

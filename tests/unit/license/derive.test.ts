@@ -43,6 +43,29 @@ const grant = (moduleId: string, endsInDays: number | null, limits = {}) => ({
 });
 
 describe("deriveEntitlements", () => {
+  it("is as usable as its most usable source, each boundary the latest among them (review of PR #9)", () => {
+    // A key that lapsed yesterday with a year of read-only, and a grant active for another month.
+    const key: KeyInput = {
+      scope: "org",
+      result: {
+        ok: true,
+        license: {
+          endsAt: days(-1),
+          graceDays: 0,
+          readOnlyDays: 365,
+          readOnlyAt: days(-1),
+          lockedAt: days(364),
+          modules: { reports: {} },
+          edition: "pro",
+        } as unknown as VerifiedLicense,
+      },
+    };
+    const { modules, changesAt } = deriveEntitlements({ keys: [key], grants: [grant("reports", 30)], now: NOW });
+    expect(modules.get("reports")).toMatchObject({ stage: "expiring", endsAt: days(30), lockedAt: days(364) });
+    // The grant locks first, which may lower a merged limit: the snapshot is built again then.
+    expect(changesAt).toEqual(days(30 + 44));
+  });
+
   it("takes the dates of the source with the latest lockedAt", () => {
     const { modules } = deriveEntitlements({
       keys: [key("org", 10, { reports: {} }), key("installation", 100, { reports: {} })],

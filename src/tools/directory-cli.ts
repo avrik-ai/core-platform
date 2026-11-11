@@ -199,7 +199,9 @@ async function run(command: DirectoryCommand, db: CorePlatformDatabase, context:
   }
   context.log(`Turned ${moduleId} on in ${changed} App(s).`);
   if (limited.skipped > 0) {
-    context.error(`Skipped ${limited.skipped} App(s): ${moduleId} is at its license's App limit there.`);
+    context.error(
+      `Skipped ${limited.skipped} App(s): ${moduleId} is at its license's App limit there, or read-only until renewed.`,
+    );
     return EXIT_CODES.refused;
   }
   return EXIT_CODES.ok;
@@ -209,7 +211,7 @@ async function run(command: DirectoryCommand, db: CorePlatformDatabase, context:
  * Adds a module to Apps' enabled modules, keeping their settings (research R9). Returns how many Apps changed.
  *
  * Feature 009 (research R9): it applies a paid module's App limit, from the org's derived entitlements, under the same
- * advisory lock as the console. Apps past the limit are skipped and counted in `skipped`. The CLI has no module
+ * advisory lock as the console. Apps past the limit, and every App while the module is read-only, are skipped and counted in `skipped`. The CLI has no module
  * definitions, so it can't tell which modules are paid without a limit; the authorization gate stays the backstop.
  */
 export async function enableModule(
@@ -238,7 +240,13 @@ export async function enableModule(
     total += await db.transaction(async (tx) => {
       const t = tx as unknown as CorePlatformDatabase;
       await lockModule(t, orgId, moduleId);
-      const limit = (await orgLicensing(t, orgId)).modules.get(moduleId)?.limits.apps;
+      const derived = (await orgLicensing(t, orgId)).modules.get(moduleId);
+      // A read-only paid module isn't turned on in more Apps, as in the console (FR-033).
+      if (derived?.stage === "read-only") {
+        result.skipped += appIds.length;
+        return 0;
+      }
+      const limit = derived?.limits.apps;
       let allowed = appIds;
       if (limit !== undefined) {
         const using = await t

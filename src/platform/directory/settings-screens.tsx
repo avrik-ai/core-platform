@@ -42,7 +42,7 @@ import {
   NativeSelectOption,
 } from "../../ui/index";
 import { useLoad } from "../authz/api";
-import { StageBadge } from "../license/license-screen";
+import { StageBadge } from "../license/stage-badge";
 import { ShowOnceSecret } from "../shared/show-once-secret";
 import { type DirectoryScreenProps, formatDate, messagesOf, useDirectoryApi } from "./api";
 import { LANGUAGES, languageName, useZones } from "./org-screens";

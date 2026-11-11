@@ -52,3 +52,33 @@ func TestLicenseKeysAndGate(t *testing.T) {
 		t.Fatalf("no decision record had the module-read-only reason: %v", c.records)
 	}
 }
+
+// A bundle whose licensing changes by time is fetched whole once that time passes, though its version is unchanged.
+func TestLicensingRefreshAt(t *testing.T) {
+	c := newConsole(t)
+	bundle := testBundle()
+	refreshAt := "2030-01-01T00:00:00Z"
+	bundle.LicensingRefreshAt = &refreshAt
+	c.set(bundle, `"9.2"`)
+	a := newTestAuthorizer(t, c, t.TempDir(), nil)
+	defer a.Close(context.Background())
+	a.now = func() time.Time { return time.Date(2029, 12, 31, 0, 0, 0, 0, time.UTC) }
+	if _, err := a.Authorize(context.Background(), caller, "demo:project:read", project); err != nil {
+		t.Fatal(err)
+	}
+	a.now = func() time.Time { return time.Date(2029, 12, 31, 0, 0, 2, 0, time.UTC) }
+	if _, err := a.Authorize(context.Background(), caller, "demo:project:read", project); err != nil {
+		t.Fatal(err)
+	}
+	if c.notModded.Load() == 0 {
+		t.Fatal("before the refresh time, the bundle should revalidate with a 304")
+	}
+	before := c.notModded.Load()
+	a.now = func() time.Time { return time.Date(2030, 1, 1, 0, 0, 2, 0, time.UTC) }
+	if _, err := a.Authorize(context.Background(), caller, "demo:project:read", project); err != nil {
+		t.Fatal(err)
+	}
+	if c.notModded.Load() != before {
+		t.Fatal("after the refresh time, the bundle should be fetched whole, not revalidated")
+	}
+}

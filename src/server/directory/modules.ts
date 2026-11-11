@@ -54,10 +54,12 @@ export async function entitledModules(
 /** Refuses changes to a paid module that's read-only until its license is renewed (feature 009, FR-016). */
 export async function refuseReadOnly(db: CorePlatformDatabase, module: AppModuleInfo, orgId: string) {
   if (!module.licensed) return;
-  if ((await moduleStage(db, orgId, module.id)) === "read-only") {
+  const stage = await moduleStage(db, orgId, module.id);
+  // Locked is stricter than read-only: neither may change the module (FR-016, FR-017).
+  if (stage === "read-only" || stage === "locked") {
     throw new CorePlatformAdminError(
       "module-read-only",
-      `${module.label} is read-only until the license is renewed, so it can't be changed.`,
+      `${module.label} ${stage === "locked" ? "is locked" : "is read-only"} until the license is renewed, so it can't be changed.`,
     );
   }
 }
@@ -212,7 +214,8 @@ export async function getModuleSettings(access: Access, input: { id: string; mod
   const app = await appRow(internals.db, orgId, input.id);
   if (!app || !module?.settings || !app.enabledModules.includes(module.id)) throw notFound();
   const values = (app.moduleConfig[module.id] as Record<string, unknown> | undefined) ?? defaultsFor(module);
-  const readOnly = module.licensed && (await moduleStage(internals.db, orgId, module.id)) === "read-only";
+  const stage = module.licensed ? await moduleStage(internals.db, orgId, module.id) : null;
+  const readOnly = stage === "read-only" || stage === "locked";
   return {
     label: module.settings.label,
     jsonSchema: z.toJSONSchema(module.settings.schema, { unrepresentable: "any" }),
