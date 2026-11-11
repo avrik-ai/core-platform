@@ -18,6 +18,7 @@ import { actorFor, assignRoleAs, requireAllowed } from "../authz/admin";
 import { builtinId } from "../authz/builtins";
 import type { ResourceRef } from "../authz/declarations";
 import { lockOrg } from "../authz/grants";
+import { refuseOverAppLimit } from "../license/seats";
 import {
   actorOfIdentity,
   decodeCursor,
@@ -147,6 +148,11 @@ export async function createApp(access: Access, input: z.input<typeof createInpu
     return await internals.db.transaction(async (tx) => {
       const db = tx as unknown as CorePlatformDatabase;
       await lockOrg(db, orgId);
+      // Feature 009: the App limit for each paid module the App starts with, inside the transaction (FR-033).
+      for (const moduleId of new Set(data.modules)) {
+        const module = internals.modules.get(moduleId);
+        if (module?.licensed) await refuseOverAppLimit(db, orgId, module, null);
+      }
       const config: Record<string, unknown> = {};
       for (const moduleId of data.modules) {
         const module = internals.modules.get(moduleId);

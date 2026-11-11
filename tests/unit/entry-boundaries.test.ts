@@ -98,6 +98,19 @@ describe("entry point boundaries", () => {
     for (const file of files) expect(importsOf(readFileSync(file, "utf8")), file).toContain("server-only");
   });
 
+  it("the license modules import server-only, and the license screens import nothing from ./server (feature 009)", () => {
+    const server = sources("src/server/license");
+    expect(server.length).toBeGreaterThan(8);
+    for (const file of server) expect(importsOf(readFileSync(file, "utf8")), file).toContain("server-only");
+    for (const file of sources("src/platform/license")) {
+      for (const spec of runtimeImportsOf(readFileSync(file, "utf8"))) {
+        expect(spec, file).not.toMatch(/@avrik\/core-platform\/(server|db)|^server-only$/);
+        if (spec.startsWith("."))
+          expect(resolve(dirname(file), spec).startsWith(resolve("src/server")), file).toBe(false);
+      }
+    }
+  });
+
   it("./ui imports nothing from the other entry points", () => {
     for (const file of sources("src/ui")) {
       for (const spec of importsOf(readFileSync(file, "utf8"))) {

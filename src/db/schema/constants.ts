@@ -39,3 +39,13 @@ export const CLOUD_ACCOUNT_LIMIT = 500;
 export const CLOUD_TEST_RATE = 10;
 export const CLOUD_CHECK_HISTORY = 50;
 export const CLOUD_CHECK_WARNINGS_LIMIT = 200;
+/** Licensing (feature 009, data-model.md). */
+export const LICENSE_EDITIONS = ["pro", "enterprise"] as const;
+export const LICENSE_NOTICE_KINDS = [
+  "expiring-30",
+  "expiring-7",
+  "expiring-1",
+  "grace",
+  "read-only",
+  "locked",
+] as const;

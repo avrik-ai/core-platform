@@ -33,7 +33,7 @@ describe("the menus (contracts/shell.md)", () => {
   it("has every Admin item of the Navigation table with its group, address and action", () => {
     expect(ADMIN_MENU.map((item) => [item.group, item.label, item.path, item.action, item.provided])).toEqual([
       ["General Settings", "General", "general", "platform:settings:manage", true],
-      ["General Settings", "License and modules", "general/license", "platform:license:manage", false],
+      ["General Settings", "License and modules", "general/license", "platform:license:manage", true],
       ["Organization", "Org tenant", "org/tenant", "platform:org:manage", true],
       ["Organization", "Users", "org/users", "platform:user:manage", true],
       ["Organization", "Teams", "org/teams", "platform:team:manage", true],

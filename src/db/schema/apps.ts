@@ -5,6 +5,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   jsonb,
   text,
   timestamp,
@@ -49,6 +50,11 @@ export const apps = corePlatform.table(
     enabledModules: jsonb("enabled_modules").$type<string[]>().notNull().default([]),
     /** Each module's settings, keyed by module id and validated by that module (constitution Principle IV). */
     moduleConfig: jsonb("module_config").$type<Record<string, unknown>>().notNull().default({}),
+    /**
+     * Feature 009 (research R9): module id → when it was turned on, kept by a trigger. Orders Apps over a lowered App
+     * limit.
+     */
+    modulesEnabledAt: jsonb("modules_enabled_at").$type<Record<string, string>>().notNull().default({}),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
@@ -59,6 +65,7 @@ export const apps = corePlatform.table(
     maxLengthCheck("apps_description_length", t.description, 1000),
     jsonTypeCheck("apps_enabled_modules_array", t.enabledModules, "array"),
     jsonTypeCheck("apps_module_config_object", t.moduleConfig, "object"),
+    jsonTypeCheck("apps_modules_enabled_at_object", t.modulesEnabledAt, "object"),
     uniqueIndex("apps_org_slug_unique").on(t.orgId, t.slug).where(sql`${t.removedAt} is null`),
     unique("apps_id_org_unique").on(t.id, t.orgId),
   ],
@@ -72,15 +79,27 @@ export const entitlements = corePlatform.table(
       .notNull()
       .references(() => orgs.id),
     moduleId: text("module_id").notNull(),
-    limits: jsonb("limits").$type<Record<string, unknown>>().notNull().default({}),
-    /** NULL means no expiry. */
+    /** Feature 009: `{ seats?, apps? }`, each a positive integer. A missing limit means unlimited. */
+    limits: jsonb("limits").$type<Record<string, unknown> & { seats?: number; apps?: number }>().notNull().default({}),
+    /** NULL means no expiry. Feature 009: the grant's end date. */
     expiresAt: timestamp("expires_at", { withTimezone: true }),
+    /** Feature 009 (research R5): null means 14. */
+    graceDays: integer("grace_days"),
+    /** Feature 009 (research R5): null means 30. */
+    readOnlyDays: integer("read_only_days"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     moduleIdCheck("entitlements_module_id_valid", t.moduleId),
     jsonTypeCheck("entitlements_limits_object", t.limits, "object"),
+    check("entitlements_grace_days_range", sql`${t.graceDays} is null or ${t.graceDays} between 0 and 365`),
+    check("entitlements_read_only_days_range", sql`${t.readOnlyDays} is null or ${t.readOnlyDays} between 0 and 365`),
+    // Only seats and apps, each a positive integer when present. CASE keeps the casts from running on non-numbers.
+    check(
+      "entitlements_limits_shape",
+      sql`(${t.limits} - 'seats' - 'apps') = '{}'::jsonb and (case when ${t.limits} -> 'seats' is null then true when jsonb_typeof(${t.limits} -> 'seats') <> 'number' then false else (${t.limits} ->> 'seats')::numeric >= 1 and (${t.limits} ->> 'seats')::numeric = trunc((${t.limits} ->> 'seats')::numeric) end) and (case when ${t.limits} -> 'apps' is null then true when jsonb_typeof(${t.limits} -> 'apps') <> 'number' then false else (${t.limits} ->> 'apps')::numeric >= 1 and (${t.limits} ->> 'apps')::numeric = trunc((${t.limits} ->> 'apps')::numeric) end)`,
+    ),
     unique("entitlements_org_module_unique").on(t.orgId, t.moduleId),
   ],
 );

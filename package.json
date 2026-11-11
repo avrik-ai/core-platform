@@ -44,6 +44,7 @@
     "check:api": "node scripts/check-public-api.ts",
     "api:update": "node scripts/check-public-api.ts --update",
     "core-platform": "tsx --conditions=react-server bin/cli.ts",
+    "example:license": "tsx --conditions=react-server examples/console/license-dev.ts",
     "example:migrate": "tsx examples/modules/notes/migrate.ts",
     "example:seed": "tsx --conditions=react-server examples/console/seed.ts",
     "db:generate": "drizzle-kit generate",
@@ -58,7 +59,8 @@
     "ci:local": "node scripts/ci-local.ts",
     "prepack": "node scripts/prepack.ts",
     "changeset": "changeset",
-    "check:migrations": "node scripts/check-migrations.ts"
+    "check:migrations": "node scripts/check-migrations.ts",
+    "check:license-keys": "node scripts/check-license-keys.ts"
   },
   "peerDependencies": {
     "@aws-sdk/client-iam": "^3.1157.0",

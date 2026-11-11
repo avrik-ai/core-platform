@@ -62,6 +62,7 @@ export function refusal(error: unknown): Response {
           error: "invalid",
           problems: error.detail?.problems ?? [error.message],
           ...(error.detail?.fields ? { fields: error.detail.fields } : {}),
+          ...(error.detail?.reason ? { reason: error.detail.reason } : {}),
         },
         422,
       );
@@ -76,6 +77,11 @@ export function refusal(error: unknown): Response {
       return json({ error: "limit", message: error.message }, 429);
     case "managed":
       return json({ error: "managed", message: error.message }, 409);
+    case "keys-disabled":
+    case "seat-limit":
+    case "app-limit":
+    case "module-read-only":
+      return json({ error: error.code, message: error.message }, 409);
     case "provider-not-configured":
       return json({ error: "provider_not_configured", message: error.message }, 409);
     case "sso-required":

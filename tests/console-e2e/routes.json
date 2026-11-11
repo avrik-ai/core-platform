@@ -114,6 +114,13 @@
     },
     {
       "kind": "admin",
+      "address": "/{org}/admin/general/license",
+      "module": null,
+      "action": "platform:license:manage",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
       "address": "/{org}/admin/org/tenant",
       "module": null,
       "action": "platform:org:manage",
@@ -320,7 +327,7 @@
       "label": "License and modules",
       "path": "general/license",
       "action": "platform:license:manage",
-      "provided": false
+      "provided": true
     },
     {
       "group": "Organization",

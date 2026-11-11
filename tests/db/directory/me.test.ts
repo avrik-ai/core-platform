@@ -152,6 +152,34 @@ describe("the person's own settings", () => {
     await make.entitlement(org.id, { module_id: "paid" });
     const view = await orgView(identityFor(user, org.id), auth());
     expect(view).toMatchObject({ name: String(org.name), requiresSso: false });
-    expect(view.licensedModules).toEqual([{ moduleId: "paid", label: "Paid", expiresAt: null }]);
+    expect(view.licensedModules).toEqual([
+      { moduleId: "paid", label: "Paid", expiresAt: null, stage: "active", nextStageAt: null },
+    ]);
+  });
+
+  it("lists every paid module in any stage with its stage and next stage, the plan, and no seat holders (009)", async () => {
+    const { org, user } = await world();
+    const ended = new Date(Date.now() - 5 * 86_400_000);
+    await make.entitlement(org.id, { module_id: "paid", expires_at: ended, limits: { seats: 3 } });
+    await make.entitlement(org.id, { module_id: "gone", expires_at: new Date(Date.now() - 90 * 86_400_000) });
+    const view = await orgView(identityFor(user, org.id), auth());
+    expect(view.plan).toBeNull();
+    expect(view.licensedModules).toEqual([
+      { moduleId: "gone", label: "gone", expiresAt: expect.any(String), stage: "locked", nextStageAt: null },
+      {
+        moduleId: "paid",
+        label: "Paid",
+        expiresAt: ended.toISOString(),
+        stage: "grace",
+        nextStageAt: new Date(ended.getTime() + 14 * 86_400_000).toISOString(),
+      },
+    ]);
+    expect(JSON.stringify(view)).not.toMatch(/seat/i);
+  });
+
+  it("returns no modules and no plan for an org with no license", async () => {
+    const { org, user } = await world();
+    const view = await orgView(identityFor(user, org.id), auth());
+    expect(view).toMatchObject({ plan: null, licensedModules: [] });
   });
 });

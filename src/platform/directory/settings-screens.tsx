@@ -45,6 +45,7 @@ import {
   NativeSelectOption,
 } from "../../ui/index";
 import { useLoad } from "../authz/api";
+import { StageBadge } from "../license/license-screen";
 import { type DirectoryScreenProps, formatDate, messagesOf, useDirectoryApi } from "./api";
 import { LANGUAGES, languageName, useZones } from "./org-screens";
 import { LoadError, Loading, Nothing, Problems } from "./parts";
@@ -769,9 +770,18 @@ type OrgView = {
   name: string;
   slug: string;
   logo: string | null;
-  licensedModules: { moduleId: string; label: string; expiresAt: string | null }[];
+  licensedModules: {
+    moduleId: string;
+    label: string;
+    expiresAt: string | null;
+    stage?: "active" | "expiring" | "grace" | "read-only" | "locked";
+    nextStageAt?: string | null;
+  }[];
+  plan?: "pro" | "enterprise" | null;
   requiresSso: boolean;
 };
+
+const PLAN_LABELS = { enterprise: "Enterprise", pro: "Pro", free: "Free" } as const;
 
 export function OrganizationScreen(props: SettingsProps = {}) {
   const api = useDirectoryApi(props.apiBase);
@@ -794,13 +804,28 @@ export function OrganizationScreen(props: SettingsProps = {}) {
         <dd>{data.slug}</dd>
         <dt className="text-muted-foreground">Single sign-on</dt>
         <dd>{data.requiresSso ? "Required" : "Not required"}</dd>
+        <dt className="text-muted-foreground">Plan</dt>
+        <dd data-testid="org-plan">{PLAN_LABELS[data.plan ?? "free"]}</dd>
         <dt className="text-muted-foreground">Licensed modules</dt>
         <dd>
-          {data.licensedModules.length === 0
-            ? "None"
-            : data.licensedModules
-                .map((module) => `${module.label}${module.expiresAt ? ` (until ${formatDate(module.expiresAt)})` : ""}`)
-                .join(", ")}
+          {data.licensedModules.length === 0 ? (
+            "None"
+          ) : (
+            <ul className="flex flex-col gap-1" data-testid="org-licensed-modules">
+              {data.licensedModules.map((module) => (
+                <li key={module.moduleId} className="flex flex-wrap items-center gap-2" data-module={module.moduleId}>
+                  <span>{module.label}</span>
+                  {module.stage ? <StageBadge stage={module.stage} /> : null}
+                  <span className="text-muted-foreground">
+                    {module.expiresAt ? `Ends ${formatDate(module.expiresAt)}` : "No end date"}
+                    {module.nextStageAt && module.stage !== "active"
+                      ? ` · next stage ${formatDate(module.nextStageAt)}`
+                      : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </dd>
       </dl>
     </SettingsCard>

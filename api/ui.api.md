@@ -231,6 +231,7 @@ export type BrandLinks = {
     support?: string;
     terms?: string;
     privacy?: string;
+    sales?: string;
 };
 
 // @public

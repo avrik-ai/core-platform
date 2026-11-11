@@ -51,13 +51,30 @@ export function scenarioBundle(definition: AuthzDefinition, scenario: Scenario):
         .sort(([a], [b]) => a.localeCompare(b)),
     ),
     ...(scenario.paid ? { paidModules: ["demo"], entitlements: scenario.paid.entitlements } : {}),
+    ...(scenario.paid?.licensing
+      ? {
+          licensing: Object.fromEntries(
+            Object.entries(scenario.paid.licensing).map(([module, terms]) => [
+              module,
+              {
+                readOnlyAt: terms.readOnlyAt,
+                lockedAt: terms.lockedAt,
+                ...(terms.seats ? { seats: terms.seats.map(ids.user).sort() } : {}),
+                ...(terms.overLimitApps ? { overLimitApps: terms.overLimitApps.map(ids.app).sort() } : {}),
+              },
+            ]),
+          ),
+        }
+      : {}),
     disabled: {
       users: (scenario.disabled?.users ?? []).map(ids.user).sort(),
       apps: (scenario.disabled?.apps ?? []).map(ids.app).sort(),
       teams: (scenario.disabled?.teams ?? []).map(ids.team).sort(),
       serviceAccounts: (scenario.disabled?.serviceAccounts ?? []).map(ids.serviceAccount).sort(),
     },
-    actions: bundleActions(definition),
+    actions: bundleActions(definition).map((action) =>
+      scenario.paid?.unlevelled?.includes(action.id) ? { id: action.id, parents: action.parents } : action,
+    ),
     labels: { policies: {}, roles: {}, permissionSets: {}, teams: {}, apps: {} },
   };
   for (const [key, text] of Object.entries(SYSTEM_POLICY_TEXT) as [SystemPolicyKey, string][]) {
@@ -159,12 +176,13 @@ export function requestInput(scenario: Scenario, request: ScenarioRequest): Load
   };
 }
 
-export type Outcome = { decision: "allow" | "deny" | "not-found"; policies: string[] };
+/** `reason` is the gate's reason for a not-found decision, which every runtime records in its audit (feature 009). */
+export type Outcome = { decision: "allow" | "deny" | "not-found"; policies: string[]; reason?: string };
 
 export function decideWith(snapshot: OrgSnapshot, input: LoadInput): Outcome {
-  if (locationProblem(snapshot, input) || moduleProblem(snapshot, input.action, input.resource.appId)) {
-    return { decision: "not-found", policies: [] };
-  }
+  const problem =
+    locationProblem(snapshot, input) ?? moduleProblem(snapshot, input.action, input.resource.appId, input.principal);
+  if (problem) return { decision: "not-found", policies: [], reason: problem };
   const loaded = loadRequest(snapshot, input);
   const result = decide(loaded.sliceKey, loaded.policies, loaded.request);
   return { decision: result.allowed && result.errors.length === 0 ? "allow" : "deny", policies: result.policies };
@@ -200,6 +218,7 @@ export function buildFixtures(definition: AuthzDefinition, scenarios: Scenario[]
             },
             decision: outcome.decision,
             policies: outcome.policies,
+            reason: outcome.reason ?? "",
           };
         }),
       };

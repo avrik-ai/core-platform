@@ -13,6 +13,11 @@ const none = { at: "platform::App:a", allowed: {} };
 const modules = {
   notes: { state: "off" as const, label: "Notes" },
   reports: { state: "not-entitled" as const, label: "Reports" },
+  compliance: { state: "not-licensed" as const, label: "Compliance" },
+  forecast: { state: "locked" as const, label: "Forecast" },
+  insights: { state: "read-only" as const, label: "Insights" },
+  hub: { state: "no-seat" as const, label: "Hub" },
+  lift: { state: "over-limit" as const, label: "Lift" },
 };
 
 async function reasonFor(action: string, withModules = true) {
@@ -40,6 +45,22 @@ describe("Gate with module states", () => {
 
   it("explains a module that isn't in the org's plan", async () => {
     expect(await reasonFor("reports:report:read")).toContain("Reports isn't included in your org's plan");
+  });
+
+  it("explains each licensing state (feature 009)", async () => {
+    expect(await reasonFor("compliance:policy:read")).toContain("Compliance isn't included in your org's plan");
+  });
+  it("explains a license that has ended", async () => {
+    expect(await reasonFor("forecast:run:create")).toContain("The Forecast license has ended");
+  });
+  it("explains a read-only module", async () => {
+    expect(await reasonFor("insights:query:create")).toContain("Insights is read-only until the license is renewed");
+  });
+  it("explains a missing seat", async () => {
+    expect(await reasonFor("hub:agent:create")).toContain("You don't have a seat for Hub");
+  });
+  it("explains a module over its App limit", async () => {
+    expect(await reasonFor("lift:deploy:create")).toContain("Lift is over its App limit in this App");
   });
 
   it("keeps feature 004's reason without module states", async () => {

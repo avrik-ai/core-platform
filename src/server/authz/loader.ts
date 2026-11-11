@@ -70,23 +70,44 @@ export function locationProblem(
 
 /**
  * The module gates. Enablement (feature 005, FR-020, research R9): a module's action on a resource in an App where the
- * module isn't on is denied as not found. Entitlement (feature 007): a paid module's action without an entitlement. Org-level resources and platform actions aren't gated. The granting limit's witness
- * checks skip it, since giving a module's role in an App doesn't need the module on there.
+ * module isn't on is denied as not found. Entitlement (features 007 and 009, contracts/authz-bundle.md): a paid
+ * module's action needs a license that isn't locked; from the read-only stage only reading actions are allowed; a
+ * user needs one of the module's seats when it has a seat limit; and an App over a lowered App limit is refused.
+ * Org-level resources and platform actions aren't enablement-gated, and platform actions are never license-gated.
+ * Times are compared with the clock, so a stage takes effect without a new snapshot (FR-014).
+ *
+ * `level` defaults to the level the bundle declares for the action; an action with no level counts as not reading.
+ * The principal type matters only for seats: service accounts never need one (FR-029).
  */
 export function moduleProblem(
   snapshot: OrgSnapshot,
   action: string,
   appId: string | null,
+  principal: PrincipalRef | null,
+  level: string | undefined = snapshot.actionLevels.get(action),
   now: number = Date.now(),
 ): string | null {
   const module = action.slice(0, action.indexOf(":"));
   if (module === "platform" || module === "") return null;
-  // The entitlement gate (feature 007, research R8): a paid module's actions need an unexpired entitlement, at org-level
-  // resources too. Expiry is compared with the clock, so time passing needs no new snapshot.
   if (snapshot.paidModules?.has(module)) {
+    // 1. Not entitled, or locked.
     if (!snapshot.entitlements.has(module)) return "module-not-entitled";
-    const expires = snapshot.entitlements.get(module);
-    if (expires !== null && expires !== undefined && !(expires > now)) return "module-not-entitled";
+    const terms = snapshot.licensing.get(module);
+    if (terms) {
+      if (terms.lockedAt !== null && now >= terms.lockedAt) return "module-not-entitled";
+    } else {
+      // 2. A bundle from before feature 009: 007's rule on the expiry.
+      const expires = snapshot.entitlements.get(module);
+      if (expires !== null && expires !== undefined && !(expires > now)) return "module-not-entitled";
+    }
+    if (terms) {
+      // 3. Read-only: only reading actions.
+      if (terms.readOnlyAt !== null && now >= terms.readOnlyAt && level !== "read") return "module-read-only";
+      // 4. Seats, for users only.
+      if (terms.seats && principal?.type === "user" && !terms.seats.has(principal.id)) return "module-no-seat";
+      // 5. An App over a lowered App limit.
+      if (appId !== null && terms.overLimitApps.has(appId)) return "module-over-limit";
+    }
   }
   if (appId === null) return null;
   return snapshot.appModules.get(appId)?.has(module) ? null : "module-off";

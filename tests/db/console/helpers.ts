@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import type { CorePlatformDatabase } from "../../../src/db/migrate.ts";
 import { defineModule, type Module } from "../../../src/platform/module/define-module.ts";
-import { type Console, createConsole } from "../../../src/server/console/create-console.ts";
+import { type Console, type ConsoleOptions, createConsole } from "../../../src/server/console/create-console.ts";
 import { consoleInternalsOf } from "../../../src/server/console/internals.ts";
 import { resolveFor } from "../../../src/server/console/resolve.ts";
 import { defineBrand } from "../../../src/ui/brand/define-brand.ts";
@@ -47,9 +47,14 @@ export function testModules(): Module[] {
 
 export type TestConsole = { cp: Console; mail: ReturnType<typeof memoryMailer>; database: TestDatabase };
 
-export function createTestConsole(database: TestDatabase, modules: Module[] = testModules()): TestConsole {
+export function createTestConsole(
+  database: TestDatabase,
+  modules: Module[] = testModules(),
+  extra: Partial<Pick<ConsoleOptions, "licensing">> = {},
+): TestConsole {
   const mail = memoryMailer();
   const cp = createConsole({
+    ...extra,
     brand: defineBrand({ name: "Test Console" }),
     landing: load,
     modules,

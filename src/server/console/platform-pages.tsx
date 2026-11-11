@@ -25,6 +25,7 @@ import {
   ProfileScreen,
 } from "../../platform/directory/settings-screens";
 import { TeamsScreen } from "../../platform/directory/teams-screen";
+import { LicenseScreen } from "../../platform/license/license-screen";
 import { OrgTenantScreen } from "../../platform/security/org-tenant-screen";
 import { SingleSignOnScreen } from "../../platform/security/single-sign-on-screen";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/index";
@@ -60,6 +61,11 @@ export const ADMIN_SCREENS: Record<string, AdminScreen> = {
   general: {
     capabilities: ["platform:org:delete", "platform:role:grant-any"],
     render: (_org, internals) => <OrgSettingsScreen customization={internals.brand.orgCustomization === true} />,
+  },
+  // Feature 009: the screen asks the server, which authorizes platform:license:manage.
+  "general/license": {
+    capabilities: [],
+    render: () => <LicenseScreen />,
   },
   "org/tenant": {
     capabilities: [],

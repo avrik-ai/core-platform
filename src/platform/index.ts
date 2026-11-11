@@ -41,6 +41,8 @@ export {
 } from "./directory/settings-screens";
 export { AppSwitcher, type AppSwitcherProps, OrgSwitcher, type OrgSwitcherProps } from "./directory/switchers";
 export { TeamsScreen } from "./directory/teams-screen";
+export { type LicenseViewData, useLicenseApi } from "./license/api";
+export { LicenseScreen, type LicenseScreenProps, StageBadge } from "./license/license-screen";
 export {
   ConsoleDeclarationError,
   defineModule,
@@ -62,6 +64,13 @@ export { ConsoleError } from "./shell/console-error";
 export { ConsoleHeader } from "./shell/console-header";
 export { ConsoleSidebar, type ConsoleSidebarProps, type NavEntry } from "./shell/console-sidebar";
 export { type HomeTab, HomeTabs } from "./shell/home-tabs";
-export { ModuleNotIncludedScreen } from "./shell/module-not-included-screen";
+export { type LicenseNoticeItem, LicenseNotices } from "./shell/license-notices";
+export {
+  ModuleNotIncludedScreen,
+  ModuleUnavailableScreen,
+  type ModuleUnavailableScreenProps,
+  type ModuleUnavailableVariant,
+} from "./shell/module-unavailable-screen";
+export { ReadOnlyNotice } from "./shell/read-only-notice";
 export { SwitchingOrg } from "./shell/switching-org";
 export { ThemeToggle } from "./shell/theme-toggle";

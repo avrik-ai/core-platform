@@ -12,8 +12,37 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/index";
 /** What access.capabilities() returns: serializable, booleans only. */
 export type Capabilities = { at: string; allowed: Record<string, boolean> };
 
-/** A module's state in the current App (feature 007, FR-017), only for explaining a control that isn't allowed. */
-export type ModuleStates = Record<string, { state: "on" | "off" | "not-entitled"; label: string }>;
+/**
+ * A module's state in the current App (features 007 and 009), only for explaining a control that isn't allowed.
+ * `"not-entitled"`, 007's name, is still accepted as `"not-licensed"`.
+ */
+export type ModuleStates = Record<
+  string,
+  {
+    state: "on" | "off" | "not-licensed" | "locked" | "read-only" | "no-seat" | "over-limit" | "not-entitled";
+    label: string;
+  }
+>;
+
+function moduleReasonFor(module: ModuleStates[string] | undefined): string | null {
+  switch (module?.state) {
+    case "off":
+      return `${module.label} is off in this App.`;
+    case "not-licensed":
+    case "not-entitled":
+      return `${module.label} isn't included in your org's plan.`;
+    case "locked":
+      return `The ${module.label} license has ended.`;
+    case "read-only":
+      return `${module.label} is read-only until the license is renewed.`;
+    case "no-seat":
+      return `You don't have a seat for ${module.label}.`;
+    case "over-limit":
+      return `${module.label} is over its App limit in this App.`;
+    default:
+      return null;
+  }
+}
 
 type AccessValue = { can(action: string): boolean; at: string; modules: ModuleStates };
 
@@ -49,13 +78,7 @@ export function Can(props: { action: string; fallback?: ReactNode; children: Rea
 export function Gate(props: { action: string; reason?: string; children: ReactElement<{ disabled?: boolean }> }) {
   const { can, modules } = useAccess();
   if (can(props.action)) return props.children;
-  const module = modules[props.action.slice(0, props.action.indexOf(":"))];
-  const moduleReason =
-    module?.state === "off"
-      ? `${module.label} is off in this App.`
-      : module?.state === "not-entitled"
-        ? `${module.label} isn't included in your org's plan.`
-        : null;
+  const moduleReason = moduleReasonFor(modules[props.action.slice(0, props.action.indexOf(":"))]);
   const disabled = cloneElement(props.children, { disabled: true, "aria-disabled": true } as { disabled?: boolean });
   return (
     <Tooltip>

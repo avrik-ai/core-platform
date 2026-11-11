@@ -15,7 +15,13 @@ import { policies, roleAssignments, roles, serviceAccounts } from "../../db/sche
 import { apps, entitlements } from "../../db/schema/apps";
 import { authzVersions, permissionSets, permissionSetVersions, rolePermissionSets } from "../../db/schema/authz";
 import { orgMembers } from "../../db/schema/identity";
+import { moduleSeats } from "../../db/schema/license";
 import { teamMembers, teams } from "../../db/schema/teams";
+import { effectiveApps, effectiveSeats } from "../license/derive";
+import type { LicensePublicKey } from "../license/keys";
+import { type GrantRow, orgLicensing } from "../license/org-licensing";
+import type { LicenseRefusal } from "../license/verify";
+import type { ActionLevel } from "./declarations";
 import type { AuthzDefinition } from "./schema";
 
 export const BUNDLE_FORMAT = 1;
@@ -28,6 +34,19 @@ export type PolicyLabel = {
   permissionSet?: string;
   ruleIndex?: number;
   rule?: string;
+};
+
+/** A paid module's licensing terms (feature 009, contracts/authz-bundle.md). Times are ISO; null means no end. */
+export type BundleLicensing = {
+  endsAt?: string | null;
+  readOnlyAt: string | null;
+  lockedAt: string | null;
+  /** User ids with an effective seat. Present only when the module has a seat limit. */
+  seats?: string[];
+  /** User ids holding a seat past a lowered seat limit. Present only when there are some. */
+  overLimitSeats?: string[];
+  /** App ids over a lowered App limit. Present only when there are some. */
+  overLimitApps?: string[];
 };
 
 export type BundleAssignment = {
@@ -67,11 +86,21 @@ export type AuthzBundle = {
    * org holds an unexpired entitlement. Optional: a bundle without it applies no entitlement gate, as its producer did.
    */
   paidModules?: string[];
-  /** The org's entitlements: module id → expiry as an ISO time, or null for none. */
+  /**
+   * The org's entitlements: module id → when its actions stop being allowed by a consumer that predates feature 009,
+   * as an ISO time, or null for none. Since feature 009 this is the read-only start (research R7), so older consumers
+   * fail closed.
+   */
   entitlements?: Record<string, string | null>;
+  /** Feature 009: each entitled module's licensing terms. Absent from older producers. */
+  licensing?: Record<string, BundleLicensing>;
+  /** Feature 009: the license keys covering the org, for paid modules' own verification (research R12). */
+  licenseKeys?: string[];
+  /** Feature 009: stored keys that fail verification now, with their reason. They contribute nothing. */
+  invalidLicenseKeys?: { scope: "org" | "installation"; reason: LicenseRefusal }[];
   disabled: { users: string[]; apps: string[]; teams: string[]; serviceAccounts: string[] };
-  /** The action hierarchy. */
-  actions: { id: string; parents: string[] }[];
+  /** The action hierarchy. `level` is the action's declared level (feature 009); groups have none. */
+  actions: { id: string; parents: string[]; level?: ActionLevel }[];
   labels: {
     policies: Record<string, PolicyLabel>;
     roles: Record<string, string>;
@@ -94,8 +123,22 @@ export type OrgSnapshot = {
   paidModules: Set<string> | null;
   /** Module id → expiry in milliseconds, or null for no expiry. */
   entitlements: Map<string, number | null>;
+  /** Feature 009: module id → its licensing terms, in milliseconds. */
+  licensing: Map<string, IndexedLicensing>;
   actionParents: Map<string, string[]>;
+  actionLevels: Map<string, ActionLevel>;
 };
+
+export type IndexedLicensing = {
+  endsAt: number | null;
+  readOnlyAt: number | null;
+  lockedAt: number | null;
+  seats: Set<string> | null;
+  overLimitSeats: Set<string>;
+  overLimitApps: Set<string>;
+};
+
+const time = (value: string | null | undefined) => (value === null || value === undefined ? null : Date.parse(value));
 
 export function indexBundle(bundle: AuthzBundle): OrgSnapshot {
   const teamsByUser = new Map<string, string[]>();
@@ -132,14 +175,34 @@ export function indexBundle(bundle: AuthzBundle): OrgSnapshot {
         expires === null ? null : Date.parse(expires),
       ]),
     ),
+    licensing: new Map(
+      Object.entries(bundle.licensing ?? {}).map(([module, terms]) => [
+        module,
+        {
+          endsAt: time(terms.endsAt),
+          readOnlyAt: time(terms.readOnlyAt),
+          lockedAt: time(terms.lockedAt),
+          seats: terms.seats ? new Set(terms.seats) : null,
+          overLimitSeats: new Set(terms.overLimitSeats ?? []),
+          overLimitApps: new Set(terms.overLimitApps ?? []),
+        },
+      ]),
+    ),
     actionParents: new Map(bundle.actions.map((action) => [action.id, action.parents])),
+    actionLevels: new Map(
+      bundle.actions.filter((action) => action.level).map((action) => [action.id, action.level as ActionLevel]),
+    ),
   };
 }
 
 /** The action hierarchy of a definition, in bundle form. */
 export function bundleActions(definition: AuthzDefinition): AuthzBundle["actions"] {
   const all = [
-    ...[...definition.actions.values()].map((action) => ({ id: action.id, parents: action.parents })),
+    ...[...definition.actions.values()].map((action) => ({
+      id: action.id,
+      parents: action.parents,
+      level: action.level,
+    })),
     ...[...definition.groups.values()].map((group) => ({ id: group.id, parents: group.parents })),
   ];
   return all.sort((a, b) => a.id.localeCompare(b.id));
@@ -165,6 +228,7 @@ export async function loadBundle(
   orgId: string,
   versions: Versions,
   ruleLabel: (rule: unknown, index: number) => string = (_rule, index) => `Rule ${index + 1}`,
+  options: { licenseKeys?: LicensePublicKey[]; now?: Date } = {},
 ): Promise<AuthzBundle> {
   const sets = await db
     .select({
@@ -238,9 +302,21 @@ export async function loadBundle(
     .from(orgMembers)
     .where(and(eq(orgMembers.orgId, orgId), ne(orgMembers.status, "active")));
   const entitlementRows = await db
-    .select({ moduleId: entitlements.moduleId, expiresAt: entitlements.expiresAt })
+    .select({
+      moduleId: entitlements.moduleId,
+      expiresAt: entitlements.expiresAt,
+      limits: entitlements.limits,
+      graceDays: entitlements.graceDays,
+      readOnlyDays: entitlements.readOnlyDays,
+    })
     .from(entitlements)
     .where(eq(entitlements.orgId, orgId));
+  const licensing = await loadLicensing(db, definition, orgId, {
+    grants: entitlementRows,
+    apps: appRows,
+    keys: options.licenseKeys,
+    now: options.now,
+  });
 
   const bundle: AuthzBundle = {
     format: BUNDLE_FORMAT,
@@ -265,10 +341,11 @@ export async function loadBundle(
       .map((module) => module.id)
       .sort(),
     entitlements: Object.fromEntries(
-      entitlementRows
-        .sort((a, b) => a.moduleId.localeCompare(b.moduleId))
-        .map((row) => [row.moduleId, row.expiresAt ? row.expiresAt.toISOString() : null]),
+      Object.entries(licensing.licensing).map(([module, terms]) => [module, terms.readOnlyAt]),
     ),
+    licensing: licensing.licensing,
+    licenseKeys: licensing.keys,
+    ...(licensing.invalid.length ? { invalidLicenseKeys: licensing.invalid } : {}),
     disabled: {
       users: inactiveMembers.map((row) => row.userId).sort(),
       apps: appRows
@@ -350,6 +427,103 @@ export async function loadBundle(
   for (const member of memberRows) bundle.teams[member.teamId]?.push(member.userId);
   for (const app of appRows) bundle.labels.apps[app.id] = app.name;
   return bundle;
+}
+
+/**
+ * Feature 009 (research R6, R7): the org's licensing terms, derived from its key, the installation key and its
+ * grants. Keys are verified again with the keys this process accepts, so a test-signed key stops counting on a
+ * production build (FR-004).
+ */
+export async function loadLicensing(
+  db: CorePlatformDatabase,
+  definition: AuthzDefinition,
+  orgId: string,
+  input: {
+    grants: GrantRow[];
+    apps: { id: string; removedAt: Date | null; enabledModules: string[] }[];
+    keys?: LicensePublicKey[];
+    now?: Date;
+  },
+) {
+  const derived = await orgLicensing(db, orgId, {
+    grants: input.grants,
+    installedModules: new Set(definition.modules.keys()),
+    keys: input.keys,
+    now: input.now,
+  });
+  const withSeatLimit = [...derived.modules.values()].filter((module) => module.limits.seats !== undefined);
+  const seatRows = withSeatLimit.length
+    ? await db
+        .select({ moduleId: moduleSeats.moduleId, userId: moduleSeats.userId, assignedAt: moduleSeats.assignedAt })
+        .from(moduleSeats)
+        .where(
+          and(
+            eq(moduleSeats.orgId, orgId),
+            inArray(
+              moduleSeats.moduleId,
+              withSeatLimit.map((module) => module.moduleId),
+            ),
+          ),
+        )
+    : [];
+  const enabledAt = await appsEnabledAt(db, orgId, input.apps);
+  const result: Record<string, BundleLicensing> = {};
+  for (const module of derived.modules.values()) {
+    const terms: BundleLicensing = {
+      endsAt: module.endsAt?.toISOString() ?? null,
+      readOnlyAt: module.readOnlyAt?.toISOString() ?? null,
+      lockedAt: module.lockedAt?.toISOString() ?? null,
+    };
+    if (module.limits.seats !== undefined) {
+      const seats = effectiveSeats(
+        seatRows.filter((row) => row.moduleId === module.moduleId),
+        module.limits.seats,
+      );
+      terms.seats = seats.effective.sort();
+      if (seats.over.length) terms.overLimitSeats = seats.over.sort();
+    }
+    if (module.limits.apps !== undefined) {
+      const apps = effectiveApps(
+        enabledAt
+          .filter((app) => app.modules.has(module.moduleId))
+          .map((app) => ({ appId: app.id, enabledAt: app.enabledAt(module.moduleId) })),
+        module.limits.apps,
+      );
+      if (apps.over.length) terms.overLimitApps = apps.over.sort();
+    }
+    result[module.moduleId] = terms;
+  }
+  return {
+    licensing: result,
+    keys: derived.keys.map((key) => key.key),
+    invalid: derived.invalidKeys,
+    derived,
+  };
+}
+
+async function appsEnabledAt(
+  db: CorePlatformDatabase,
+  orgId: string,
+  rows: { id: string; removedAt: Date | null; enabledModules: string[] }[],
+) {
+  const live = rows.filter((row) => !row.removedAt);
+  if (live.length === 0) return [];
+  const stamps = await db
+    .select({ id: apps.id, createdAt: apps.createdAt, modulesEnabledAt: apps.modulesEnabledAt })
+    .from(apps)
+    .where(and(eq(apps.orgId, orgId), isNull(apps.removedAt)));
+  const byId = new Map(stamps.map((row) => [row.id, row]));
+  return live.map((row) => {
+    const stamp = byId.get(row.id);
+    return {
+      id: row.id,
+      modules: new Set(row.enabledModules),
+      enabledAt: (module: string) => {
+        const at = stamp?.modulesEnabledAt?.[module];
+        return at ? new Date(at) : (stamp?.createdAt ?? new Date(0));
+      },
+    };
+  });
 }
 
 /** A per-process LRU of org snapshots (research R8). */

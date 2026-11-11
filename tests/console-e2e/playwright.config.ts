@@ -5,6 +5,7 @@
  */
 import { defineConfig, devices } from "@playwright/test";
 
+import { generateTestKeyPair } from "../support/license-signer";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -15,6 +16,19 @@ const server = new URL(process.env.DATABASE_URL ?? "postgres://postgres:postgres
 server.pathname = "/core_platform_console_e2e";
 const mailFile = join(root, "tests/.tmp/console-e2e-mail.jsonl");
 const app = process.env.CONSOLE === "standalone" ? "examples/standalone" : "examples/console";
+
+/**
+ * Feature 009 (research R15): a test license key pair, made in memory when the config loads. The web server gets the
+ * public half; workers inherit the private half through the environment, which they load this config again with, so
+ * they reuse it. Nothing is written to disk.
+ */
+const signer = process.env.CONSOLE_E2E_LICENSE_SIGNER
+  ? (JSON.parse(process.env.CONSOLE_E2E_LICENSE_SIGNER) as { kid: string; x: string })
+  : generateTestKeyPair().privateJwk;
+process.env.CONSOLE_E2E_LICENSE_SIGNER = JSON.stringify(signer);
+const licenseTestKeys = JSON.stringify({
+  keys: [{ kty: "OKP", crv: "Ed25519", x: signer.x, kid: signer.kid, use: "sig", alg: "EdDSA" }],
+});
 
 process.env.CORE_PLATFORM_MAIL_FILE = mailFile;
 process.env.CONSOLE_E2E_DATABASE_URL = server.toString();
@@ -59,6 +73,9 @@ export default defineConfig({
       CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1",
       // The test-only `testing` module (tasks.md T054): pages that fail and load slowly on purpose.
       CONSOLE_E2E: "1",
+      // Feature 009: the test key pair's public half, accepted by the production build only with this flag.
+      CORE_PLATFORM_LICENSE_TEST_KEYS: licenseTestKeys,
+      CORE_PLATFORM_ALLOW_TEST_LICENSES: "1",
       ...(process.env.CONSOLE_E2E_TIMINGS ? { CONSOLE_E2E_TIMINGS: "1" } : {}),
       NEXT_TELEMETRY_DISABLED: "1",
     },

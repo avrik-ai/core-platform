@@ -25,11 +25,16 @@ type Bundle struct {
 	AppModules map[string][]string `json:"appModules"`
 	// PaidModules lists modules that need an entitlement (feature 007). Absent in older bundles: no entitlement gate.
 	PaidModules []string `json:"paidModules,omitempty"`
-	// Entitlements maps a module id to its expiry (RFC 3339), or null for none.
+	// Entitlements maps a module id to when its actions stop (RFC 3339), or null for none. Since feature 009 that's
+	// the read-only start, so a consumer that only reads this field fails closed.
 	Entitlements map[string]*string `json:"entitlements,omitempty"`
-	Disabled     BundleDisabled     `json:"disabled"`
-	Actions      []BundleAction     `json:"actions"`
-	Labels       BundleLabels       `json:"labels"`
+	// Licensing holds each entitled module's terms (feature 009). Absent from older producers: 007's rule applies.
+	Licensing map[string]BundleLicensing `json:"licensing,omitempty"`
+	// LicenseKeys are the license keys covering the org, for a paid module's own license.Verify (feature 009).
+	LicenseKeys []string       `json:"licenseKeys,omitempty"`
+	Disabled    BundleDisabled `json:"disabled"`
+	Actions     []BundleAction `json:"actions"`
+	Labels      BundleLabels   `json:"labels"`
 }
 
 // BundleGuardrail is one guardrail policy and the Apps it covers: ["all"] or App ids, decoded from "all" or a list.
@@ -85,6 +90,18 @@ type BundleDisabled struct {
 type BundleAction struct {
 	ID      string   `json:"id"`
 	Parents []string `json:"parents"`
+	// Level is the action's declared level: read, write, admin or owner (feature 009). Empty counts as not reading.
+	Level string `json:"level,omitempty"`
+}
+
+// BundleLicensing is a paid module's licensing terms (specs/009-licensing-paid-modules/contracts/authz-bundle.md).
+type BundleLicensing struct {
+	EndsAt     *string `json:"endsAt,omitempty"`
+	ReadOnlyAt *string `json:"readOnlyAt"`
+	LockedAt   *string `json:"lockedAt"`
+	// Seats are the users with an effective seat. Nil when the module has no seat limit; empty means nobody.
+	Seats         *[]string `json:"seats,omitempty"`
+	OverLimitApps []string  `json:"overLimitApps,omitempty"`
 }
 
 type PolicyLabel struct {
@@ -113,7 +130,27 @@ type snapshot struct {
 	paidModules map[string]bool
 	// entitlements maps a module to its expiry; the zero time means no expiry.
 	entitlements  map[string]time.Time
+	licensing     map[string]licensingTerms
 	actionParents map[string][]string
+	actionLevels  map[string]string
+}
+
+// licensingTerms is a module's indexed licensing; zero times mean no end, and nil seats mean no seat limit.
+type licensingTerms struct {
+	readOnlyAt, lockedAt time.Time
+	seats                map[string]bool
+	overLimitApps        map[string]bool
+}
+
+func parseTime(value *string, what string) (time.Time, error) {
+	if value == nil {
+		return time.Time{}, nil
+	}
+	at, err := time.Parse(time.RFC3339, *value)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("authz: %s isn't a valid time: %w", what, err)
+	}
+	return at, nil
 }
 
 func set(values []string) map[string]bool {
@@ -141,6 +178,23 @@ func newSnapshot(bundle *Bundle) (*snapshot, error) {
 		apps:          set(bundle.Apps),
 		appModules:    make(map[string]map[string]bool, len(bundle.AppModules)),
 		actionParents: map[string][]string{},
+		actionLevels:  map[string]string{},
+		licensing:     make(map[string]licensingTerms, len(bundle.Licensing)),
+	}
+	for module, terms := range bundle.Licensing {
+		readOnlyAt, err := parseTime(terms.ReadOnlyAt, module+" readOnlyAt")
+		if err != nil {
+			return nil, err
+		}
+		lockedAt, err := parseTime(terms.LockedAt, module+" lockedAt")
+		if err != nil {
+			return nil, err
+		}
+		indexed := licensingTerms{readOnlyAt: readOnlyAt, lockedAt: lockedAt, overLimitApps: set(terms.OverLimitApps)}
+		if terms.Seats != nil {
+			indexed.seats = set(*terms.Seats)
+		}
+		s.licensing[module] = indexed
 	}
 	for app, modules := range bundle.AppModules {
 		s.appModules[app] = set(modules)
@@ -174,6 +228,9 @@ func newSnapshot(bundle *Bundle) (*snapshot, error) {
 	}
 	for _, action := range bundle.Actions {
 		s.actionParents[action.ID] = action.Parents
+		if action.Level != "" {
+			s.actionLevels[action.ID] = action.Level
+		}
 	}
 	return s, nil
 }

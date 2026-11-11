@@ -140,11 +140,14 @@ handlers, the options, SSO and SCIM setup with the CLI, and verifying tokens in 
 | `pnpm test:auth-e2e` | The authentication and authorization screens' end-to-end and accessibility tests against the test app |
 | `cd go && go test ./...` | The Go verifier and authorizer, which need Go 1.26 or later |
 | `UPDATE_AUTHZ_FIXTURES=1 pnpm test:db tests/db/authz/fixtures.test.ts` | Regenerate the shared authorization fixtures |
+| `UPDATE_LICENSE_FIXTURES=1 pnpm test tests/unit/license/fixtures.test.ts` | Regenerate the shared license fixtures |
 | `pnpm core-platform authz …` | The authorization operator CLI (docs/authz.md) |
 | `pnpm core-platform org …`, `pnpm core-platform apps enable-module …` | The org and App operator CLI: create and restore orgs, housekeeping, turn modules on in Apps (docs/directory.md) |
+| `pnpm core-platform license …`, `pnpm core-platform entitlements …` | The licensing operator CLI: the installation's license key, and billing grants (docs/licensing.md) |
 | `pnpm console` | The reference console on port 3200, against `DATABASE_URL` (docs/console.md) |
 | `pnpm example:migrate` | The example Notes module's migrations, after `core-platform migrate` |
 | `pnpm example:seed` | The reference console's development data, after `core-platform seed`. Needs `CORE_PLATFORM_ALLOW_SEED=true` |
+| `pnpm example:license env\|sign\|notices` | Development license keys for the reference console (docs/licensing.md) |
 | `pnpm test:console-e2e` | The console's end-to-end, authorization matrix and accessibility tests against a build of the reference console. Needs `DATABASE_URL` |
 
 
@@ -171,6 +174,15 @@ customer creates with a generated template, checks them daily, and gives modules
 caller may perform, with no credential stored. The screens and an account picker are in `@avrik/core-platform/platform`,
 and `go/cloudaccess` gets the same access from Go backends. [docs/cloud.md](docs/cloud.md) covers setup, modules,
 scheduled checks and products' use.
+
+## Licensing
+
+Paid modules run with a license: an Avrik license key the Org Owner adds on Admin › General Settings › License and
+modules, an installation key from `core-platform license install`, or a billing grant from `cp.licensing.grant()`.
+Keys are verified offline, so air-gapped installs work. Expiring licenses warn Org Owners, then get a grace period, then
+become read-only and finally locked, and no data is ever deleted. Seat and App limits apply to paid modules only. Paid
+modules can check their license themselves with `verifyLicense()` or Go's `license.Verify()`.
+[docs/licensing.md](docs/licensing.md) covers keys, stages, seats, billing grants, notices and module authors' use.
 
 ## Brand setup
 

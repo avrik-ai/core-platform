@@ -52,6 +52,14 @@ export type EffectivePermissions = {
 };
 
 /** The snapshot and loader principal for a principal of the org, or null when it isn't one. */
+/** The license gate's reasons, as the simulator shows them (feature 009). */
+const LICENSE_REASONS: Record<string, string> = {
+  "module-not-entitled": "The org's license doesn't include this module, or it has ended",
+  "module-read-only": "The module is read-only until the license is renewed",
+  "module-no-seat": "This person doesn't have a seat for the module",
+  "module-over-limit": "The module is over its App limit in this App",
+};
+
 function simulated(
   snapshot: OrgSnapshot,
   principal: PrincipalRef,
@@ -142,7 +150,10 @@ export async function simulate(
     action: input.action,
     resource: located,
   };
-  if (!locationProblem(target.snapshot, loadInput) && !moduleProblem(target.snapshot, input.action, located.appId)) {
+  const gate =
+    locationProblem(target.snapshot, loadInput) ??
+    moduleProblem(target.snapshot, input.action, located.appId, target.principal);
+  if (!gate) {
     const loaded = loadRequest(target.snapshot, loadInput);
     const result = decide(loaded.sliceKey, loaded.policies, loaded.request);
     allowed = result.allowed && result.errors.length === 0;
@@ -163,6 +174,9 @@ export async function simulate(
       ...(via ? { via } : {}),
     };
   });
+  // Feature 009: the simulator names the license gate's reason (research R7).
+  const licenseReason = gate ? LICENSE_REASONS[gate] : undefined;
+  if (licenseReason) reasons.push({ kind: "system", rule: licenseReason });
   await recordDecisions(internals.db, [
     {
       orgId,
@@ -175,7 +189,7 @@ export async function simulate(
       allowed,
       policies,
       reasons: reasonsFor(snapshot, policies, holdings),
-      details: { simulated: true, principal: input.principal },
+      details: { simulated: true, principal: input.principal, ...(gate ? { error: gate } : {}) },
     },
   ]);
   return { decision: allowed ? "allow" : "deny", reasons };
@@ -261,7 +275,10 @@ async function effectiveFor(
 
   const check = (action: string, resource: LocatedResource) => {
     const loadInput = { principal: target.principal, credentialAppId: null, requestAppId: null, action, resource };
-    if (locationProblem(target.snapshot, loadInput) || moduleProblem(target.snapshot, action, resource.appId))
+    if (
+      locationProblem(target.snapshot, loadInput) ||
+      moduleProblem(target.snapshot, action, resource.appId, target.principal)
+    )
       return false;
     const loaded = loadRequest(target.snapshot, loadInput);
     const result = decide(loaded.sliceKey, loaded.policies, loaded.request);

@@ -29,7 +29,9 @@ import { ConsoleContextProvider } from "../../platform/shell/console-context";
 import { ConsoleHeader } from "../../platform/shell/console-header";
 import { ConsoleSidebar } from "../../platform/shell/console-sidebar";
 import { HomeTabs } from "../../platform/shell/home-tabs";
-import { ModuleNotIncludedScreen } from "../../platform/shell/module-not-included-screen";
+import { LicenseNotices } from "../../platform/shell/license-notices";
+import { ModuleUnavailableScreen } from "../../platform/shell/module-unavailable-screen";
+import { ReadOnlyNotice } from "../../platform/shell/read-only-notice";
 import { SwitchingOrg } from "../../platform/shell/switching-org";
 import { ThemeToggle } from "../../platform/shell/theme-toggle";
 import {
@@ -50,8 +52,9 @@ import {
 import { requireSession, resolveSessionIdentity } from "../auth/identity";
 import { getEnabledProviders } from "../auth/social";
 import { accentForeground } from "../directory/accent";
+import { directoryInternalsOf } from "../directory/internals";
 import { getPreferences } from "../directory/me";
-import { orgCreationAllowed } from "../directory/orgs";
+import { orgCreationAllowed, orgOwners } from "../directory/orgs";
 import type { ConsoleInternals } from "./internals";
 import { adminScreen, settingsScreen } from "./platform-pages";
 import { type Resolution, resolveRequest, type ShellData } from "./resolve";
@@ -240,6 +243,9 @@ async function shellFrame(internals: ConsoleInternals, shell: ShellData, childre
               palette={<CommandPalette items={paletteItems(shell)} orgSlug={shell.org.slug} />}
               actions={<ThemeToggle />}
             />
+            {shell.licenseNotices.length ? (
+              <LicenseNotices notices={shell.licenseNotices} manageHref={licenseHref(shell)} />
+            ) : null}
             <div className="min-h-0 min-w-0 flex-1 p-4 md:p-6" data-testid="console-content">
               {children}
             </div>
@@ -247,6 +253,58 @@ async function shellFrame(internals: ConsoleInternals, shell: ShellData, childre
         </SidebarProvider>
       </AccessProvider>
     </ConsoleContextProvider>
+  );
+}
+
+/** Admin › General Settings › License and modules (feature 009). */
+const licenseHref = (shell: ShellData) => `/${shell.org.slug}/admin/general/license`;
+
+/** A paid module's unavailable screen, with its text and links (feature 009, FR-020 to FR-023, FR-032). */
+async function unavailableScreen(
+  internals: ConsoleInternals,
+  resolution: Extract<Resolution, { outcome: "unavailable" }>,
+) {
+  const { module, variant, shell } = resolution;
+  const href = module.upgrade?.href ?? internals.brand.links?.sales;
+  const needsOwners = variant === "no-seat" || (variant !== "over-limit" && !href);
+  const owners = needsOwners
+    ? await orgOwners(directoryInternalsOf(internals.directory).db, shell.org.id).catch(() => [])
+    : [];
+  return (
+    <ModuleUnavailableScreen
+      module={module.id}
+      label={module.label}
+      variant={variant}
+      description={module.description}
+      {...(module.upgrade ? { upgrade: module.upgrade } : {})}
+      {...(internals.brand.links?.sales ? { salesHref: internals.brand.links.sales } : {})}
+      manageHref={shell.canManageLicense ? licenseHref(shell) : null}
+      endedAt={shell.licenseTerms[module.id]?.endsAt ?? null}
+      admins={owners
+        .map((owner) => ({ name: owner.name || owner.email }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .slice(0, 5)}
+    />
+  );
+}
+
+/** The read-only notice above a read-only module's pages (feature 009, FR-016). */
+function readOnly(
+  shell: ShellData,
+  module: { id: string; label: string },
+  children: ReactNode,
+  state = shell.moduleStates[module.id],
+): ReactNode {
+  if (state !== "read-only") return children;
+  return (
+    <>
+      <ReadOnlyNotice
+        label={module.label}
+        lockedAt={shell.licenseTerms[module.id]?.lockedAt ?? null}
+        manageHref={shell.canManageLicense ? licenseHref(shell) : null}
+      />
+      {children}
+    </>
   );
 }
 
@@ -306,8 +364,8 @@ export async function renderPage(
       );
     case "switch-org":
       return <SwitchingOrg orgId={resolution.org.id} orgName={resolution.org.name} returnTo={resolution.returnTo} />;
-    case "not-included":
-      return <ModuleNotIncludedScreen module={resolution.module.id} label={resolution.module.label} />;
+    case "unavailable":
+      return unavailableScreen(internals, resolution);
     case "no-access":
       return (
         <NoAccessScreen admins={resolution.admins} settingsHref={`/${resolution.shell.org.slug}/settings/profile`} />
@@ -351,7 +409,9 @@ async function renderAllowed(
       return adminScreen(internals, access, org, route.item.path);
     case "module-admin": {
       const Page = (await route.item.load()).default;
-      return (
+      return readOnly(
+        shell,
+        route.module,
         <Page
           context={{
             access,
@@ -361,7 +421,8 @@ async function renderAllowed(
           }}
           params={route.params}
           searchParams={searchParams}
-        />
+        />,
+        shell.orgModuleStates[route.module.id],
       );
     }
     case "app-home":
@@ -380,7 +441,9 @@ async function renderAllowed(
       const dashboard = route.module.dashboard;
       if (!dashboard) return notFound();
       const Dashboard = (await dashboard.load()).default;
-      return (
+      return readOnly(
+        shell,
+        route.module,
         <>
           {tabs}
           <Dashboard
@@ -394,7 +457,7 @@ async function renderAllowed(
             params={{}}
             searchParams={searchParams}
           />
-        </>
+        </>,
       );
     }
     case "app-settings": {
@@ -412,6 +475,9 @@ async function renderAllowed(
             appId={app.id}
             initialTab={route.tab}
             moduleTabs={moduleTabs}
+            readOnlyModules={internals.modules
+              .filter((module) => shell.moduleStates[module.id] === "read-only")
+              .map((module) => module.id)}
             paths={{ apps: `/${org.slug}/admin/org/apps`, roles: `/${org.slug}/admin/security/roles` }}
           />
         </AccessProvider>
@@ -427,7 +493,11 @@ async function renderAllowed(
         module: route.module.id,
         href: (path: string) => `${appBase}/${route.module.id}/${path}`,
       };
-      return <Page context={context} params={route.params} searchParams={searchParams} />;
+      return readOnly(
+        shell,
+        route.module,
+        <Page context={context} params={route.params} searchParams={searchParams} />,
+      );
     }
     default:
       return notFound();

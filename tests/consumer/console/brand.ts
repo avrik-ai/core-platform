@@ -13,6 +13,7 @@ export const consumerBrand = defineBrand({
     support: "/support",
     terms: "https://consumer.example/terms",
     privacy: "https://consumer.example/privacy",
+    sales: "https://consumer.example/sales",
   },
   orgCustomization: true,
   backgrounds: { light: "#ffffff", dark: "#0a0a0a", sidebarLight: "#fafafa", sidebarDark: "#171717" },

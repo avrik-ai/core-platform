@@ -246,6 +246,7 @@ func (a *Authorizer) input(caller *auth.Claims, action string, r Resource) loadI
 		Principal:     principal{Type: caller.SubjectType, ID: caller.Subject},
 		CredentialApp: caller.App,
 		Action:        action,
+		Now:           a.now(),
 		Resource: located{
 			CedarType:  r.Type,
 			ID:         r.ID,
@@ -314,7 +315,7 @@ func (a *Authorizer) Authorize(ctx context.Context, caller *auth.Claims, action 
 		Resource:      r,
 		Allowed:       decision.Allowed,
 		Policies:      result.Policies,
-		Error:         strings.Join(result.Errors, "; "),
+		Error:         result.errorText(),
 	}
 	if err := a.sink.Record(ctx, record); err != nil {
 		return Decision{}, fmt.Errorf("%w: the decision couldn't be recorded: %v", ErrDenied, err)
@@ -354,7 +355,7 @@ func (a *Authorizer) Filter(ctx context.Context, caller *auth.Claims, action str
 			ok := result.Decision == "allow"
 			chunk[i] = ok
 			record.Allowed = record.Allowed && ok
-			record.Items = append(record.Items, DecisionItem{Resource: Resource{Type: r.Type, ID: r.ID}, Allowed: ok, Policies: result.Policies, Error: strings.Join(result.Errors, "; ")})
+			record.Items = append(record.Items, DecisionItem{Resource: Resource{Type: r.Type, ID: r.ID}, Allowed: ok, Policies: result.Policies, Error: result.errorText()})
 			for _, policy := range result.Policies {
 				if !seen[policy] {
 					seen[policy] = true
@@ -377,6 +378,16 @@ func NotFound(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNotFound)
 	_, _ = w.Write([]byte(`{"error":"not_found"}`))
+}
+
+// LicenseKeys returns the license keys covering the org, from its bundle's licenseKeys (feature 009), for a paid
+// module's own license.Verify. It fetches the bundle as Authorize does.
+func (a *Authorizer) LicenseKeys(ctx context.Context, orgID string) ([]string, error) {
+	s, err := a.snapshotFor(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return append([]string(nil), s.bundle.LicenseKeys...), nil
 }
 
 // Close sends spooled decision records and stops refreshing.

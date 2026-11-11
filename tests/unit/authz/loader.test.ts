@@ -111,11 +111,63 @@ describe("entity loader", () => {
 
   it("refuses a module's actions in an App where the module is off, and only those (feature 005)", () => {
     const off = indexBundle(scenarioBundle(definition, { ...scenario, modulesOff: ["b"] }));
-    expect(moduleProblem(off, "demo:project:read", ids.app("a"))).toBeNull();
-    expect(moduleProblem(off, "demo:project:read", ids.app("b"))).toBe("module-off");
-    expect(moduleProblem(off, "demo:project:read", null)).toBeNull();
-    expect(moduleProblem(off, "platform:app:read", ids.app("b"))).toBeNull();
-    expect(moduleProblem(off, "paid:report:read", ids.app("a"))).toBe("module-off");
+    expect(moduleProblem(off, "demo:project:read", ids.app("a"), null)).toBeNull();
+    expect(moduleProblem(off, "demo:project:read", ids.app("b"), null)).toBe("module-off");
+    expect(moduleProblem(off, "demo:project:read", null, null)).toBeNull();
+    expect(moduleProblem(off, "platform:app:read", ids.app("b"), null)).toBeNull();
+    expect(moduleProblem(off, "paid:report:read", ids.app("a"), null)).toBe("module-off");
+  });
+
+  it("applies the license gate's steps in order (feature 009, contracts/authz-bundle.md)", () => {
+    const PAST = "2000-01-01T00:00:00.000Z";
+    const FUTURE = "2999-01-01T00:00:00.000Z";
+    const u1 = { type: "user" as const, id: ids.user("u1") };
+    const sa = { type: "service_account" as const, id: ids.serviceAccount("s1") };
+    const gate = (
+      paid: Scenario["paid"],
+      action = "demo:project:read",
+      principal: { type: "user" | "service_account"; id: string } | null = u1,
+      app = "a",
+      level?: string,
+    ) =>
+      moduleProblem(
+        indexBundle(scenarioBundle(definition, { ...scenario, paid })),
+        action,
+        ids.app(app),
+        principal,
+        level,
+      );
+    // 1. Not entitled, or locked: even reading, and before every other step.
+    expect(gate({ entitlements: {} })).toBe("module-not-entitled");
+    const locked = {
+      entitlements: { demo: PAST },
+      licensing: { demo: { readOnlyAt: PAST, lockedAt: PAST, seats: [] } },
+    };
+    expect(gate(locked)).toBe("module-not-entitled");
+    // 2. Without licensing, 007's rule on the expiry.
+    expect(gate({ entitlements: { demo: PAST } })).toBe("module-not-entitled");
+    expect(gate({ entitlements: { demo: FUTURE } })).toBeNull();
+    // 3. Read-only: reading allowed, anything else refused, and a missing level counts as not reading.
+    const readOnly = {
+      entitlements: { demo: PAST },
+      licensing: { demo: { readOnlyAt: PAST, lockedAt: FUTURE, seats: [] } },
+    };
+    expect(gate({ ...readOnly, licensing: { demo: { readOnlyAt: PAST, lockedAt: FUTURE } } })).toBeNull();
+    expect(gate(readOnly, "demo:project:update")).toBe("module-read-only");
+    expect(gate({ ...readOnly, unlevelled: ["demo:project:read"] })).toBe("module-read-only");
+    expect(gate(readOnly, "demo:project:read", u1, "a", "read")).toBe("module-no-seat");
+    // 4. Seats matter only for users.
+    const seats = {
+      entitlements: { demo: null },
+      licensing: { demo: { readOnlyAt: null, lockedAt: null, seats: ["u2"], overLimitApps: ["b"] } },
+    };
+    expect(gate(seats)).toBe("module-no-seat");
+    expect(gate(seats, "demo:project:read", sa)).toBeNull();
+    expect(gate(seats, "demo:project:read", sa, "b")).toBe("module-over-limit");
+    // 5. Over the App limit, then 005's enablement.
+    expect(gate(seats, "demo:project:read", sa, "b")).toBe("module-over-limit");
+    // Platform actions are never gated.
+    expect(gate(locked, "platform:app:read")).toBeNull();
   });
 
   it("refuses resources outside the org, a removed App, another App than the request's or the credential's", () => {

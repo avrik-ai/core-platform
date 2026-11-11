@@ -158,6 +158,12 @@ export type CheckInput = {
   withoutGuardrails?: boolean;
   /** Use this principal instead of the identity's, for the simulator. */
   principal?: PrincipalRef;
+  /**
+   * Leave out the license gate (feature 009), for the shell's menus only: whether a paid module's item would be
+   * allowed if the license allowed it, so a locked module's items lead to the renewal screen (FR-017a). Never for
+   * access to anything.
+   */
+  ignoreLicense?: boolean;
 };
 
 /** One decision, not recorded. Never throws for data or engine problems: those are a deny. */
@@ -199,7 +205,16 @@ export async function decideOne(
     requestAppId: input.scope.appId ?? null,
     resource: located,
   };
-  const problem = locationProblem(current, located2) ?? moduleProblem(current, input.action, located.appId);
+  const principal = input.principal ?? principalOf(input.identity);
+  const problem =
+    locationProblem(current, located2) ??
+    moduleProblem(
+      input.ignoreLicense ? { ...current, paidModules: null } : current,
+      input.action,
+      located.appId,
+      principal,
+      internals.definition.actions.get(input.action)?.level,
+    );
   if (problem) return denied([problem], true);
   const action = internals.definition.actions.get(input.action);
   const typeName = located.cedarType.split("::")[1] as string;
@@ -210,7 +225,7 @@ export async function decideOne(
   try {
     const loaded = loadRequest(
       current,
-      { ...located2, principal: input.principal ?? principalOf(input.identity), action: input.action },
+      { ...located2, principal, action: input.action },
       { includeGuardrails: !input.withoutGuardrails },
     );
     const decision = decide(loaded.sliceKey, loaded.policies, loaded.request);
@@ -238,7 +253,10 @@ export type AccessContext = {
   scope: RequestScope;
   source: string;
   /** Decides many action and resource pairs as one batch audit record (feature 007's shell). */
-  batch(pairs: { action: string; resource: ResourceRef }[], summaryAction: string): Promise<boolean[]>;
+  batch(
+    pairs: { action: string; resource: ResourceRef; ignoreLicense?: boolean }[],
+    summaryAction: string,
+  ): Promise<boolean[]>;
 };
 
 const accessContexts = new WeakMap<Access, AccessContext>();
@@ -293,7 +311,10 @@ export function createAccess(
     return result.allowed;
   }
 
-  async function batch(pairs: { action: string; resource: ResourceRef }[], summaryAction: string): Promise<boolean[]> {
+  async function batch(
+    pairs: { action: string; resource: ResourceRef; ignoreLicense?: boolean }[],
+    summaryAction: string,
+  ): Promise<boolean[]> {
     if (!identity.orgId) return pairs.map(() => false);
     const results: boolean[] = [];
     for (let start = 0; start < Math.max(pairs.length, 1); start += BATCH_LIMIT) {
@@ -328,6 +349,7 @@ export function createAccess(
                 action: pair.action,
                 resourceType: label.type,
                 resourceId: label.id,
+                ...(pair.ignoreLicense ? { licenseIgnored: true } : {}),
                 allowed: result.allowed,
                 policies: result.policies,
                 ...(result.errors.length ? { error: result.errors.join("; ") } : {}),

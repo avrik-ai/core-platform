@@ -18,4 +18,6 @@ export const cp = createConsole({
     secret: process.env.CORE_PLATFORM_AUTH_SECRET ?? "consumer-console-secret-at-least-32-bytes",
     mailer: consoleMailer({}),
   },
+  // Feature 009: keys stay on; a hosted install would pass { keys: false }.
+  licensing: { keys: true },
 });

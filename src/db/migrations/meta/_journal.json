@@ -113,6 +113,13 @@
       "when": 1794406287542,
       "tag": "0015_console",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1794428097373,
+      "tag": "0016_licensing",
+      "breakpoints": true
     }
   ]
 }

@@ -15,5 +15,12 @@ export const reportsAuthorization = defineModuleAuthorization({
       resourceType: "Report",
       level: "read",
     },
+    // Feature 009: a write action, so the read-only stage can be shown (research R15).
+    "reports:report:create": {
+      label: "Create reports",
+      description: "Create a report.",
+      resourceType: "Report",
+      level: "write",
+    },
   },
 });

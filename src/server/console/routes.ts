@@ -52,7 +52,7 @@ export const ADMIN_MENU: readonly AdminItem[] = [
     label: "License and modules",
     path: "general/license",
     action: "platform:license:manage",
-    provided: false,
+    provided: true,
   },
   { group: "Organization", label: "Org tenant", path: "org/tenant", action: "platform:org:manage", provided: true },
   { group: "Organization", label: "Users", path: "org/users", action: "platform:user:manage", provided: true },
