@@ -32,6 +32,29 @@ export type AppModule = {
     /** "managers" (default): only people who may manage the App see the tab. "readers": read-only for others. */
     visibility?: "managers" | "readers";
   };
+  /**
+   * How the module uses cloud accounts (feature 006, FR-012). Its actions on `resourceType`, a type the module declares
+   * to createCorePlatformAuthz, are the actions that use cloud accounts; `aws.permissions` is what a connected
+   * account's role must grant it. Feature 007's defineModule() takes this object unchanged.
+   */
+  cloud?: AppModuleCloud | undefined;
+};
+
+export type AppModuleCloud = {
+  /** A resource type the module declares, such as "CloudAccount". Checks name `<module>::<type>` and the account id. */
+  resourceType: string;
+  aws?:
+    | {
+        permissions: {
+          /** IAM actions, such as "cloudformation:CreateStack". Wildcards allowed. */
+          actions: string[];
+          /** Resource ARNs; "*" when absent. */
+          resources?: string[] | undefined;
+          label: string;
+          description: string;
+        }[];
+      }
+    | undefined;
 };
 
 export type AppModuleSummary = {
@@ -70,6 +93,40 @@ export function defineAppModule(declaration: AppModule): AppModule {
   return declaration;
 }
 
+const IAM_ACTION = /^[a-z0-9-]+:[A-Za-z0-9*]+$/;
+
+function checkCloud(
+  id: string,
+  cloud: AppModuleCloud,
+  module: { resourceTypes: Map<string, { scope: string }> } | undefined,
+) {
+  const type = module?.resourceTypes.get(cloud.resourceType);
+  if (!type) {
+    throw new AppModuleDeclarationError(
+      id,
+      `cloud.resourceType "${cloud.resourceType}" isn't one of its resource types`,
+    );
+  }
+  if (type.scope !== "app") {
+    throw new AppModuleDeclarationError(id, `cloud.resourceType "${cloud.resourceType}" must live in Apps`);
+  }
+  const permissions = cloud.aws?.permissions;
+  if (cloud.aws && (!permissions || permissions.length === 0)) {
+    throw new AppModuleDeclarationError(id, "cloud.aws.permissions needs at least one permission");
+  }
+  for (const permission of permissions ?? []) {
+    if (!permission.label?.trim()) throw new AppModuleDeclarationError(id, "each cloud permission needs a label");
+    if (permission.actions.length === 0) {
+      throw new AppModuleDeclarationError(id, `cloud permission "${permission.label}" lists no actions`);
+    }
+    for (const action of permission.actions) {
+      if (!IAM_ACTION.test(action)) {
+        throw new AppModuleDeclarationError(id, `cloud permission action "${action}" isn't "service:Action"`);
+      }
+    }
+  }
+}
+
 function moduleInfos(authz: CorePlatformAuthz, declarations: AppModule[]): Map<string, AppModuleInfo> {
   const definition = authzInternalsOf(authz).definition;
   const declared = new Map<string, AppModule>();
@@ -81,6 +138,7 @@ function moduleInfos(authz: CorePlatformAuthz, declarations: AppModule[]): Map<s
         "no module with this id was passed to createCorePlatformAuthz",
       );
     }
+    if (declaration.cloud) checkCloud(declaration.id, declaration.cloud, definition.modules.get(declaration.id));
     if (declaration.settings) {
       const parsed = declaration.settings.schema.safeParse(declaration.settings.defaults);
       if (!parsed.success) {
@@ -109,6 +167,7 @@ function moduleInfos(authz: CorePlatformAuthz, declarations: AppModule[]): Map<s
             visibility: declaration.settings.visibility ?? "managers",
           }
         : null,
+      cloud: declaration?.cloud ?? null,
     });
   }
   return infos;

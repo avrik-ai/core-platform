@@ -70,6 +70,44 @@ export {
 export { type EffectivePermissions, type Explanation, effectivePermissions, simulate } from "./authz/explain";
 export { type AuthorizationCase, authorizationMatrix } from "./authz/matrix";
 export type { GuardrailSettings, PermissionRule } from "./authz/rules";
+export { type CloudTemporaryAccess, cloudAccess, type UsableCloudAccount, usableCloudAccounts } from "./cloud/access";
+export {
+  type CloudAccountDetails,
+  type CloudAccountList,
+  disconnectCloudAccount,
+  getCloudAccount,
+  listCloudAccounts,
+  testCloudAccount,
+  updateCloudAccount,
+} from "./cloud/accounts";
+export { checkCloudAccounts } from "./cloud/checks";
+export type {
+  CloudAccountSummary,
+  CloudCheck,
+  CloudConnectionSummary,
+  CloudScope,
+} from "./cloud/common";
+export {
+  type CloudConnectionSetup,
+  completeCloudConnection,
+  deleteCloudConnection,
+  getCloudConnection,
+  restartCloudConnection,
+  startCloudConnection,
+} from "./cloud/connections";
+export {
+  type CloudConnectErrorCode,
+  CloudConnectionError,
+  CloudSetupError,
+  CloudUnavailableError,
+  type CorePlatformCloud,
+  type CorePlatformCloudOptions,
+  createCorePlatformCloud,
+} from "./cloud/create-cloud";
+export { type AwsProviderOptions, awsProvider } from "./cloud/providers/aws";
+export type { CloudProvider } from "./cloud/providers/provider";
+export { type CloudSimulator, type SimulatedBehavior, simulatedAwsProvider } from "./cloud/providers/simulated";
+export { type CloudSetup, getCloudSetup, updateCloudSetup } from "./cloud/setup";
 export {
   type AppMemberRow,
   type AppRow,
@@ -84,6 +122,7 @@ export {
 } from "./directory/apps";
 export {
   type AppModule,
+  type AppModuleCloud,
   AppModuleDeclarationError,
   type AppModuleSummary,
   type CorePlatformDirectory,

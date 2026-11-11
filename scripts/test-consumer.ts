@@ -282,6 +282,8 @@ async function main() {
     cpSync(join(root, "tests/consumer/server/authz.ts"), join(app, "lib/authz.ts"));
     // Feature 005: the directory, with sesMailer type-checking while @aws-sdk/client-sesv2 isn't installed.
     cpSync(join(root, "tests/consumer/server/directory.ts"), join(app, "lib/directory.ts"));
+    // Feature 006: cloud accounts, type-checking and building while the AWS SDK clients aren't installed.
+    cpSync(join(root, "tests/consumer/server/cloud.ts"), join(app, "lib/cloud.ts"));
     run("pnpm", ["add", `zod@${DEPENDENCIES.zod}`], app);
     run("pnpm", ["add", `@cedar-policy/cedar-wasm@${DEV_DEPENDENCIES["@cedar-policy/cedar-wasm"]}`], app);
     run("pnpm", ["exec", "tsc", "--noEmit", "--noUncheckedIndexedAccess", "--exactOptionalPropertyTypes"], app);
@@ -292,7 +294,9 @@ async function main() {
     cpSync(join(root, "tests/consumer/server/authz-app/page.tsx"), join(app, "app/reports/page.tsx"));
     run("pnpm", ["exec", "next", "build"], app);
     assertNoCedarInBrowser(app);
-    console.log("A console using authorization and the directory builds, and its browser chunks contain no Cedar");
+    console.log(
+      "A console using authorization, the directory and cloud accounts builds, and its browser chunks contain no Cedar",
+    );
 
     console.log("\ntest-consumer: passed");
   } finally {

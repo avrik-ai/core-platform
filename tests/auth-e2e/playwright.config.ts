@@ -59,6 +59,8 @@ export default defineConfig({
       CORE_PLATFORM_GITHUB_CLIENT_SECRET: "auth-e2e-github-secret",
       // Creating orgs from the console is on for these tests (005 FR-022a); tests/db/directory covers it off.
       ALLOW_ORG_CREATION: "1",
+      // The simulated cloud provider in this production build, for the cloud account tests (006 research R16).
+      CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1",
       NEXT_TELEMETRY_DISABLED: "1",
     },
   },

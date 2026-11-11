@@ -75,6 +75,8 @@ export function refusal(error: unknown): Response {
       return json({ error: "limit", message: error.message }, 429);
     case "managed":
       return json({ error: "managed", message: error.message }, 409);
+    case "provider-not-configured":
+      return json({ error: "provider_not_configured", message: error.message }, 409);
     case "sso-required":
       return json({ error: "sso_required", message: error.message }, 403);
     case "lockout":

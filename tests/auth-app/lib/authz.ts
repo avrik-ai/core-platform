@@ -1,6 +1,11 @@
 import "server-only";
 
-import { createCorePlatformAuthz, createCorePlatformDirectory } from "@avrik/core-platform/server";
+import {
+  createCorePlatformAuthz,
+  createCorePlatformCloud,
+  createCorePlatformDirectory,
+  simulatedAwsProvider,
+} from "@avrik/core-platform/server";
 
 import { auth } from "./auth";
 import { demoApp, demoModule, paidApp, paidModule } from "./demo-module";
@@ -17,3 +22,11 @@ export const directory = createCorePlatformDirectory(authz, {
   modules: [demoApp, paidApp],
   orgs: { allowCreation: process.env.ALLOW_ORG_CREATION === "1" },
 });
+
+/**
+ * Cloud accounts (006 contracts/server-cloud.md), with the simulated provider so every flow runs without AWS. Production
+ * builds need CORE_PLATFORM_ALLOW_SIMULATED_CLOUD=1, which the end-to-end tests set.
+ */
+const simulated = simulatedAwsProvider();
+export const cloud = createCorePlatformCloud(directory, { providers: [simulated] });
+export const cloudSimulator = simulated.simulator;

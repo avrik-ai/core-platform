@@ -16,6 +16,9 @@ export type { PrincipalRef, ScreenProps as AuthzScreenProps } from "./authz/api"
 export { PermissionSetsScreen } from "./authz/permission-sets-screen";
 export { RolesScreen } from "./authz/roles-screen";
 export { EffectivePermissionsScreen, PolicySimulatorScreen } from "./authz/simulator-screens";
+export { CloudAccountSelect, type CloudAccountSelectProps } from "./cloud/cloud-account-select";
+export { CloudAccountsScreen, type CloudAccountsScreenProps } from "./cloud/cloud-accounts-screen";
+export { CloudSetupScreen, type CloudSetupScreenProps } from "./cloud/cloud-setup-screen";
 export type { DirectoryScreenProps } from "./directory/api";
 export {
   AppSettingsScreen,

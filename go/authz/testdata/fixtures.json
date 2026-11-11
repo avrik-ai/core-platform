@@ -87,6 +87,18 @@
             "parents": []
           },
           {
+            "id": "demo:cloudaccount:*",
+            "parents": [
+              "demo:*"
+            ]
+          },
+          {
+            "id": "demo:cloudaccount:deploy",
+            "parents": [
+              "demo:cloudaccount:*"
+            ]
+          },
+          {
             "id": "demo:document:*",
             "parents": [
               "demo:*"
@@ -537,6 +549,18 @@
           {
             "id": "demo:*",
             "parents": []
+          },
+          {
+            "id": "demo:cloudaccount:*",
+            "parents": [
+              "demo:*"
+            ]
+          },
+          {
+            "id": "demo:cloudaccount:deploy",
+            "parents": [
+              "demo:cloudaccount:*"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -1004,6 +1028,18 @@
           {
             "id": "demo:*",
             "parents": []
+          },
+          {
+            "id": "demo:cloudaccount:*",
+            "parents": [
+              "demo:*"
+            ]
+          },
+          {
+            "id": "demo:cloudaccount:deploy",
+            "parents": [
+              "demo:cloudaccount:*"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -1547,6 +1583,18 @@
           {
             "id": "demo:*",
             "parents": []
+          },
+          {
+            "id": "demo:cloudaccount:*",
+            "parents": [
+              "demo:*"
+            ]
+          },
+          {
+            "id": "demo:cloudaccount:deploy",
+            "parents": [
+              "demo:cloudaccount:*"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -2106,6 +2154,18 @@
           {
             "id": "demo:*",
             "parents": []
+          },
+          {
+            "id": "demo:cloudaccount:*",
+            "parents": [
+              "demo:*"
+            ]
+          },
+          {
+            "id": "demo:cloudaccount:deploy",
+            "parents": [
+              "demo:cloudaccount:*"
+            ]
           },
           {
             "id": "demo:document:*",
