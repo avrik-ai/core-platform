@@ -5,13 +5,14 @@
  */
 import "server-only";
 
+import { notFound } from "next/navigation";
+
 import { newId } from "@avrik/core-platform/db";
 import type { Access, ConsoleContext, ResourceRef } from "@avrik/core-platform/server";
 import { and, count, desc, eq, gte, sql } from "drizzle-orm";
-import { notFound } from "next/navigation";
 
 import { notesDb } from "./db/client";
-import { noteRows, notebooks } from "./db/schema";
+import { notebooks, noteRows } from "./db/schema";
 
 export type Note = typeof noteRows.$inferSelect;
 export type Notebook = typeof notebooks.$inferSelect;

@@ -1,10 +1,10 @@
 /** Helpers for the console end-to-end tests (feature 007, task T019). */
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
-
 import pg from "pg";
 
-import { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE } from "../../examples/console/seed";
+import { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE } from "../../examples/console/fixtures";
+import { readFileSync } from "node:fs";
 
 /** Each test is its own source, so Better Auth's per-source sign-in limits don't carry over between tests. */
 export const test = base.extend({
@@ -15,6 +15,9 @@ export const test = base.extend({
   },
 });
 export { expect };
+
+/** The console under test, as playwright.config.ts starts it. */
+export const BASE_URL = `http://localhost:${process.env.CONSOLE_E2E_PORT ?? 3200}`;
 
 export type Kind = "owner" | keyof typeof FIXTURE_PEOPLE;
 
@@ -33,7 +36,7 @@ export async function signInAs(page: Page, kind: Kind, then = "/") {
 export async function signInFast(page: Page, kind: Kind) {
   const response = await page.request.post("/api/auth/sign-in/email", {
     data: { email: emailOf(kind), password: DEV_PASSWORD },
-    headers: { origin: new URL(page.url() === "about:blank" ? "http://localhost:3200" : page.url()).origin },
+    headers: { origin: BASE_URL },
   });
   expect(response.status(), await response.text()).toBe(200);
 }
@@ -60,3 +63,20 @@ export async function sql<T = Record<string, unknown>>(text: string, values: unk
     await client.end();
   }
 }
+
+type RouteFile = {
+  routes: { kind: string; address: string; module: string | null; action: string | null; at: "org" | "app" | null }[];
+  settings: { label: string; path: string }[];
+  admin: { group: string; label: string; path: string; action: string; provided: boolean }[];
+  modules: {
+    id: string;
+    label: string;
+    licensed: boolean;
+    nav: { label: string; page: string; action: string }[];
+    admin: { label: string; path: string; action: string }[];
+    dashboard: { action: string } | null;
+  }[];
+};
+
+/** The reference console's route table, kept current by tests/unit/console/reference-routes.test.ts. */
+export const ROUTES: RouteFile = JSON.parse(readFileSync(new URL("./routes.json", import.meta.url), "utf8"));

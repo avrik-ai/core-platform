@@ -1,0 +1,398 @@
+{
+  "routes": [
+    {
+      "kind": "identity",
+      "address": "/sign-in",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "identity",
+      "address": "/sign-up",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "identity",
+      "address": "/verify-email",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "identity",
+      "address": "/forgot-password",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "identity",
+      "address": "/reset-password",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "identity",
+      "address": "/choose-org",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "identity",
+      "address": "/no-org",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "identity",
+      "address": "/invite/[token]",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "identity",
+      "address": "/orgs/new",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "settings",
+      "address": "/{org}/settings/profile",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "settings",
+      "address": "/{org}/settings/preferences",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "settings",
+      "address": "/{org}/settings/security",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "settings",
+      "address": "/{org}/settings/tokens",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "settings",
+      "address": "/{org}/settings/access",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "settings",
+      "address": "/{org}/settings/organization",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "admin",
+      "address": "/{org}/admin/general",
+      "module": null,
+      "action": "platform:settings:manage",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
+      "address": "/{org}/admin/org/users",
+      "module": null,
+      "action": "platform:user:manage",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
+      "address": "/{org}/admin/org/teams",
+      "module": null,
+      "action": "platform:team:manage",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
+      "address": "/{org}/admin/org/apps",
+      "module": null,
+      "action": "platform:app:manage",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
+      "address": "/{org}/admin/security/roles",
+      "module": null,
+      "action": "platform:role:read",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
+      "address": "/{org}/admin/security/policies",
+      "module": null,
+      "action": "platform:policy:manage",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
+      "address": "/{org}/admin/security/simulator",
+      "module": null,
+      "action": "platform:policy:read",
+      "at": "org"
+    },
+    {
+      "kind": "app-home",
+      "address": "/{org}/{app}/home",
+      "module": null,
+      "action": null,
+      "at": null
+    },
+    {
+      "kind": "app-settings",
+      "address": "/{org}/{app}/settings/general",
+      "module": null,
+      "action": "platform:app:read",
+      "at": "app"
+    },
+    {
+      "kind": "app-settings",
+      "address": "/{org}/{app}/settings/members",
+      "module": null,
+      "action": "platform:app:read",
+      "at": "app"
+    },
+    {
+      "kind": "app-settings",
+      "address": "/{org}/{app}/settings/modules",
+      "module": null,
+      "action": "platform:app:read",
+      "at": "app"
+    },
+    {
+      "kind": "module-page",
+      "address": "/{org}/{app}/notes/notes",
+      "module": "notes",
+      "action": "notes:note:read",
+      "at": "app"
+    },
+    {
+      "kind": "module-page",
+      "address": "/{org}/{app}/notes/notes/new",
+      "module": "notes",
+      "action": "notes:note:create",
+      "at": "app"
+    },
+    {
+      "kind": "module-page",
+      "address": "/{org}/{app}/notes/notes/[id]",
+      "module": "notes",
+      "action": "notes:note:read",
+      "at": "app"
+    },
+    {
+      "kind": "module-page",
+      "address": "/{org}/{app}/notes/notebooks",
+      "module": "notes",
+      "action": "notes:notebook:read",
+      "at": "app"
+    },
+    {
+      "kind": "dashboard",
+      "address": "/{org}/{app}/home/notes",
+      "module": "notes",
+      "action": "notes:note:read",
+      "at": "app"
+    },
+    {
+      "kind": "app-settings",
+      "address": "/{org}/{app}/settings/notes",
+      "module": "notes",
+      "action": "platform:app:read",
+      "at": "app"
+    },
+    {
+      "kind": "module-admin",
+      "address": "/{org}/admin/m/notes/retention",
+      "module": "notes",
+      "action": "notes:retention:manage",
+      "at": "org"
+    }
+  ],
+  "settings": [
+    {
+      "label": "Profile",
+      "path": "profile"
+    },
+    {
+      "label": "Preferences",
+      "path": "preferences"
+    },
+    {
+      "label": "Account security",
+      "path": "security"
+    },
+    {
+      "label": "Personal API tokens",
+      "path": "tokens"
+    },
+    {
+      "label": "My access",
+      "path": "access"
+    },
+    {
+      "label": "Organization",
+      "path": "organization"
+    }
+  ],
+  "admin": [
+    {
+      "group": "General Settings",
+      "label": "General",
+      "path": "general",
+      "action": "platform:settings:manage",
+      "provided": true
+    },
+    {
+      "group": "General Settings",
+      "label": "License and modules",
+      "path": "general/license",
+      "action": "platform:license:manage",
+      "provided": false
+    },
+    {
+      "group": "Organization",
+      "label": "Org tenant",
+      "path": "org/tenant",
+      "action": "platform:org:manage",
+      "provided": false
+    },
+    {
+      "group": "Organization",
+      "label": "Users",
+      "path": "org/users",
+      "action": "platform:user:manage",
+      "provided": true
+    },
+    {
+      "group": "Organization",
+      "label": "Teams",
+      "path": "org/teams",
+      "action": "platform:team:manage",
+      "provided": true
+    },
+    {
+      "group": "Organization",
+      "label": "Apps",
+      "path": "org/apps",
+      "action": "platform:app:manage",
+      "provided": true,
+      "alternative": "platform:app:create"
+    },
+    {
+      "group": "Organization",
+      "label": "Service accounts and API keys",
+      "path": "org/service-accounts",
+      "action": "platform:apikey:manage",
+      "provided": false
+    },
+    {
+      "group": "Security",
+      "label": "Roles",
+      "path": "security/roles",
+      "action": "platform:role:read",
+      "provided": true
+    },
+    {
+      "group": "Security",
+      "label": "Policies",
+      "path": "security/policies",
+      "action": "platform:policy:manage",
+      "provided": true
+    },
+    {
+      "group": "Security",
+      "label": "Policy simulator",
+      "path": "security/simulator",
+      "action": "platform:policy:read",
+      "provided": true
+    },
+    {
+      "group": "Security",
+      "label": "Single sign-on and SCIM",
+      "path": "security/sso",
+      "action": "platform:sso:manage",
+      "provided": false
+    },
+    {
+      "group": "Security",
+      "label": "Authentication",
+      "path": "security/authentication",
+      "action": "platform:auth:manage",
+      "provided": false
+    },
+    {
+      "group": "Security",
+      "label": "Audit log",
+      "path": "security/audit",
+      "action": "platform:audit:read",
+      "provided": false
+    },
+    {
+      "group": "Cloud Settings",
+      "label": "Cloud accounts",
+      "path": "cloud/accounts",
+      "action": "platform:cloudaccount:manage",
+      "provided": false
+    },
+    {
+      "group": "Cloud Settings",
+      "label": "Connection setup",
+      "path": "cloud/setup",
+      "action": "platform:cloudaccount:manage",
+      "provided": false
+    }
+  ],
+  "modules": [
+    {
+      "id": "notes",
+      "label": "Notes",
+      "licensed": false,
+      "nav": [
+        {
+          "label": "Notes",
+          "page": "notes",
+          "action": "notes:note:read"
+        },
+        {
+          "label": "Notebooks",
+          "page": "notebooks",
+          "action": "notes:notebook:read"
+        }
+      ],
+      "admin": [
+        {
+          "label": "Retention",
+          "path": "retention",
+          "action": "notes:retention:manage"
+        }
+      ],
+      "dashboard": {
+        "action": "notes:note:read"
+      }
+    }
+  ]
+}

@@ -256,11 +256,7 @@ function runContainerJobs(jobs: JobName[], copy: string, logPath: string, docker
  * The authentication and console E2E tests need a real database, so the Playwright container joins a private network
  * with a Postgres container (003 research R18, 007 research R18).
  */
-async function runDatabaseE2eJob(
-  job: "auth-e2e" | "console-e2e",
-  copy: string,
-  logPath: string,
-): Promise<JobResult> {
+async function runDatabaseE2eJob(job: "auth-e2e" | "console-e2e", copy: string, logPath: string): Promise<JobResult> {
   const name = `core-platform-ci-${job}-${process.pid}`;
   const docker = (args: string[]) => runLogged("docker", args, root, logPath);
   try {

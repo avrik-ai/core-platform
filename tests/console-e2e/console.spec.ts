@@ -2,8 +2,10 @@
  * User Story 1 (feature 007, task T027, quickstart scenarios 1 and 2): a product's brand, landing page and modules
  * become a complete console.
  */
-import { ADMIN_MENU, SETTINGS_MENU } from "../../src/server/console/routes";
-import { expect, signInAs, signInFast, sql, test } from "./support";
+import { expect, ROUTES, signInAs, signInFast, sql, test } from "./support";
+
+const ADMIN_MENU = ROUTES.admin;
+const SETTINGS_MENU = ROUTES.settings;
 
 test.describe("a console from a brand, a landing page and modules @notes", () => {
   test("signs the admin in to the App they last used, in the console's brand", async ({ page }) => {
@@ -47,6 +49,10 @@ test.describe("a console from a brand, a landing page and modules @notes", () =>
     await signInFast(page, "owner");
     await page.goto("/demo/marketing/home/notes");
     await expect(page.getByText("Notes you can read")).toBeVisible();
+    // The tab is remembered in the browser, after hydration (home-tabs.tsx).
+    await expect
+      .poll(async () => (await page.context().cookies()).find((cookie) => cookie.name === "cp_home")?.value ?? "")
+      .toContain("notes");
     await page.goto("/demo/marketing");
     await expect(page).toHaveURL(/\/demo\/marketing\/home\/notes$/);
     const [marketing] = await sql<{ id: string; enabled_modules: string[] }>(

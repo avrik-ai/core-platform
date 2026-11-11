@@ -9,9 +9,11 @@
  */
 import "server-only";
 
-import type { Metadata, Viewport } from "next";
-import type { NextRequest, NextResponse } from "next/server";
 import type { ReactNode } from "react";
+
+import type { NextRequest, NextResponse } from "next/server";
+
+import type { Metadata, Viewport } from "next";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { ConsoleDeclarationError, type Loader, type Module } from "../../platform/module/define-module";
@@ -27,11 +29,11 @@ import {
   createCorePlatformDirectory,
 } from "../directory/create-directory";
 import { brandEmailOptions } from "./brand";
-import { type ConsoleInternals, registerConsole } from "./internals";
 import { probeFor } from "./gates";
+import { type ConsoleInternals, registerConsole } from "./internals";
 import { consoleProxy } from "./proxy";
-import { startConsole } from "./start";
 import { buildRouteTable, type ConsoleRoute, RESERVED_APP_SLUGS, reservedOrgSlugs } from "./routes";
+import { startConsole } from "./start";
 import type { LandingPageProps, SearchParams } from "./types";
 
 export type ConsoleOptions = {

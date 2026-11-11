@@ -9,13 +9,14 @@
  */
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
 import { cache } from "react";
+
+import { and, eq } from "drizzle-orm";
 
 import { orgMembers } from "../../db/schema/identity";
 import type { IconComponent, Module } from "../../platform/module/define-module";
-import { resolveSessionIdentity, safeReturnPath } from "../auth/identity";
 import type { RequestIdentity } from "../auth/identity";
+import { resolveSessionIdentity, safeReturnPath } from "../auth/identity";
 import { internalsOf } from "../auth/internals";
 import { type Access, accessContext, createAccess, ensureReady, snapshotFor } from "../authz/access";
 import type { ResourceRef } from "../authz/declarations";
@@ -115,6 +116,14 @@ type Checks = {
   states: Record<string, ModuleState>;
 };
 
+/**
+ * The resource an org-level page checks its action against: the org, or for a platform action that applies only to
+ * Apps (such as `platform:app:manage`), the App the person is in or last used. Cedar decides either way.
+ */
+function orgProbe(definition: ConsoleInternals["authz"]["definition"], action: string, app: { id: string } | null) {
+  return probeFor(definition, action, null) ?? (app ? probeFor(definition, action, app.id) : null);
+}
+
 /** One batch decision for every menu item, and the module states, for the shell (research R7). */
 async function shellChecks(
   internals: ConsoleInternals,
@@ -127,7 +136,7 @@ async function shellChecks(
   const add = (action: string, at: "app" | "org") => {
     const key = `${action}@${at}`;
     if (pairs.has(key)) return;
-    const resource = probeFor(definition, action, at === "app" ? (app?.id ?? null) : null);
+    const resource = at === "app" ? probeFor(definition, action, app?.id ?? null) : orgProbe(definition, action, app);
     if (resource) pairs.set(key, { action, resource });
   };
   if (app) {
@@ -136,7 +145,11 @@ async function shellChecks(
       if (module.dashboard) add(module.dashboard.action, "app");
     }
   }
-  for (const item of ADMIN_MENU) if (item.provided) add(item.action, "org");
+  for (const item of ADMIN_MENU) {
+    if (!item.provided) continue;
+    add(item.action, "org");
+    if (item.alternative) add(item.alternative, "org");
+  }
   for (const module of internals.modules) for (const item of module.admin) add(item.action, "org");
 
   const entries = [...pairs.entries()];
@@ -205,8 +218,10 @@ function buildShell(
 
   const admin: ShellData["admin"] = [];
   for (const group of ADMIN_GROUPS) {
-    const items = ADMIN_MENU.filter((item) => item.group === group && item.provided && can(item.action, "org")).map(
-      (item) => link(item.label, `${orgBase}/admin/${item.path}`),
+    const allowedItem = (item: (typeof ADMIN_MENU)[number]) =>
+      can(item.action, "org") || (item.alternative !== undefined && can(item.alternative, "org"));
+    const items = ADMIN_MENU.filter((item) => item.group === group && item.provided && allowedItem(item)).map((item) =>
+      link(item.label, `${orgBase}/admin/${item.path}`),
     );
     if (items.length) admin.push({ group, items });
   }
@@ -364,7 +379,10 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
     access,
   });
   const check = async (action: string, appId: string | null) => {
-    const probe = probeFor(internals.authz.definition, action, appId);
+    const probe =
+      appId === null
+        ? orgProbe(internals.authz.definition, action, navApp)
+        : probeFor(internals.authz.definition, action, appId);
     return probe ? access.check(action, probe) : false;
   };
   const appBase = app ? `/${found.slug}/${app.slug}` : "";
@@ -381,8 +399,11 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
     }
     case "settings":
       return allowed(route.item.label);
-    case "admin":
-      return (await check(route.item.action, null)) ? allowed(route.item.label) : NOT_FOUND(shell);
+    case "admin": {
+      const { item } = route;
+      const ok = (await check(item.action, null)) || (item.alternative ? await check(item.alternative, null) : false);
+      return ok ? allowed(item.label) : NOT_FOUND(shell);
+    }
     case "module-admin": {
       if (checks.states[route.module.id] === "not-entitled") {
         return {

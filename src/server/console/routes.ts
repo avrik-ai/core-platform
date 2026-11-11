@@ -4,7 +4,6 @@
  */
 import "server-only";
 
-import { pickMatch } from "../../platform/module/match";
 import {
   type CompiledAdminItem,
   type CompiledModulePage,
@@ -12,6 +11,7 @@ import {
   type Module,
 } from "../../platform/module/define-module";
 import type { PathParams } from "../../platform/module/match";
+import { pickMatch } from "../../platform/module/match";
 
 export type SettingsItem = { label: string; path: string };
 
@@ -26,7 +26,15 @@ export const SETTINGS_MENU: readonly SettingsItem[] = [
 ];
 
 export type AdminGroup = "General Settings" | "Organization" | "Security" | "Cloud Settings";
-export type AdminItem = { group: AdminGroup; label: string; path: string; action: string; provided: boolean };
+export type AdminItem = {
+  group: AdminGroup;
+  label: string;
+  path: string;
+  action: string;
+  provided: boolean;
+  /** Also allowed with this org-level action, for items whose own action applies to Apps (Apps: create, or manage one). */
+  alternative?: string;
+};
 
 /**
  * The Admin menu: the design doc's Navigation table, with addresses relative to `/{org}/admin`. Items whose screens a
@@ -44,7 +52,14 @@ export const ADMIN_MENU: readonly AdminItem[] = [
   { group: "Organization", label: "Org tenant", path: "org/tenant", action: "platform:org:manage", provided: false },
   { group: "Organization", label: "Users", path: "org/users", action: "platform:user:manage", provided: true },
   { group: "Organization", label: "Teams", path: "org/teams", action: "platform:team:manage", provided: true },
-  { group: "Organization", label: "Apps", path: "org/apps", action: "platform:app:manage", provided: true },
+  {
+    group: "Organization",
+    label: "Apps",
+    path: "org/apps",
+    action: "platform:app:manage",
+    provided: true,
+    alternative: "platform:app:create",
+  },
   {
     group: "Organization",
     label: "Service accounts and API keys",

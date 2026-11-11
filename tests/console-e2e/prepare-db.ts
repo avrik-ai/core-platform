@@ -6,10 +6,10 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
-import { migrateCorePlatform } from "../../src/db/migrate";
-import { seedDemoData } from "../../src/db/seed";
 import { exampleSetup, seedExample } from "../../examples/console/seed";
 import { migrateNotes } from "../../examples/modules/notes/migrate";
+import { migrateCorePlatform } from "../../src/db/migrate";
+import { seedDemoData } from "../../src/db/seed";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 

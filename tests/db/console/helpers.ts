@@ -2,15 +2,16 @@
  * Helpers for feature 007's integration tests (task T004): a console on a migrated test database, signed-in people
  * with roles, and the request resolution they get.
  */
-import { defineModule, type Module } from "../../../src/platform/module/define-module.ts";
+
+import { z } from "zod";
+
 import type { CorePlatformDatabase } from "../../../src/db/migrate.ts";
+import { defineModule, type Module } from "../../../src/platform/module/define-module.ts";
 import { type Console, createConsole } from "../../../src/server/console/create-console.ts";
 import { consoleInternalsOf } from "../../../src/server/console/internals.ts";
 import { resolveFor } from "../../../src/server/console/resolve.ts";
 import { defineBrand } from "../../../src/ui/brand/define-brand.ts";
 import { appFor, fakeModule, load } from "../../unit/console/helpers.ts";
-import { z } from "zod";
-
 import { BASE_URL, browser, memoryMailer, TEST_SECRET } from "../auth/helpers.ts";
 import { builtInRole, worlds } from "../authz/helpers.ts";
 import type { TestDatabase } from "../helpers.ts";

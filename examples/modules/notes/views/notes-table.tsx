@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 /** The notes list. Presentational: the page loads and authorizes the rows, and the playground passes mock ones. */
 import {
   Badge,
@@ -21,7 +23,6 @@ import {
   TableHeader,
   TableRow,
 } from "@avrik/core-platform/ui";
-import Link from "next/link";
 
 export type NoteRow = { id: string; title: string; notebook: string; visibility: string; createdAt: string };
 

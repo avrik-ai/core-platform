@@ -4,9 +4,9 @@ import pg from "pg";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { consoleMailer } from "../../../src/server/auth/mailer";
 import { ConsoleDeclarationError, defineModule } from "../../../src/platform/module/define-module";
-import { createConsole, consoleInternalsOf } from "../../../src/server/console/create-console";
+import { consoleMailer } from "../../../src/server/auth/mailer";
+import { consoleInternalsOf, createConsole } from "../../../src/server/console/create-console";
 import { buildRouteTable } from "../../../src/server/console/routes";
 import { defineBrand } from "../../../src/ui/brand/define-brand";
 import { appFor, authorizationFor, fakeModule, load } from "./helpers";

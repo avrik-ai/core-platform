@@ -4,12 +4,13 @@
  */
 import "server-only";
 
-import type { Metadata } from "next";
-import { cookies, headers } from "next/headers";
-import { notFound, redirect } from "next/navigation";
 import { cache, type ReactNode } from "react";
 
-import { AccessProvider } from "../../platform/authz/access-provider";
+import { cookies, headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+
+import type { Metadata } from "next";
+
 import { ChooseOrgScreen } from "../../platform/auth/choose-org-screen";
 import { ForgotPasswordScreen } from "../../platform/auth/forgot-password-screen";
 import { NoOrgScreen } from "../../platform/auth/no-org-screen";
@@ -17,6 +18,7 @@ import { ResetPasswordScreen } from "../../platform/auth/reset-password-screen";
 import { SignInScreen } from "../../platform/auth/sign-in-screen";
 import { SignUpScreen } from "../../platform/auth/sign-up-screen";
 import { VerifyEmailScreen } from "../../platform/auth/verify-email-screen";
+import { AccessProvider } from "../../platform/authz/access-provider";
 import { AppSettingsScreen } from "../../platform/directory/app-settings-screen";
 import { InvitationScreen } from "../../platform/directory/invitation-screen";
 import { NoAccessScreen } from "../../platform/directory/no-access-screen";
@@ -421,6 +423,25 @@ export async function renderPageMetadata(internals: ConsoleInternals, params: Pa
   const resolution = await resolve(internals, params);
   const shell = withShell(resolution);
   if (!shell?.title) return { title: internals.brand.name };
-  const app = shell.inApp && shell.app ? shell.app.name : null;
-  return { title: [shell.title, app, internals.brand.name].filter(Boolean).join(" · ") };
+  const app = shell.inApp && shell.app ? shell.app : null;
+  let title = shell.title;
+  // A module page's own title, such as a note's name. Module code may call notFound(), so a failure keeps the nav label.
+  if (resolution.outcome === "allowed" && resolution.route.kind === "module-page" && app) {
+    const { route, access } = resolution;
+    const loader = route.page.title;
+    if (typeof loader === "function") {
+      const org = { id: shell.org.id, slug: shell.org.slug, name: shell.org.name };
+      const base = `/${org.slug}/${app.slug}/${route.module.id}`;
+      try {
+        title = await loader({
+          context: { access, org, app, module: route.module.id, href: (path) => `${base}/${path}` },
+          params: route.params,
+          searchParams: {},
+        });
+      } catch {
+        title = shell.title;
+      }
+    }
+  }
+  return { title: [title, app?.name, internals.brand.name].filter(Boolean).join(" · ") };
 }

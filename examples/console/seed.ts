@@ -9,8 +9,9 @@
  *
  * Inside this repository it uses the platform's internals directly; a product's own seed would use the operator CLI.
  */
-import { and, eq, inArray } from "drizzle-orm";
+
 import { hashPassword } from "better-auth/crypto";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { newId } from "../../src/db/ids";
 import type { CorePlatformDatabase } from "../../src/db/migrate";
@@ -21,22 +22,13 @@ import { orgMembers, orgs, users } from "../../src/db/schema/identity";
 import { DEMO } from "../../src/db/seed";
 import { assignRoleAs } from "../../src/server/authz/admin";
 import { builtinId } from "../../src/server/authz/builtins";
-import { authzInternalsOf } from "../../src/server/authz/internals";
 import type { CorePlatformAuthz } from "../../src/server/authz/create-authz";
+import { authzInternalsOf } from "../../src/server/authz/internals";
 import type { AppModule, ModuleAuthorization } from "../../src/server/index";
 import { notebooks, noteRows } from "../modules/notes/db/schema";
+import { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE } from "./fixtures";
 
-/** Documented in README.md and the quickstart. Safe only because this seed is refused outside development. */
-export const DEV_PASSWORD = "core-platform-dev";
-export const DEV_EMAIL = DEMO.email;
-
-export const FIXTURE_PEOPLE = {
-  notesViewerInSales: { email: "viewer@example.com", name: "Vera Viewer" },
-  securityAdmin: { email: "security@example.com", name: "Sam Security" },
-  userAdmin: { email: "useradmin@example.com", name: "Uma Useradmin" },
-  noRoles: { email: "noroles@example.com", name: "Nico Noroles" },
-  otherOrg: { email: "other@example.com", name: "Otto Other" },
-} as const;
+export { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE };
 
 export const SEED_APPS = [
   { slug: DEMO.appSlug, name: "Demo App" },

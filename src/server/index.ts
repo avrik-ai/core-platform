@@ -71,6 +71,19 @@ export { type EffectivePermissions, type Explanation, effectivePermissions, simu
 export { type AuthorizationCase, authorizationMatrix } from "./authz/matrix";
 export type { GuardrailSettings, PermissionRule } from "./authz/rules";
 export {
+  type Console,
+  type ConsoleOptions,
+  consoleAccess,
+  createConsole,
+} from "./console/create-console";
+export type {
+  ConsoleContext,
+  LandingPageProps,
+  ModuleAdminPageProps,
+  ModulePageProps,
+  SearchParams,
+} from "./console/types";
+export {
   type AppMemberRow,
   type AppRow,
   createApp,
@@ -158,19 +171,6 @@ export {
   updateOrgSettings,
 } from "./directory/orgs";
 export { type SesClient, type SesMailerOptions, sesMailer } from "./directory/ses-mailer";
-export {
-  type Console,
-  type ConsoleOptions,
-  consoleAccess,
-  createConsole,
-} from "./console/create-console";
-export type {
-  ConsoleContext,
-  LandingPageProps,
-  ModuleAdminPageProps,
-  ModulePageProps,
-  SearchParams,
-} from "./console/types";
 export {
   addTeamMembers,
   createTeam,

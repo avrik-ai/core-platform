@@ -1,12 +1,13 @@
 "use client";
 
+import { type FormEvent, useState } from "react";
+
 /**
  * The notes module's own App settings tab (feature 007, research R9), used instead of feature 005's generic form. Saving
  * still goes to the server, which validates against the module's schema.
  */
 import type { ModuleSettingsTabProps } from "@avrik/core-platform/platform";
 import { Button, Field, FieldError, FieldGroup, FieldLabel, Input } from "@avrik/core-platform/ui";
-import { type FormEvent, useState } from "react";
 
 export function NotesSettingsTab({ values, canEdit, save }: ModuleSettingsTabProps) {
   const [problems, setProblems] = useState<Record<string, string>>({});

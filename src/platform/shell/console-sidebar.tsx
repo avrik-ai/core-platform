@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 /**
  * The console's sidebar (feature 007, contracts/shell.md, research R11), following the upstream template's
  * `_components/sidebar`: the brand, the org and App switchers, the modules' navigation, the Admin groups, and the
@@ -7,7 +9,8 @@
  * labels, addresses and icons rendered as elements (constitution Principle II).
  */
 import Link from "next/link";
-import type { ReactNode } from "react";
+
+import { ChevronRightIcon, ChevronsUpDownIcon, LifeBuoyIcon, LogOutIcon } from "lucide-react";
 
 import {
   Avatar,
@@ -39,7 +42,6 @@ import {
   SidebarRail,
 } from "../../ui/index";
 import { AppSwitcher, OrgSwitcher } from "../directory/switchers";
-import { ChevronRightIcon, ChevronsUpDownIcon, LifeBuoyIcon, LogOutIcon } from "lucide-react";
 
 export type NavEntry = { label: string; href: string; icon?: ReactNode; current: boolean };
 

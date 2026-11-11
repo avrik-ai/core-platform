@@ -6,8 +6,9 @@
  */
 import "server-only";
 
-import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
+
+import { getSessionCookie } from "better-auth/cookies";
 
 import type { ConsoleInternals } from "./internals";
 

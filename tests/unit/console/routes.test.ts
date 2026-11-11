@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { defineModule } from "../../../src/platform/module/define-module";
 import {
@@ -10,8 +11,6 @@ import {
   reservedOrgSlugs,
   SETTINGS_MENU,
 } from "../../../src/server/console/routes";
-import { z } from "zod";
-
 import { appFor, fakeModule } from "./helpers";
 
 const settings = { label: "Notes", schema: z.object({}), defaults: {} };

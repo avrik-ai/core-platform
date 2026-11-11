@@ -49,14 +49,12 @@ describe("defineBrand", () => {
     expect(() => defineBrand({ name: "Example", ...(extra as object) })).toThrow(/#rrggbb/);
   });
 
-  it.each([
-    "http://docs.example.com",
-    "docs",
-    "javascript:alert(1)",
-    "//example.com",
-  ])("throws on the link %j, which isn't https: or a path from /", (docs) => {
-    expect(() => defineBrand({ name: "Example", links: { docs } })).toThrow(/link/);
-  });
+  it.each(["http://docs.example.com", "docs", "javascript:alert(1)", "//example.com"])(
+    "throws on the link %j, which isn't https: or a path from /",
+    (docs) => {
+      expect(() => defineBrand({ name: "Example", links: { docs } })).toThrow(/link/);
+    },
+  );
 });
 
 describe("BrandProvider and useBrand", () => {

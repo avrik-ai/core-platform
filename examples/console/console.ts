@@ -8,15 +8,15 @@ import { consoleMailer, createConsole } from "@avrik/core-platform/server";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
-import { notesModule } from "../modules/notes";
 import { exampleBrand } from "./brand";
+import { exampleModules } from "./modules";
 
 const databaseUrl = process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/core_platform";
 
 export const cp = createConsole({
   brand: exampleBrand,
   landing: () => import("./landing"),
-  modules: [notesModule],
+  modules: exampleModules,
   database: drizzle(new pg.Pool({ connectionString: databaseUrl })),
   auth: {
     baseURL: process.env.CORE_PLATFORM_BASE_URL ?? "http://localhost:3200",

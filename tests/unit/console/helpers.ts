@@ -2,8 +2,8 @@
 import type { ComponentType } from "react";
 
 import type { ModuleDeclaration } from "../../../src/platform/module/define-module";
-import type { AppModule } from "../../../src/server/directory/create-directory";
 import type { ModuleAuthorization } from "../../../src/server/authz/declarations";
+import type { AppModule } from "../../../src/server/directory/create-directory";
 
 export const Icon: ComponentType<{ className?: string }> = () => null;
 export const Page = () => null;

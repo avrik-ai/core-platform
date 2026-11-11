@@ -7,7 +7,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { CorePlatformAdminError } from "../../../src/server/auth/admin.ts";
 import { createApp, updateApp } from "../../../src/server/directory/apps.ts";
 import { createOrg, getOrgSettings, updateOrgSettings } from "../../../src/server/directory/orgs.ts";
-import { migratedDatabase } from "../helpers.ts";
 import {
   accessFor,
   builtInRole,
@@ -16,6 +15,7 @@ import {
   type TestDirectory,
   worlds,
 } from "../directory/helpers.ts";
+import { migratedDatabase } from "../helpers.ts";
 
 const reservedSlugs = { org: ["sign-in", "api", "brand"], app: ["settings", "admin", "deletion"] };
 
