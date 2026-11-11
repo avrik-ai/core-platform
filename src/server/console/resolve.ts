@@ -13,7 +13,7 @@ import { cache } from "react";
 
 import { and, eq } from "drizzle-orm";
 
-import { orgMembers } from "../../db/schema/identity";
+import { orgMembers, orgs as orgTable } from "../../db/schema/identity";
 import type { IconComponent, Module } from "../../platform/module/define-module";
 import type { RequestIdentity } from "../auth/identity";
 import { resolveSessionIdentity, safeReturnPath } from "../auth/identity";
@@ -33,7 +33,8 @@ export type Crumb = { label: string; href?: string };
 export type ModuleState = "on" | "off" | "not-entitled";
 
 export type ShellData = {
-  org: { id: string; slug: string; name: string; logo: string | null };
+  /** `accent`: the org's accent color when the console's brand allows org customization (FR-031). */
+  org: { id: string; slug: string; name: string; logo: string | null; accent: string | null };
   /** The App the page is in, or for org-level pages the App the person last used, for the module nav. */
   app: { id: string; slug: string; name: string } | null;
   /** Whether `app` is the page's own App (false on org-level pages). */
@@ -343,15 +344,24 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
     return { outcome: "redirect", to: orgs.some((org) => !org.scheduledForDeletion) ? pages.chooseOrg : pages.noOrg };
   }
 
-  const found = orgs.find((org) => org.slug === route.org);
+  const found = orgs.find((org) => org.slug === route.org || (route.kind === "org-deletion" && org.id === route.org));
   if (!found) return NOT_FOUND();
-  const org = { id: found.id, slug: found.slug, name: found.name, logo: found.logo };
+  const org = { id: found.id, slug: found.slug, name: found.name, logo: found.logo, accent: null as string | null };
   if (found.scheduledForDeletion) {
     return route.kind === "org-deletion" ? { outcome: "org-deletion", org } : NOT_FOUND();
   }
   if (route.kind === "org-deletion") return NOT_FOUND();
   if (identity.orgId !== found.id) return { outcome: "switch-org", org, returnTo };
 
+  if (internals.brand.orgCustomization) {
+    const db = directoryInternalsOf(internals.directory).db;
+    const [row] = await db
+      .select({ accent: orgTable.accentColor })
+      .from(orgTable)
+      .where(eq(orgTable.id, found.id))
+      .limit(1);
+    org.accent = row?.accent ?? null;
+  }
   const authz = authzInternalsOf(internals.authz);
   const orgAccess = createAccess(authz, identity, {});
   const reachable = await myApps(orgAccess);

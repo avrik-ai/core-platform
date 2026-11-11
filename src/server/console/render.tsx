@@ -49,6 +49,7 @@ import {
 } from "../../ui/index";
 import { requireSession, resolveSessionIdentity } from "../auth/identity";
 import { getEnabledProviders } from "../auth/social";
+import { accentForeground } from "../directory/accent";
 import { getPreferences } from "../directory/me";
 import { orgCreationAllowed } from "../directory/orgs";
 import type { ConsoleInternals } from "./internals";
@@ -81,6 +82,17 @@ async function resolve(internals: ConsoleInternals, params: PathParams): Promise
   return resolution;
 }
 
+/**
+ * The org's accent in light mode (FR-031, research R14): theme tokens set from a validated "#rrggbb" stored value, so no
+ * markup can be injected and the token check doesn't apply. Dark mode keeps the product's accent.
+ */
+function OrgAccent({ accent }: { accent: string }) {
+  if (!/^#[0-9a-f]{6}$/.test(accent)) return null;
+  const text = accentForeground(accent);
+  const css = `html:not(.dark){--primary:${accent};--primary-foreground:${text};--sidebar-primary:${accent};--sidebar-primary-foreground:${text};--ring:${accent}}`;
+  return <style data-org-accent="">{css}</style>;
+}
+
 const plain = ({ label, href, current }: { label: string; href: string; current: boolean }) => ({
   label,
   href,
@@ -89,6 +101,14 @@ const plain = ({ label, href, current }: { label: string; href: string; current:
 
 const withShell = (resolution: Resolution): ShellData | null =>
   "shell" in resolution ? (resolution.shell ?? null) : null;
+
+/** The brand's name as an attribute value, so a product can scope a theme to its brand: "Second Product" → "second-product". */
+function brandSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
 
 /** The signed-in person's saved theme and density (feature 005), or null when signed out or unavailable. */
 async function preferencesOf(internals: ConsoleInternals) {
@@ -101,14 +121,23 @@ async function preferencesOf(internals: ConsoleInternals) {
   }
 }
 
-export async function renderRootLayout(internals: ConsoleInternals, { children }: { children: ReactNode }) {
+export async function renderRootLayout(
+  internals: ConsoleInternals,
+  { children, className }: { children: ReactNode; className?: string },
+) {
   const preferences = await preferencesOf(internals);
   const density = preferences?.density ?? "compact";
   // Comfortable density widens the spacing scale every utility uses (FR-024): a token override, not new styles.
   const style = density === "comfortable" ? ({ "--spacing": "0.3rem" } as never) : undefined;
   return (
-    <html lang="en" suppressHydrationWarning data-density={density} style={style}>
-      <body className="bg-background text-foreground min-h-svh antialiased">
+    <html
+      lang="en"
+      suppressHydrationWarning
+      data-density={density}
+      data-brand={brandSlug(internals.brand.name)}
+      style={style}
+    >
+      <body className={`bg-background text-foreground min-h-svh antialiased ${className ?? ""}`.trim()}>
         <ThemeProvider defaultMode={preferences?.theme ?? "system"}>
           <TooltipProvider>
             <BrandProvider brand={internals.brand}>
@@ -181,6 +210,7 @@ async function shellFrame(internals: ConsoleInternals, shell: ShellData, childre
           ]),
         )}
       >
+        {internals.brand.orgCustomization && shell.org.accent ? <OrgAccent accent={shell.org.accent} /> : null}
         <SidebarProvider defaultOpen={open} style={{ "--sidebar-width": "calc(var(--spacing) * 68)" } as never}>
           <ConsoleSidebar
             brand={{ orgLogo: internals.brand.orgCustomization ? shell.org.logo : null }}

@@ -60,7 +60,8 @@ export type Console = {
   auth: CorePlatformAuth;
   authz: CorePlatformAuthz;
   directory: CorePlatformDirectory;
-  RootLayout: (props: { children: ReactNode }) => Promise<ReactNode>;
+  /** `className` goes on <body>, such as the product's next/font variables. */
+  RootLayout: (props: { children: ReactNode; className?: string }) => Promise<ReactNode>;
   ShellLayout: (props: { children: ReactNode; params: PathParams }) => Promise<ReactNode>;
   Page: (props: { params: PathParams; searchParams: Promise<SearchParams> }) => Promise<ReactNode>;
   Loading: () => Promise<ReactNode>;
@@ -125,6 +126,16 @@ export function createConsole(options: ConsoleOptions): Console {
   const reservedSlugs = { org: reservedOrgSlugs(options.reservedPaths ?? []), app: [...RESERVED_APP_SLUGS] };
   const directory = createCorePlatformDirectory(authz, {
     ...options.directory,
+    ...(options.brand.orgCustomization
+      ? {
+          orgCustomization: {
+            backgrounds: {
+              ...(options.brand.backgrounds?.light ? { light: options.brand.backgrounds.light } : {}),
+              ...(options.brand.backgrounds?.dark ? { dark: options.brand.backgrounds.dark } : {}),
+            },
+          },
+        }
+      : {}),
     modules: options.modules.flatMap((module) => (module.app ? [module.app] : [])),
     reservedSlugs,
   });

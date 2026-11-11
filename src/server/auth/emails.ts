@@ -14,6 +14,10 @@ export type BrandEmailOptions = {
   logoUrl?: string;
   /** A hex color for the button, such as "#2563eb". */
   primaryColor?: string;
+  /** A line under each email, such as "Forecast by Avrik AI" (feature 007). */
+  footer?: string;
+  /** A CSS font stack for the email's text (feature 007). */
+  fontFamily?: string;
 };
 
 const DEFAULT_PRIMARY = "#18181b";
@@ -49,8 +53,12 @@ export function renderEmail(brand: BrandEmailOptions | undefined, content: Email
     ? `<p style="margin:24px 0"><a href="${escapeHtml(content.action.url)}" style="background:${primary};color:#ffffff;padding:10px 16px;border-radius:6px;text-decoration:none;display:inline-block">${escapeHtml(content.action.label)}</a></p>
 <p style="color:${MUTED};font-size:12px">Or paste this link into your browser: ${escapeHtml(content.action.url)}</p>`
     : "";
-  const html = `<!doctype html><html><body style="margin:0;padding:32px;color:${TEXT};font-size:14px;line-height:1.5">
-${logo}<p>${escapeHtml(content.intro)}</p>${button}<p style="color:${MUTED}">${escapeHtml(content.outro)}</p>
+  const font = brand?.fontFamily ? `;font-family:${escapeHtml(brand.fontFamily)}` : "";
+  const footer = brand?.footer
+    ? `<p style="color:${MUTED};font-size:12px;margin-top:32px">${escapeHtml(brand.footer)}</p>`
+    : "";
+  const html = `<!doctype html><html><body style="margin:0;padding:32px;color:${TEXT};font-size:14px;line-height:1.5${font}">
+${logo}<p>${escapeHtml(content.intro)}</p>${button}<p style="color:${MUTED}">${escapeHtml(content.outro)}</p>${footer}
 </body></html>`;
   const text = [
     content.intro,
@@ -59,6 +67,7 @@ ${logo}<p>${escapeHtml(content.intro)}</p>${button}<p style="color:${MUTED}">${e
     content.outro,
     "",
     `— ${name}`,
+    ...(brand?.footer ? ["", brand.footer] : []),
   ].join("\n");
   return { to: content.to, subject: `${content.subject} — ${name}`, text, html };
 }

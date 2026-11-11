@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { type BrandFinding, runBrandCheck } from "../../src/tools/brand-check/check.ts";
+import { type BrandFinding, checkBrandConfig, runBrandCheck } from "../../src/tools/brand-check/check.ts";
 import { readFileSync } from "node:fs";
 
 const defaults = readFileSync("src/ui/styles/globals.css", "utf8");
@@ -98,5 +98,38 @@ describe("runBrandCheck", () => {
     const result = check(":root { --primary: oklch(0.5 0 0)");
     expect(result.exitCode).toBe(2);
     expect(result.findings[0]).toMatchObject({ severity: "error" });
+  });
+});
+
+describe("checkBrandConfig (feature 007)", () => {
+  const exists = (path: string) => path === "/brand/logo.svg";
+
+  it("passes a brand whose files, fonts, links and email color are all fine", () => {
+    const findings = checkBrandConfig({
+      brand: {
+        logo: { light: "/brand/logo.svg" },
+        fonts: { sans: "Inter" },
+        links: { docs: "https://docs.example.com", support: "/support" },
+        email: { color: "#1d4ed8" },
+      },
+      css: ":root { --font-sans: Inter, sans-serif; }",
+      exists,
+    });
+    expect(findings).toEqual([]);
+  });
+
+  it("reports a missing file, an unset font variable, a bad link and an email color white text can't read", () => {
+    const findings = checkBrandConfig({
+      brand: {
+        favicon: "/brand/favicon.svg",
+        fonts: { mono: "JetBrains Mono" },
+        links: { terms: "http://example.com/terms" },
+        email: { color: "#fde047" },
+      },
+      css: "",
+      exists,
+    });
+    expect(findings.map((finding) => finding.severity)).toEqual(["error", "warning", "error", "error"]);
+    expect(findings.map((finding) => finding.message).join(" ")).toMatch(/favicon[^]*--font-mono[^]*terms[^]*#fde047/);
   });
 });

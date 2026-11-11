@@ -55,7 +55,7 @@ type AdminScreen = { capabilities: string[]; render(org: OrgRef, internals: Cons
 export const ADMIN_SCREENS: Record<string, AdminScreen> = {
   general: {
     capabilities: ["platform:org:delete", "platform:role:grant-any"],
-    render: () => <OrgSettingsScreen />,
+    render: (_org, internals) => <OrgSettingsScreen customization={internals.brand.orgCustomization === true} />,
   },
   "org/users": {
     capabilities: ["platform:user:manage", "platform:role:assign", "platform:team:read"],

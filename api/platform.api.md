@@ -400,8 +400,10 @@ export function OrgDeletionScreen(props: DirectoryScreenProps & {
     authBasePath?: string;
 }): JSX.Element;
 
-// @public (undocumented)
-export function OrgSettingsScreen(props?: DirectoryScreenProps): JSX.Element;
+// @public
+export function OrgSettingsScreen(props?: DirectoryScreenProps & {
+    customization?: boolean;
+}): JSX.Element;
 
 // @public (undocumented)
 export function OrgSwitcher(props: OrgSwitcherProps): JSX.Element;

@@ -1,4 +1,4 @@
-import { evaluatePairs } from "./contrast.ts";
+import { contrastRatio, evaluatePairs } from "./contrast.ts";
 import { parseThemeCss } from "./parse.ts";
 import { CONTRAST_PAIRS, TOKEN_NAMES } from "./tokens.ts";
 
@@ -82,4 +82,69 @@ export function runBrandCheck({ css, defaults, allowContrastFailures = false }: 
     }
   }
   return { exitCode: contrastFailed && !allowContrastFailures ? 1 : 0, findings };
+}
+
+/** What checkBrandConfig reads: a brand's config (as defineBrand takes it) and where its public files live. */
+export type BrandConfigInput = {
+  brand: {
+    name?: string;
+    logo?: { light?: string; dark?: string; mark?: string };
+    favicon?: string;
+    fonts?: { sans?: string; mono?: string };
+    email?: { color?: string };
+    links?: Record<string, string | undefined>;
+  };
+  /** The brand's theme CSS, where `--font-sans` and `--font-mono` should be set for the fonts it names. */
+  css: string;
+  /** Whether a public path such as "/brand/logo.svg" exists. Absolute URLs aren't checked. */
+  exists(path: string): boolean;
+};
+
+/** Feature 007's brand fields (contracts/brand.md, "core-platform brand check"). */
+export function checkBrandConfig({ brand, css, exists }: BrandConfigInput): BrandFinding[] {
+  const findings: BrandFinding[] = [];
+  const files = [
+    ["favicon", brand.favicon],
+    ["light logo", brand.logo?.light],
+    ["dark logo", brand.logo?.dark],
+    ["mark", brand.logo?.mark],
+  ] as const;
+  for (const [label, path] of files) {
+    if (path?.startsWith("/") && !exists(path)) {
+      findings.push({ severity: "error", message: `The ${label} ${path} isn't in the public folder.` });
+    }
+  }
+  for (const [kind, name] of Object.entries(brand.fonts ?? {})) {
+    if (name && !new RegExp(`--font-${kind}\\s*:`).test(css)) {
+      findings.push({
+        severity: "warning",
+        message: `The brand names the ${kind} font "${name}", but its CSS doesn't set --font-${kind}; load it with next/font.`,
+      });
+    }
+  }
+  for (const [key, href] of Object.entries(brand.links ?? {})) {
+    if (!href) continue;
+    let valid = href.startsWith("/") && !href.startsWith("//");
+    if (!valid) {
+      try {
+        valid = new URL(href).protocol === "https:";
+      } catch {
+        valid = false;
+      }
+    }
+    if (!valid) findings.push({ severity: "error", message: `The ${key} link ${href} isn't an https: URL or a path.` });
+  }
+  const color = brand.email?.color;
+  if (color) {
+    const ratio = contrastRatio("#ffffff", color);
+    if (ratio === null || ratio < 4.5) {
+      findings.push({
+        severity: "error",
+        message: `The email color ${color} gives white text a contrast of ${ratio === null ? "unreadable" : ratio.toFixed(2)}, and needs 4.5.`,
+        ratio,
+        minimum: 4.5,
+      });
+    }
+  }
+  return findings;
 }

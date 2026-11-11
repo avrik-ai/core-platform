@@ -37,6 +37,8 @@ export type DirectoryInternals = {
   invitationPath: string;
   /** Feature 007: slugs that would shadow the console's own addresses. */
   reservedSlugs: { org: ReadonlySet<string>; app: ReadonlySet<string> };
+  /** Feature 007: org accent colors are allowed, checked against these backgrounds. */
+  orgCustomization: { backgrounds: { light: string; dark: string } } | null;
   routes: AuthzRoute[];
 };
 

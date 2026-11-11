@@ -288,6 +288,10 @@ function matchIdentity(path: string[]): RouteMatch | null {
 /** Which route an address is, by its path segments. It doesn't check access: resolveRequest does. */
 export function matchRoute(table: RouteTable, path: string[]): RouteMatch {
   if (path.length === 0) return { kind: "root" };
+  // Feature 005's screens and emails link a scheduled deletion as /orgs/{id}/deletion.
+  if (path.length === 3 && path[0] === "orgs" && path[2] === "deletion") {
+    return { kind: "org-deletion", org: path[1] as string };
+  }
   const identity = matchIdentity(path);
   if (identity) return identity;
   const [org, second, ...rest] = path as [string, string | undefined, ...string[]];

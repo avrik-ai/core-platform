@@ -42,7 +42,7 @@ import {
   userOf,
 } from "./common";
 import type { CorePlatformDirectory } from "./create-directory";
-import { invitationEmail } from "./emails";
+import { invitationEmail, orgEmailBrand } from "./emails";
 import { type DirectoryInternals, directoryInternalsOf } from "./internals";
 import { createHash, randomBytes } from "node:crypto";
 
@@ -167,12 +167,16 @@ async function sendEmails(
   created: Created[],
   inviter: { name: string | null; message: string | null },
 ) {
-  const [org] = await internals.db.select({ name: orgs.name }).from(orgs).where(eq(orgs.id, orgId));
+  const [org] = await internals.db
+    .select({ name: orgs.name, accentColor: orgs.accentColor })
+    .from(orgs)
+    .where(eq(orgs.id, orgId));
+  const brand = orgEmailBrand(internals.environment.brand, internals.orgCustomization, org?.accentColor);
   const failed = new Set<string>();
   for (const invite of created) {
     try {
       await internals.environment.mailer.send(
-        invitationEmail(internals.environment.brand, {
+        invitationEmail(brand, {
           to: invite.email,
           url: linkFor(internals, invite.token),
           orgName: org?.name ?? "your org",

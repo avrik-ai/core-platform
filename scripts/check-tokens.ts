@@ -77,6 +77,7 @@ const EXCLUDED = [
   /^src\/tools\//,
   /^src\/server\/auth\/emails\.ts$/,
   /^src\/server\/console\/brand\.ts$/,
+  /^src\/server\/directory\/accent\.ts$/,
   /^app\/_brands\//,
   /^app\/globals\.css$/,
   /^examples\/(?:[^/]+\/)*brand(?:\.ts|\/)/,

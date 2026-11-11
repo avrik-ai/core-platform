@@ -9,12 +9,14 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
 import { exampleBrand } from "./brand";
+import { secondBrand } from "./brand/second";
 import { exampleModules } from "./modules";
 
 const databaseUrl = process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/core_platform";
 
 export const cp = createConsole({
-  brand: exampleBrand,
+  // CONSOLE_BRAND=second runs the console in a second brand, for the brand tests (tasks.md T061).
+  brand: process.env.CONSOLE_BRAND === "second" ? secondBrand : exampleBrand,
   landing: () => import("./landing"),
   modules: exampleModules,
   database: drizzle(new pg.Pool({ connectionString: databaseUrl })),

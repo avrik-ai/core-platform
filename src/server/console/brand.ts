@@ -11,9 +11,16 @@ import type { Module } from "../../platform/module/define-module";
 import type { Brand } from "../../ui/brand/define-brand";
 import type { BrandEmailOptions } from "../auth/emails";
 
-/** Feature 003's email options from the console's brand. Completed by task T062. */
-export function brandEmailOptions(brand: Brand, _baseURL: string): BrandEmailOptions {
-  return { name: brand.name };
+/** Feature 003's email options from the console's brand (contracts/brand.md, "Where each element appears"). */
+export function brandEmailOptions(brand: Brand, baseURL: string): BrandEmailOptions {
+  const logo = brand.logo?.light;
+  return {
+    name: brand.email?.fromName ?? brand.name,
+    ...(brand.email?.color ? { primaryColor: brand.email.color } : {}),
+    ...(brand.email?.footer ? { footer: brand.email.footer } : {}),
+    ...(brand.fonts?.sans ? { fontFamily: `"${brand.fonts.sans}", system-ui, sans-serif` } : {}),
+    ...(logo ? { logoUrl: new URL(logo, baseURL).toString() } : {}),
+  };
 }
 
 /** The platform's default sidebar backgrounds (the --sidebar tokens), for checking accents when a brand sets none. */

@@ -11,6 +11,7 @@ import type { CorePlatformAuth } from "../auth/create-auth";
 import { internalsOf } from "../auth/internals";
 import type { CorePlatformAuthz } from "../authz/create-authz";
 import { authzInternalsOf, matchRoute } from "../authz/internals";
+import { ACCENT_BACKGROUNDS } from "./accent";
 import { type AppModuleInfo, type DirectoryInternals, registerDirectory, registerForAuth } from "./internals";
 import { invitationSignUpCheck } from "./invitations";
 import { registerRoutes } from "./routes";
@@ -53,6 +54,11 @@ export type CorePlatformDirectoryOptions = {
    * without it, every valid slug is accepted.
    */
   reservedSlugs?: { org?: readonly string[]; app?: readonly string[] };
+  /**
+   * Lets org admins set an accent color (feature 007, FR-031), checked against these backgrounds. createConsole sets
+   * it when the brand allows org customization; without it, an accent color is refused.
+   */
+  orgCustomization?: { backgrounds?: { light?: string; dark?: string } };
 };
 
 export type CorePlatformDirectory = {
@@ -137,6 +143,14 @@ export function createCorePlatformDirectory(
     modules,
     allowOrgCreation: options.orgs?.allowCreation === true,
     invitationPath: options.paths?.invitation ?? "/invite",
+    orgCustomization: options.orgCustomization
+      ? {
+          backgrounds: {
+            light: options.orgCustomization.backgrounds?.light ?? ACCENT_BACKGROUNDS.light,
+            dark: options.orgCustomization.backgrounds?.dark ?? ACCENT_BACKGROUNDS.dark,
+          },
+        }
+      : null,
     reservedSlugs: {
       org: new Set(options.reservedSlugs?.org ?? []),
       app: new Set(options.reservedSlugs?.app ?? []),

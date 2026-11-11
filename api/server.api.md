@@ -173,6 +173,8 @@ export type BrandEmailOptions = {
     name?: string;
     logoUrl?: string;
     primaryColor?: string;
+    footer?: string;
+    fontFamily?: string;
 };
 
 // @public (undocumented)
@@ -202,6 +204,7 @@ type Console_2 = {
     directory: CorePlatformDirectory;
     RootLayout: (props: {
         children: ReactNode;
+        className?: string;
     }) => Promise<ReactNode>;
     ShellLayout: (props: {
         children: ReactNode;
@@ -351,6 +354,12 @@ export type CorePlatformDirectoryOptions = {
     reservedSlugs?: {
         org?: readonly string[];
         app?: readonly string[];
+    };
+    orgCustomization?: {
+        backgrounds?: {
+            light?: string;
+            dark?: string;
+        };
     };
 };
 
@@ -814,6 +823,7 @@ export type OrgSettings = {
     logo: string | null;
     timezone: string | null;
     locale: string | null;
+    accentColor: string | null;
     base: string;
 };
 
@@ -1298,8 +1308,8 @@ export function updateTeam(access: Access, input: z.input<typeof updateInput_3>)
 // types/server/console/create-console.d.ts:27:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:29:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:31:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:52:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:72:5 - (ae-forgotten-export) The symbol "ConsoleRoute" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:54:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:74:5 - (ae-forgotten-export) The symbol "ConsoleRoute" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

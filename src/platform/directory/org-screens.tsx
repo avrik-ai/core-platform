@@ -47,6 +47,7 @@ type OrgSettings = {
   logo: string | null;
   timezone: string | null;
   locale: string | null;
+  accentColor?: string | null;
   base: string;
 };
 
@@ -152,13 +153,23 @@ function OwnershipDialog(props: { open: boolean; onOpenChange: (open: boolean) =
   );
 }
 
-export function OrgSettingsScreen(props: DirectoryScreenProps = {}) {
+/**
+ * Admin › General. With `customization` (feature 007, FR-031: the console's brand allows org customization), it also
+ * edits the org's accent color, which the server checks for contrast.
+ */
+export function OrgSettingsScreen(props: DirectoryScreenProps & { customization?: boolean } = {}) {
   const api = useDirectoryApi(props.apiBase);
   const { can } = useAccess();
   const settings = useLoad(() => api<OrgSettings>("/org/settings"), []);
   const [current, setCurrent] = useState<OrgSettings | null>(null);
   const shown = current ?? settings.data ?? null;
-  const [form, setForm] = useState<{ name: string; slug: string; timezone: string; locale: string } | null>(null);
+  const [form, setForm] = useState<{
+    name: string;
+    slug: string;
+    timezone: string;
+    locale: string;
+    accent: string;
+  } | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -168,7 +179,13 @@ export function OrgSettingsScreen(props: DirectoryScreenProps = {}) {
 
   useEffect(() => {
     if (shown && !form)
-      setForm({ name: shown.name, slug: shown.slug, timezone: shown.timezone ?? "", locale: shown.locale ?? "" });
+      setForm({
+        name: shown.name,
+        slug: shown.slug,
+        timezone: shown.timezone ?? "",
+        locale: shown.locale ?? "",
+        accent: shown.accentColor ?? "",
+      });
   }, [shown, form]);
 
   if (settings.status === "loading" && !settings.data) return <Loading label="Loading the organization" />;
@@ -188,6 +205,7 @@ export function OrgSettingsScreen(props: DirectoryScreenProps = {}) {
           slug: form.slug,
           timezone: form.timezone || null,
           locale: form.locale || null,
+          ...(props.customization ? { accentColor: form.accent.trim() || null } : {}),
           base: shown.base,
         },
       });
@@ -315,6 +333,29 @@ export function OrgSettingsScreen(props: DirectoryScreenProps = {}) {
                   ))}
                 </NativeSelect>
               </Field>
+              {props.customization ? (
+                <Field>
+                  <FieldLabel htmlFor="org-accent">Accent color</FieldLabel>
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="bg-primary size-8 shrink-0 rounded-md border"
+                      style={/^#[0-9a-fA-F]{6}$/.test(form.accent) ? { background: form.accent } : undefined}
+                    />
+                    <Input
+                      id="org-accent"
+                      placeholder="#rrggbb"
+                      maxLength={7}
+                      value={form.accent}
+                      onChange={(e) => setForm({ ...form, accent: e.target.value })}
+                    />
+                  </div>
+                  <FieldDescription>
+                    Used for buttons and highlights for your members in light mode. Leave it empty for the product's
+                    color.
+                  </FieldDescription>
+                </Field>
+              ) : null}
             </FieldGroup>
             <Problems title="The changes weren't saved" items={problems} />
             {saved ? (

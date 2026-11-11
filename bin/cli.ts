@@ -5,16 +5,16 @@
 
 import { AUTH_USAGE, isAuthCommand } from "../src/tools/auth-usage.ts";
 import { AUTHZ_USAGE, isAuthzCommand } from "../src/tools/authz-usage.ts";
-import { runBrandCheck } from "../src/tools/brand-check/check.ts";
+import { checkBrandConfig, runBrandCheck } from "../src/tools/brand-check/check.ts";
 import { DB_USAGE, EXIT_CODES } from "../src/tools/db-usage.ts";
 import { DIRECTORY_USAGE, isDirectoryCommand } from "../src/tools/directory-usage.ts";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 declare const __DEFAULT_THEME_CSS__: string | undefined;
 
 const USAGE = `Usage:
-${["core-platform brand check <file> [--allow-contrast-failures]", DB_USAGE, AUTH_USAGE, AUTHZ_USAGE, DIRECTORY_USAGE].join("\n")}`;
+${["core-platform brand check <file> [--allow-contrast-failures] [--config <brand.json> [--public <dir>]]", DB_USAGE, AUTH_USAGE, AUTHZ_USAGE, DIRECTORY_USAGE].join("\n")}`;
 
 /** Shipped in the package at <package root>/src/db/migrations, one level up from both bin/ and dist/. */
 const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../src/db/migrations");
@@ -26,7 +26,13 @@ function defaultThemeCss() {
 
 function brandCheck(args: string[]): number {
   const allowContrastFailures = args.includes("--allow-contrast-failures");
-  const file = args.find((arg) => !arg.startsWith("--"));
+  const configAt = args.indexOf("--config");
+  const config = configAt >= 0 ? args[configAt + 1] : undefined;
+  const publicAt = args.indexOf("--public");
+  const publicDir = publicAt >= 0 ? args[publicAt + 1] : "public";
+  const file = args.find(
+    (arg, index) => !arg.startsWith("--") && args[index - 1] !== "--config" && args[index - 1] !== "--public",
+  );
   if (!file) {
     console.error(USAGE);
     return 2;
@@ -38,7 +44,25 @@ function brandCheck(args: string[]): number {
     console.error(`Could not read ${file}`);
     return 2;
   }
-  const { exitCode, findings } = runBrandCheck({ css, defaults: defaultThemeCss(), allowContrastFailures });
+  const result = runBrandCheck({ css, defaults: defaultThemeCss(), allowContrastFailures });
+  const findings = [...result.findings];
+  let exitCode = result.exitCode;
+  if (config) {
+    // Feature 007: the brand's other fields, from a JSON copy of what defineBrand takes.
+    try {
+      const brand = JSON.parse(readFileSync(config, "utf8"));
+      const more = checkBrandConfig({
+        brand,
+        css,
+        exists: (path) => existsSync(resolve(publicDir ?? "public", `.${path}`)),
+      });
+      findings.push(...more);
+      if (more.some((finding) => finding.severity === "error") && exitCode === 0) exitCode = 1;
+    } catch {
+      console.error(`Could not read ${config}`);
+      return 2;
+    }
+  }
   for (const finding of findings) {
     const write = finding.severity === "error" ? console.error : console.log;
     write(`${finding.severity}: ${finding.message}`);
