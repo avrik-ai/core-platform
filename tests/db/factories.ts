@@ -89,9 +89,11 @@ export function factories(database: () => TestDatabase) {
         id: newId(),
         org_id: orgId,
         service_account_id: serviceAccountId,
-        name: "Ingest",
+        name: unique("Ingest"),
         key_prefix: `acp_${newId().slice(-10)}`,
         key_hash: `hash:${newId()}${newId()}`,
+        // Service account keys expire within a year (feature 008, FR-004).
+        ...(serviceAccountId ? { expires_at: new Date(Date.now() + 30 * 86_400_000) } : {}),
         ...row,
       }),
     audit: (row: Row = {}) =>

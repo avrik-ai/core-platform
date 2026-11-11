@@ -76,7 +76,7 @@ func TestSendsTheRequestAndReadsTheAnswer(t *testing.T) {
 func TestMapsRefusals(t *testing.T) {
 	notFound, _ := server(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"error":"not_found"}`))
+		_, _ = w.Write([]byte(`{"error":"not_found","message":"Not found."}`))
 	})
 	_, err := New(notFound.URL, token("t")).Access(context.Background(), Request{AccountID: "a"})
 	if !errors.Is(err, ErrNotFound) {
@@ -90,6 +90,24 @@ func TestMapsRefusals(t *testing.T) {
 	var problem *UnavailableError
 	if !errors.As(err, &problem) || problem.Message != "AWS refused access to this role." {
 		t.Fatalf("want UnavailableError, got %v", err)
+	}
+	limited, _ := server(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "12")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":"rate_limited","message":"Too many requests.","retryAfter":12}`))
+	})
+	_, err = New(limited.URL, token("t")).Access(context.Background(), Request{AccountID: "a"})
+	var refused *APIError
+	if !errors.As(err, &refused) || refused.Status != 429 || refused.Code != "rate_limited" || refused.RetryAfter != 12 {
+		t.Fatalf("want a rate_limited APIError, got %v", err)
+	}
+	unauthenticated, _ := server(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":"unauthenticated","message":"Sign in, or send a valid API key or token."}`))
+	})
+	_, err = New(unauthenticated.URL, token("t")).Access(context.Background(), Request{AccountID: "a"})
+	if !errors.As(err, &refused) || refused.Code != "unauthenticated" || refused.Message == "" {
+		t.Fatalf("want an unauthenticated APIError, got %v", err)
 	}
 }
 

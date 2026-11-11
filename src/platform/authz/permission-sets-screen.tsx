@@ -681,10 +681,13 @@ export function PermissionSetsScreen(props: ScreenProps = {}) {
   const api = useApi(props.apiBase);
   const { can } = useAccess();
   const [kind, setKind] = useState<"role" | "guardrail">("role");
-  const sets = useLoad(() => api<SetSummary[]>(`/permission-sets?kind=${kind}`), [kind]);
+  const sets = useLoad(
+    () => api<{ items: SetSummary[] }>(`/permission-sets?kind=${kind}`).then((page) => page.items),
+    [kind],
+  );
   const definition = useLoad(() => api<Definition>("/definition"), []);
   const directory = useLoad(() => api<Directory>("/directory"), []);
-  const roles = useLoad(() => api<Role[]>("/roles"), []);
+  const roles = useLoad(() => api<{ items: Role[] }>("/roles").then((page) => page.items), []);
   const [editing, setEditing] = useState<{ id: string | null } | null>(
     props.initial?.permissionSetId ? { id: props.initial.permissionSetId } : null,
   );

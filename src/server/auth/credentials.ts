@@ -12,6 +12,8 @@ import { apiKeys, serviceAccounts } from "../../db/schema/access";
 import { apps } from "../../db/schema/apps";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { orgDomains } from "../../db/schema/sso";
+import { consumeKeyRate } from "../keys/rate";
+import type { RequestIdentity } from "./identity";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 
 const LOWER = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -69,6 +71,8 @@ export async function orgRequiresSso(db: CorePlatformDatabase, orgId: string): P
 
 export type VerifiedCredential = {
   keyId: string;
+  keyName: string;
+  keyPrefix: string;
   via: "api_key" | "personal_token";
   orgId: string;
   appId: string | null;
@@ -144,10 +148,33 @@ export async function verifyCredential(db: CorePlatformDatabase, value: string):
   }
   return {
     keyId: key.id,
+    keyName: key.name,
+    keyPrefix: key.keyPrefix,
     via: key.userId ? "personal_token" : "api_key",
     orgId: key.orgId,
     appId: key.appId,
     principal,
+  };
+}
+
+/**
+ * authenticateRequest's resolver for `Bearer acp_…`: the key's identity, or null. A service account key counts against
+ * its request limit, and throws RateLimitedError over it, before anything is authorized (feature 008, FR-013a).
+ * Personal tokens aren't limited.
+ */
+export async function resolveKeyIdentity(db: CorePlatformDatabase, value: string): Promise<RequestIdentity | null> {
+  const credential = await verifyCredential(db, value);
+  if (!credential) return null;
+  if (credential.principal.type === "service_account") await consumeKeyRate(db, credential.keyId);
+  return {
+    principal: credential.principal,
+    orgId: credential.orgId,
+    appId: credential.appId,
+    via: credential.via,
+    credentialId: credential.keyId,
+    ...(credential.principal.type === "service_account"
+      ? { credentialLabel: { name: credential.keyName, prefix: credential.keyPrefix } }
+      : {}),
   };
 }
 

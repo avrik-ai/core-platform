@@ -90,7 +90,7 @@ const listInput = z.object({
 });
 
 export type CloudAccountList = {
-  accounts: CloudAccountSummary[];
+  items: CloudAccountSummary[];
   /** Unfinished connections, on the first page, for org-wide readers. */
   pending: CloudConnectionSummary[];
   next: string | null;
@@ -159,7 +159,7 @@ export async function listCloudAccounts(
   }
   await checkStale(internals, orgId);
   return {
-    accounts: await summaries(internals.db, page),
+    items: await summaries(internals.db, page),
     pending,
     next: rows.length > size && last ? encodeCursor([last.name.toLowerCase(), last.id]) : null,
     canManage,

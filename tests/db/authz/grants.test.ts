@@ -69,6 +69,24 @@ describe("granting and lockout", () => {
     ).toBe("not-found");
   });
 
+  it("lets an App Admin make someone else App Admin of the same App (feature 008)", async () => {
+    const { org, appA, member } = await orgWithOwner();
+    const admin = await member();
+    await assign({ org: org.id, role: builtInRole("platform:app-admin"), user: admin.id, app: appA.id });
+    const teammate = await member();
+    const access = asUser(setup.authz, admin, org.id);
+    // App Admin's actions that also apply to the Org grant nothing on the Org when assigned for one App.
+    expect(
+      await outcome(
+        assignRole(access, {
+          roleId: builtInRole("platform:app-admin"),
+          principal: user(teammate.id),
+          appId: String(appA.id),
+        }),
+      ),
+    ).toBe("ok");
+  });
+
   it("refuses a User Admin assigning Org Owner to anyone, naming what's missing", async () => {
     const { org, member } = await orgWithOwner();
     const admin = await member();

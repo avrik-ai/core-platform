@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import type { CorePlatformDatabase } from "../../../src/db/migrate.ts";
 import { defineModule, type Module } from "../../../src/platform/module/define-module.ts";
+import { simulatedAwsProvider } from "../../../src/server/cloud/providers/simulated.ts";
 import { type Console, createConsole } from "../../../src/server/console/create-console.ts";
 import { consoleInternalsOf } from "../../../src/server/console/internals.ts";
 import { resolveFor } from "../../../src/server/console/resolve.ts";
@@ -47,7 +48,11 @@ export function testModules(): Module[] {
 
 export type TestConsole = { cp: Console; mail: ReturnType<typeof memoryMailer>; database: TestDatabase };
 
-export function createTestConsole(database: TestDatabase, modules: Module[] = testModules()): TestConsole {
+export function createTestConsole(
+  database: TestDatabase,
+  modules: Module[] = testModules(),
+  options: { cloud?: boolean } = {},
+): TestConsole {
   const mail = memoryMailer();
   const cp = createConsole({
     brand: defineBrand({ name: "Test Console" }),
@@ -55,6 +60,7 @@ export function createTestConsole(database: TestDatabase, modules: Module[] = te
     modules,
     database: database.db as unknown as CorePlatformDatabase,
     auth: { baseURL: BASE_URL, secret: TEST_SECRET, mailer: mail, selfSignUp: true },
+    ...(options.cloud ? { cloud: { providers: [simulatedAwsProvider()] } } : {}),
   });
   return { cp, mail, database };
 }

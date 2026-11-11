@@ -222,3 +222,154 @@ export async function connectThroughScreen(
   await sheet.getByLabel("Role ARN").fill(`arn:aws:iam::${input.account}:role/${input.role ?? "avrik-access"}`);
   await sheet.getByRole("button", { name: "Connect", exact: true }).click();
 }
+
+/** Seeds a service account for the org, or for one App (008), and returns its id. */
+export async function seedServiceAccount(orgId: string, name: string, appId?: string): Promise<string> {
+  const [account] = await sql<{ id: string }>(
+    `insert into core_platform.service_accounts (id, org_id, name, description, app_id)
+     values (gen_random_uuid(), $1, $2, $3, $4) returning id`,
+    [orgId, name, `Seeded for the end-to-end tests: ${name}`, appId ?? null],
+  );
+  return String(account?.id);
+}
+
+/** Gives a service account a built-in role, for the whole org or one App (008). */
+export async function assignServiceAccountRole(orgId: string, accountId: string, builtinKey: string, appId?: string) {
+  await sql(
+    `insert into core_platform.role_assignments (id, org_id, role_id, principal_type, service_account_id, app_id)
+     select gen_random_uuid(), $1, r.id, 'service_account', $2, $4 from core_platform.roles r where r.builtin_key = $3`,
+    [orgId, accountId, builtinKey, appId ?? null],
+  );
+}
+
+/**
+ * The service accounts demo (008 T027): an org service account, one in Sales and one in a second App, Support, with
+ * roles. Returns their ids and Support's.
+ */
+export async function seedServiceAccounts(orgId: string, salesId: string) {
+  const supportId = await createApp(orgId, "Support");
+  const pipeline = await seedServiceAccount(orgId, "Org pipeline");
+  const salesAgent = await seedServiceAccount(orgId, "Sales agent", salesId);
+  const supportBot = await seedServiceAccount(orgId, "Support bot", supportId);
+  await assignServiceAccountRole(orgId, pipeline, "platform:auditor");
+  await assignServiceAccountRole(orgId, salesAgent, "demo:viewer", salesId);
+  await assignServiceAccountRole(orgId, supportBot, "demo:viewer", supportId);
+  return { supportId, pipeline, salesAgent, supportBot };
+}
+
+/** Calls the versioned API with a key, as an agent or pipeline would (008), from the test rather than the browser. */
+export async function withKey(key: string, path: string, init: { method?: string; body?: unknown } = {}) {
+  const base = String(test.info().project.use.baseURL);
+  return fetch(new URL(`/api/core-platform/v1${path}`, base), {
+    method: init.method ?? "GET",
+    headers: {
+      authorization: `Bearer ${key}`,
+      ...(init.body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+  });
+}
+
+/** Signs out, then signs in as someone else with the org current. */
+export async function switchTo(page: Page, email: string, orgName: string) {
+  await page.context().clearCookies();
+  await page.goto("/sign-in");
+  await signIn(page, email);
+  await expect(page).not.toHaveURL(/sign-in/);
+  await chooseOrg(page, orgName);
+}
+
+/**
+ * The audit log demo (008 T039): records in the last hour for the org, among them a person since removed (their
+ * records keep the email recorded), a list-page decision with two items, a service account named `=1+1` (a CSV
+ * formula), and a denial in a second App, Support. Returns the removed person and Support's id.
+ */
+export async function seedAuditActivity(orgId: string, salesId: string) {
+  const formerEmail = uniqueEmail("former-admin");
+  const [former] = await sql<{ id: string }>(
+    `insert into core_platform.users (id, email, name, removed_at)
+     values (gen_random_uuid(), $1, 'Former Admin', now()) returning id`,
+    [formerEmail],
+  );
+  const supportId = await createApp(orgId, "Support");
+  const record = (values: unknown[]) =>
+    sql(
+      `insert into core_platform.audit_log
+         (id, at, org_id, app_id, kind, actor_type, actor_id, actor_label, action, resource_type, resource_id,
+          decision, source, details)
+       values (gen_random_uuid(), now() - make_interval(mins => $1::int), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+          $13::jsonb)`,
+      values,
+    );
+  const formerId = String(former?.id);
+  await record([
+    60,
+    orgId,
+    null,
+    "admin_change",
+    "user",
+    formerId,
+    formerEmail,
+    "platform:team:created",
+    "platform::Team",
+    "00000000-0000-4000-8000-000000000001",
+    null,
+    "console",
+    JSON.stringify({ name: "Launch team", after: { name: "Launch team", description: null } }),
+  ]);
+  await record([
+    40,
+    orgId,
+    salesId,
+    "authorization",
+    "service_account",
+    "00000000-0000-4000-8000-0000000000aa",
+    "=1+1",
+    "demo:project:read",
+    null,
+    null,
+    "allow",
+    "api",
+    JSON.stringify({
+      items: [
+        { action: "demo:project:read", resourceType: "demo::Project", resourceId: "p-1", allowed: true, policies: [] },
+        { action: "demo:project:read", resourceType: "demo::Project", resourceId: "p-2", allowed: false, policies: [] },
+      ],
+    }),
+  ]);
+  await record([
+    20,
+    orgId,
+    salesId,
+    "authorization",
+    "user",
+    formerId,
+    formerEmail,
+    "demo:project:delete",
+    "demo::Project",
+    "p-9",
+    "deny",
+    "console",
+    JSON.stringify({
+      reasons: [
+        { policy: "seeded", kind: "rule", role: "Demo Viewer", permissionSet: "Demo Viewer", rule: "View projects" },
+      ],
+    }),
+  ]);
+  await record([
+    10,
+    orgId,
+    supportId,
+    "authorization",
+    "user",
+    formerId,
+    formerEmail,
+    "demo:project:read",
+    "demo::Project",
+    "support-secret-project",
+    "deny",
+    "console",
+    JSON.stringify({}),
+  ]);
+  return { formerEmail, formerId, supportId };
+}

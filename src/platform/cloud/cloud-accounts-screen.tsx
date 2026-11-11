@@ -22,7 +22,7 @@ import {
   type DataTableColumn,
 } from "../../ui/index";
 import { useLoad } from "../authz/api";
-import { messagesOf, useDirectoryApi } from "../directory/api";
+import { DirectoryError, messagesOf, useDirectoryApi } from "../directory/api";
 import { LoadError, Loading, Nothing, Problems } from "../directory/parts";
 import { AccountSheet } from "./account-sheet";
 import { ConnectSheet, type ConnectStart } from "./connect-sheet";
@@ -46,9 +46,19 @@ export type CloudAccountsScreenProps = {
   setupHref?: string;
 };
 
+const NOT_AVAILABLE = "not-available";
+
 export function CloudAccountsScreen(props: CloudAccountsScreenProps = {}) {
   const api = useDirectoryApi(props.apiBase);
-  const list = useLoad(() => api<CloudAccountList>("/cloud/accounts?limit=100"), []);
+  const list = useLoad(
+    () =>
+      api<CloudAccountList>("/cloud/accounts?limit=100").catch((error: unknown) => {
+        // A 404 is "no access here", the same as a missing page (constitution Principle II); it's shown as such.
+        if (error instanceof DirectoryError && error.body.status === 404) throw new Error(NOT_AVAILABLE);
+        throw error;
+      }),
+    [],
+  );
   const canManage = list.data?.canManage === true;
   const apps = useLoad(
     () =>
@@ -62,7 +72,7 @@ export function CloudAccountsScreen(props: CloudAccountsScreenProps = {}) {
   const [connecting, setConnecting] = useState<{ resume?: CloudConnectionSetup; start?: ConnectStart } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
-  const notFound = list.status === "error" && /isn't available/.test(list.error ?? "");
+  const notFound = list.status === "error" && list.error === NOT_AVAILABLE;
 
   async function act(connection: CloudConnection, action: "continue" | "restart" | "delete") {
     setProblems([]);
@@ -239,19 +249,19 @@ export function CloudAccountsScreen(props: CloudAccountsScreenProps = {}) {
             />
           </section>
         ) : null}
-        {list.data && list.data.accounts.length === 0 ? (
+        {list.data && list.data.items.length === 0 ? (
           <Nothing title="No cloud accounts yet">
             {canManage
               ? "Connect an AWS account so products can work in it."
               : "Ask a cloud admin to connect an account for your App."}
           </Nothing>
         ) : null}
-        {list.data && list.data.accounts.length > 0 ? (
+        {list.data && list.data.items.length > 0 ? (
           <DataTable
             caption="Cloud accounts"
             columns={columns}
             getRowId={(account) => account.id}
-            rows={list.data.accounts}
+            rows={list.data.items}
             emptyMessage="No cloud accounts match."
           />
         ) : null}

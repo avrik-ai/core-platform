@@ -38,13 +38,13 @@ describe("the menus (contracts/shell.md)", () => {
       ["Organization", "Users", "org/users", "platform:user:manage", true],
       ["Organization", "Teams", "org/teams", "platform:team:manage", true],
       ["Organization", "Apps", "org/apps", "platform:app:manage", true],
-      ["Organization", "Service accounts and API keys", "org/service-accounts", "platform:apikey:manage", false],
+      ["Organization", "Service accounts and API keys", "org/service-accounts", "platform:apikey:manage", true],
       ["Security", "Roles", "security/roles", "platform:role:read", true],
       ["Security", "Policies", "security/policies", "platform:policy:manage", true],
       ["Security", "Policy simulator", "security/simulator", "platform:policy:read", true],
       ["Security", "Single sign-on and SCIM", "security/sso", "platform:sso:manage", true],
       ["Security", "Authentication", "security/authentication", "platform:auth:manage", false],
-      ["Security", "Audit log", "security/audit", "platform:audit:read", false],
+      ["Security", "Audit log", "security/audit", "platform:audit:read", true],
       ["Cloud Settings", "Cloud accounts", "cloud/accounts", "platform:cloudaccount:read", true],
       ["Cloud Settings", "Connection setup", "cloud/setup", "platform:cloudaccount:manage", true],
     ]);
@@ -68,7 +68,8 @@ describe("matchRoute (research R4)", () => {
     expect(at("/demo/settings/profile")).toMatchObject({ kind: "settings", org: "demo", item: { path: "profile" } });
     expect(at("/demo/admin/org/users")).toMatchObject({ kind: "admin", item: { action: "platform:user:manage" } });
     expect(at("/demo/admin/general")).toMatchObject({ kind: "admin", item: { label: "General" } });
-    expect(at("/demo/admin/security/audit")).toEqual({ kind: "not-found" });
+    expect(at("/demo/admin/security/audit")).toMatchObject({ kind: "admin", item: { label: "Audit log" } });
+    expect(at("/demo/admin/general/license")).toEqual({ kind: "not-found" });
     expect(at("/demo/settings/nope")).toEqual({ kind: "not-found" });
   });
 
@@ -162,7 +163,8 @@ describe("buildRouteTable", () => {
       }),
     );
     expect(routes.filter((route) => route.kind === "settings")).toHaveLength(6);
-    expect(routes.some((route) => route.address === "/{org}/admin/security/audit")).toBe(false);
+    expect(routes.some((route) => route.address === "/{org}/admin/security/audit")).toBe(true);
+    expect(routes.some((route) => route.address === "/{org}/admin/general/license")).toBe(false);
   });
 
   it("refuses two modules with the same id", () => {

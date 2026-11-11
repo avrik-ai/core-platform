@@ -22,6 +22,7 @@
     "./platform": "./src/platform/index.ts",
     "./server": "./src/server/index.ts",
     "./db": "./src/db/index.ts",
+    "./api": "./src/api/index.ts",
     "./package.json": "./package.json"
   },
   "files": ["src", "!src/tools", "!src/ui/catalog", "dist", "COMPONENTS.md", "THIRD_PARTY_NOTICES.md"],
@@ -36,12 +37,14 @@
     "console:start": "next start examples/console -p 3000",
     "build": "node scripts/check-tokens.ts && next build",
     "start": "next start",
-    "check": "biome check . && tsc --noEmit && node scripts/check-tokens.ts && node scripts/check-playground.ts && node scripts/check-catalog.ts && node scripts/generate-components-doc.ts --check && node scripts/generate-ui-barrel.ts --check && node scripts/check-public-api.ts && node scripts/check-migrations.ts",
+    "check": "biome check . && tsc --noEmit && node scripts/check-licenses.ts && tsx --conditions=react-server scripts/generate-openapi.ts --check && node scripts/check-tokens.ts && node scripts/check-playground.ts && node scripts/check-catalog.ts && node scripts/generate-components-doc.ts --check && node scripts/generate-ui-barrel.ts --check && node scripts/check-public-api.ts && node scripts/check-migrations.ts",
     "check:tokens": "node scripts/check-tokens.ts",
     "check:catalog": "node scripts/check-catalog.ts",
     "check:playground": "node scripts/check-playground.ts",
     "check:package": "node scripts/check-package.ts",
+    "check:licenses": "node scripts/check-licenses.ts",
     "check:api": "node scripts/check-public-api.ts",
+    "api:generate": "tsx --conditions=react-server scripts/generate-openapi.ts",
     "api:update": "node scripts/check-public-api.ts --update",
     "core-platform": "tsx --conditions=react-server bin/cli.ts",
     "example:migrate": "tsx examples/modules/notes/migrate.ts",
@@ -56,6 +59,7 @@
     "test:contrast": "vitest run tests/unit/default-theme-contrast.test.ts",
     "test:consumer": "node scripts/test-consumer.ts",
     "ci:local": "node scripts/ci-local.ts",
+    "release": "node scripts/release.ts",
     "prepack": "node scripts/prepack.ts",
     "changeset": "changeset",
     "check:migrations": "node scripts/check-migrations.ts"
@@ -91,6 +95,7 @@
     "jose": "^6.2.16",
     "lucide-react": "^1.68.0",
     "next-themes": "^0.4.6",
+    "openapi-fetch": "0.17.0",
     "radix-ui": "^1.8.1",
     "react-day-picker": "^10.0.2",
     "react-resizable-panels": "^4.18.0",
@@ -136,6 +141,7 @@
     "msw": "^3.0.4",
     "next": "^16.4.5",
     "oauth2-mock-server": "^9.3.0",
+    "openapi-typescript": "7.13.0",
     "pg": "^8.23.1",
     "postcss": "^8.5.32",
     "publint": "^0.3.25",
@@ -144,11 +150,13 @@
     "react-hook-form": "^7.91.0",
     "samlify": "^2.15.1",
     "simple-icons": "^16.36.0",
+    "spdx-satisfies": "6.0.0",
     "tailwindcss": "^4.1.5",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "verdaccio": "^7.1.0",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "zod-openapi": "6.0.2"
   },
   "peerDependenciesMeta": {
     "@aws-sdk/client-iam": {

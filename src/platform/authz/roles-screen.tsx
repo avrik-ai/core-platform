@@ -46,15 +46,7 @@ import {
   SheetTitle,
 } from "../../ui/index";
 import { useAccess } from "./access-provider";
-import {
-  AuthzApiError,
-  type Directory,
-  PRINCIPAL_LABELS,
-  type PrincipalRef,
-  type ScreenProps,
-  useApi,
-  useLoad,
-} from "./api";
+import { type Directory, PRINCIPAL_LABELS, type PrincipalRef, type ScreenProps, useApi, useLoad } from "./api";
 import { LoadError, Loading, Nothing, PrincipalPicker, Problems, ScopePicker } from "./parts";
 
 type Role = {
@@ -78,30 +70,51 @@ type SetSummary = { id: string; name: string; kind: "role" | "guardrail"; builtI
 const SCOPES: Record<Role["scope"], string> = { org: "Whole org", app: "Whole org or one App", app_only: "One App" };
 
 function messageOf(error: unknown): string[] {
-  if (error instanceof AuthzApiError) {
-    if (error.body.missing?.length) return [`${error.message}`];
-    return error.body.problems ?? [error.message];
+  // The authorization client's errors, or the directory client's when another screen reuses the dialog.
+  const body = (error as { body?: { missing?: unknown[]; problems?: string[] } } | null)?.body;
+  if (error instanceof Error && body) {
+    if (body.missing?.length) return [`${error.message}`];
+    return body.problems?.length ? body.problems : [error.message];
   }
   return [error instanceof Error ? error.message : String(error)];
 }
 
-function AssignDialog(props: {
-  role: Role;
-  directory: Directory;
-  api: ReturnType<typeof useApi>;
+type AssignableRole = { id: string; name: string; scope: "org" | "app" | "app_only" };
+
+/**
+ * The assignment dialog: one role for one principal, for the whole org or one App. Either the role or the principal is
+ * fixed (a role's sheet, or a service account's Roles tab, feature 008), and `appId` fixes where it applies.
+ */
+export function AssignRoleDialog(props: {
+  title: string;
+  description: string;
+  /** The role, fixed; otherwise one of `roles` is chosen. */
+  role?: AssignableRole;
+  roles?: AssignableRole[];
+  /** The principal, fixed; otherwise one from `directory` is chosen. */
+  principal?: PrincipalRef;
+  directory?: Directory;
+  apps: { id: string; name: string }[];
+  /** Fixes where the role applies, such as an App service account's App. */
+  appId?: string;
+  assign: (input: { roleId: string; principal: PrincipalRef; appId: string | null }) => Promise<unknown>;
   onDone: () => void;
   onClose: () => void;
 }) {
-  const { role, directory } = props;
-  const [principal, setPrincipal] = useState<PrincipalRef | null>(null);
-  const [appId, setAppId] = useState<string | null>(null);
+  const [roleId, setRoleId] = useState(props.role?.id ?? "");
+  const [principal, setPrincipal] = useState<PrincipalRef | null>(props.principal ?? null);
+  const [appId, setAppId] = useState<string | null>(props.appId ?? null);
   const [problems, setProblems] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const choices = (props.roles ?? []).filter((option) => !props.appId || option.scope !== "org");
+  const role = props.role ?? choices.find((option) => option.id === roleId);
+  const apps = props.appId ? props.apps.filter((app) => app.id === props.appId) : props.apps;
   async function submit() {
+    if (!role || !principal) return;
     setSaving(true);
     setProblems([]);
     try {
-      await props.api("/assignments", { json: { roleId: role.id, principal, appId } });
+      await props.assign({ roleId: role.id, principal, appId });
       props.onDone();
     } catch (error) {
       setProblems(messageOf(error));
@@ -113,26 +126,55 @@ function AssignDialog(props: {
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{`Assign ${role.name}`}</DialogTitle>
-          <DialogDescription>
-            Give this role to a user, team or service account, for the whole org or one App.
-          </DialogDescription>
+          <DialogTitle>{props.title}</DialogTitle>
+          <DialogDescription>{props.description}</DialogDescription>
         </DialogHeader>
         <FieldGroup>
-          <PrincipalPicker
-            id="assign-principal"
-            directory={directory}
-            value={principal}
-            onChange={setPrincipal}
-            label="Who"
-          />
-          <ScopePicker
-            id="assign-scope"
-            apps={directory.apps}
-            value={appId}
-            onChange={setAppId}
-            allowOrg={role.scope !== "app_only"}
-          />
+          {props.role ? null : (
+            <Field>
+              <FieldLabel htmlFor="assign-role">Role</FieldLabel>
+              <NativeSelect
+                id="assign-role"
+                value={roleId}
+                onChange={(event) => {
+                  setRoleId(event.target.value);
+                  const next = choices.find((option) => option.id === event.target.value);
+                  if (!props.appId && next?.scope === "org") setAppId(null);
+                  if (!props.appId && next?.scope === "app_only" && !appId) setAppId(apps[0]?.id ?? null);
+                }}
+              >
+                <NativeSelectOption value="">Choose…</NativeSelectOption>
+                {choices.map((option) => (
+                  <NativeSelectOption key={option.id} value={option.id}>
+                    {option.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+          )}
+          {props.principal || !props.directory ? null : (
+            <PrincipalPicker
+              id="assign-principal"
+              directory={props.directory}
+              value={principal}
+              onChange={setPrincipal}
+              label="Who"
+            />
+          )}
+          {props.appId ? (
+            <Field>
+              <FieldLabel htmlFor="assign-scope">Where</FieldLabel>
+              <Input id="assign-scope" readOnly value={`App ${apps[0]?.name ?? ""}`} />
+            </Field>
+          ) : (
+            <ScopePicker
+              id="assign-scope"
+              apps={apps}
+              value={appId}
+              onChange={setAppId}
+              allowOrg={role?.scope !== "app_only"}
+            />
+          )}
         </FieldGroup>
         <Problems title="This assignment couldn't be made" items={problems} />
         <DialogFooter>
@@ -142,7 +184,11 @@ function AssignDialog(props: {
           <Button
             onClick={submit}
             disabled={
-              !principal || saving || (role.scope === "app_only" && !appId) || (role.scope === "org" && Boolean(appId))
+              !role ||
+              !principal ||
+              saving ||
+              (role.scope === "app_only" && !appId) ||
+              (role.scope === "org" && Boolean(appId))
             }
           >
             Assign
@@ -162,7 +208,10 @@ function RoleSheet(props: {
 }) {
   const { can } = useAccess();
   const { role } = props;
-  const assignments = useLoad(() => props.api<{ items: Assignment[] }>(`/assignments?role=${role.id}`), [role.id]);
+  const assignments = useLoad(
+    () => props.api<{ items: Assignment[] }>(`/assignments?role=${role.id}&limit=100`),
+    [role.id],
+  );
   const [assigning, setAssigning] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   async function unassign(id: string) {
@@ -241,10 +290,13 @@ function RoleSheet(props: {
           </section>
         </div>
         {assigning ? (
-          <AssignDialog
+          <AssignRoleDialog
+            title={`Assign ${role.name}`}
+            description="Give this role to a user, team or service account, for the whole org or one App."
             role={role}
             directory={props.directory}
-            api={props.api}
+            apps={props.directory.apps}
+            assign={(input) => props.api("/assignments", { json: input })}
             onClose={() => setAssigning(false)}
             onDone={() => {
               setAssigning(false);
@@ -345,12 +397,12 @@ function RoleForm(props: {
 export function RolesScreen(props: ScreenProps = {}) {
   const api = useApi(props.apiBase);
   const { can } = useAccess();
-  const roles = useLoad(() => api<Role[]>("/roles"), []);
+  const roles = useLoad(() => api<{ items: Role[] }>("/roles").then((page) => page.items), []);
   const directory = useLoad(() => api<Directory>("/directory"), []);
   const sets = useLoad(
     () =>
       can("platform:policy:read")
-        ? api<SetSummary[]>("/permission-sets?kind=role")
+        ? api<{ items: SetSummary[] }>("/permission-sets?kind=role").then((page) => page.items)
         : Promise.resolve([] as SetSummary[]),
     [],
   );

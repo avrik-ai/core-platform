@@ -1,0 +1,28 @@
+/**
+ * The product's console (docs/console.md): its brand, landing page and modules. Every other file in this folder
+ * re-exports what createConsole returns. The notes module stands in for the product's own module.
+ */
+import "server-only";
+
+import { consoleMailer, createConsole } from "@avrik/core-platform/server";
+import { drizzle } from "drizzle-orm/node-postgres";
+import pg from "pg";
+
+import { productBrand } from "./brand";
+import { notesModule } from "./modules/notes";
+import { setting } from "./settings";
+
+export const cp = createConsole({
+  brand: productBrand,
+  landing: () => import("./landing"),
+  modules: [notesModule],
+  database: drizzle(new pg.Pool({ connectionString: setting("DATABASE_URL") })),
+  auth: {
+    baseURL: setting("CORE_PLATFORM_BASE_URL"),
+    secret: setting("CORE_PLATFORM_AUTH_SECRET"),
+    // Sign-in links are printed to the console's log. Use sesMailer() in production (docs/directory.md).
+    mailer: consoleMailer(),
+  },
+  // Top-level folders in public/.
+  reservedPaths: ["brand"],
+});

@@ -3,9 +3,9 @@
     {
       "alg": "EdDSA",
       "crv": "Ed25519",
-      "x": "ljxFVNuf_ZnkgVxF-h0Hqpj1IDgWyhExe8aukMuHXcQ",
+      "x": "zrjzjA7s51_Nn8JzgLF6gXfnG_SGKQhkZtr1WR8boUk",
       "kty": "OKP",
-      "kid": "01a2ce54-e580-73f3-b2b4-e8065c32b6df"
+      "kid": "01a2ce54-e580-7501-8336-f366eaae5ee7"
     }
   ]
 }

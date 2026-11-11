@@ -7,12 +7,9 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
  * access and Organization. They follow the template's account settings layout: a card per section with a form. Each
  * acts only on the signed-in person's own records.
  */
-import { CopyIcon, MoreHorizontalIcon } from "lucide-react";
+import { MoreHorizontalIcon } from "lucide-react";
 
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
   Avatar,
   AvatarFallback,
   AvatarImage,
@@ -45,6 +42,7 @@ import {
   NativeSelectOption,
 } from "../../ui/index";
 import { useLoad } from "../authz/api";
+import { ShowOnceSecret } from "../shared/show-once-secret";
 import { type DirectoryScreenProps, formatDate, messagesOf, useDirectoryApi } from "./api";
 import { LANGUAGES, languageName, useZones } from "./org-screens";
 import { LoadError, Loading, Nothing, Problems } from "./parts";
@@ -574,25 +572,7 @@ export function PersonalTokensScreen(props: SettingsProps = {}) {
     >
       <div className="flex flex-col gap-3">
         {shown ? (
-          <Alert>
-            <AlertTitle>Copy your token now</AlertTitle>
-            <AlertDescription className="flex flex-col gap-2">
-              <span>It won't be shown again.</span>
-              <span className="flex items-center gap-2">
-                <code className="bg-muted rounded px-2 py-1 text-xs break-all" data-testid="new-token">
-                  {shown}
-                </code>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Copy the token"
-                  onClick={() => void navigator.clipboard?.writeText(shown)}
-                >
-                  <CopyIcon />
-                </Button>
-              </span>
-            </AlertDescription>
-          </Alert>
+          <ShowOnceSecret secret={shown} label="the token" title="Copy your token now" secretTestId="new-token" />
         ) : null}
         <div>
           <Button size="sm" onClick={() => setCreating(true)}>

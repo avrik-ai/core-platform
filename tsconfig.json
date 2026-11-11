@@ -24,9 +24,10 @@
       "@avrik/core-platform/ui": ["./src/ui/index.ts"],
       "@avrik/core-platform/platform": ["./src/platform/index.ts"],
       "@avrik/core-platform/server": ["./src/server/index.ts"],
+      "@avrik/core-platform/api": ["./src/api/index.ts"],
       "@avrik/core-platform/db": ["./src/db/index.ts"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
-  "exclude": ["node_modules", "tests/consumer"]
+  "exclude": ["node_modules", "tests/consumer", "examples/product"]
 }

@@ -492,4 +492,65 @@ export const SCENARIOS: Scenario[] = [
       ],
     }),
   ),
+  {
+    name: "service accounts and the audit log per App (feature 008)",
+    covers: ["app-role"],
+    sets: {
+      appAdmin: {
+        rules: [
+          rule({ module: "platform", resourceType: "App", actions: ["platform:apikey:manage", "platform:audit:read"] }),
+        ],
+      },
+      auditor: { rules: [rule({ module: "platform", resourceType: "Org", actions: ["platform:audit:read"] })] },
+    },
+    roles: { appAdmin: ["appAdmin"], auditor: ["auditor"] },
+    assignments: [
+      { role: "appAdmin", user: "u1", app: "a" },
+      { role: "auditor", user: "u2" },
+    ],
+    requests: [
+      {
+        name: "an App-level manager manages keys in its App",
+        principal: "user:u1",
+        action: "platform:apikey:manage",
+        resource: { type: "App", id: "a", app: "a" },
+        expect: "allow",
+      },
+      {
+        name: "an App-level manager doesn't manage another App's keys",
+        principal: "user:u1",
+        action: "platform:apikey:manage",
+        resource: { type: "App", id: "b", app: "b" },
+        expect: "deny",
+      },
+      {
+        name: "an App-level manager doesn't manage org service accounts",
+        principal: "user:u1",
+        action: "platform:apikey:manage",
+        resource: { type: "Org" },
+        expect: "deny",
+      },
+      {
+        name: "an App-level reader reads its App's audit records",
+        principal: "user:u1",
+        action: "platform:audit:read",
+        resource: { type: "App", id: "a", app: "a" },
+        expect: "allow",
+      },
+      {
+        name: "an App-level reader doesn't read the whole org's",
+        principal: "user:u1",
+        action: "platform:audit:read",
+        resource: { type: "Org" },
+        expect: "deny",
+      },
+      {
+        name: "an org-wide auditor reads the whole org's",
+        principal: "user:u2",
+        action: "platform:audit:read",
+        resource: { type: "Org" },
+        expect: "allow",
+      },
+    ],
+  },
 ];

@@ -49,6 +49,14 @@ export type AppSwitcherProps = {
     manageHref?: string;
 };
 
+// @public (undocumented)
+export function AuditLogScreen(props?: AuditLogScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type AuditLogScreenProps = {
+    apiBase?: string;
+};
+
 // @public
 export type AuthScreenPaths = {
     signIn: string;
@@ -500,6 +508,17 @@ export function ResetPasswordScreen(props: AuthScreenProps): JSX.Element;
 
 // @public (undocumented)
 export function RolesScreen(props?: AuthzScreenProps): JSX.Element;
+
+// @public (undocumented)
+export function ServiceAccountsScreen(props?: ServiceAccountsScreenProps): JSX.Element;
+
+// @public (undocumented)
+export type ServiceAccountsScreenProps = {
+    apiBase?: string;
+    paths?: {
+        apps?: string;
+    };
+};
 
 // @public
 export function SignInScreen(props: SignInScreenProps): JSX.Element;

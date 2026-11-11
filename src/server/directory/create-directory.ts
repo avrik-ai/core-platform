@@ -7,10 +7,11 @@ import "server-only";
 
 import { z } from "zod";
 
+import { mountRoutes } from "../api/mount";
 import type { CorePlatformAuth } from "../auth/create-auth";
 import { internalsOf } from "../auth/internals";
 import type { CorePlatformAuthz } from "../authz/create-authz";
-import { authzInternalsOf, matchRoute } from "../authz/internals";
+import { authzInternalsOf } from "../authz/internals";
 import { ACCENT_BACKGROUNDS } from "./accent";
 import { type AppModuleInfo, type DirectoryInternals, registerDirectory, registerForAuth } from "./internals";
 import { invitationSignUpCheck } from "./invitations";
@@ -232,24 +233,12 @@ export function createCorePlatformDirectory(
   registerRoutes(internals, directory);
   auth003.parts.signUpChecks.push(invitationSignUpCheck(internals));
 
-  const prefix = new URL("/api/core-platform/v1", auth003.environment.baseURL).pathname;
-  const handle = async (request: Request) => {
-    const path = new URL(request.url).pathname.slice(prefix.length) || "/";
-    const match = matchRoute(internals.routes, request.method, path);
-    if (match === "method") return Response.json({ error: "method_not_allowed" }, { status: 405 });
-    if (!match) return Response.json({ error: "not_found" }, { status: 404, headers: { "cache-control": "no-store" } });
-    try {
-      const response = await match.route.handle(request, match.params);
-      if (!response.headers.has("cache-control")) response.headers.set("cache-control", "no-store");
-      return response;
-    } catch (error) {
-      console.error("[core-platform] directory route failed", error);
-      return Response.json({ error: "internal" }, { status: 500, headers: { "cache-control": "no-store" } });
-    }
-  };
-  for (const group of GROUPS) {
-    auth003.parts.apiRoutes.push({ method: "*", path: group, handle });
-    auth003.parts.apiRoutes.push({ method: "*", path: `${group}/*`, handle });
-  }
+  mountRoutes(auth003.parts, {
+    baseURL: auth003.environment.baseURL,
+    groups: GROUPS,
+    routes: internals.routes,
+    tag: "directory",
+    label: "directory",
+  });
   return directory;
 }
