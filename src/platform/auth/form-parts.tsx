@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 
 import {
   Alert,
@@ -53,6 +53,20 @@ export function SuccessAlert({ title, children }: { title: string; children?: Re
       <AlertTitle>{title}</AlertTitle>
       {children && <AlertDescription>{children}</AlertDescription>}
     </Alert>
+  );
+}
+
+/** Says why the person landed here when their current org just stopped being reachable (feature 005, FR-025). */
+export function OrgUnavailableNotice() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    setShown(new URLSearchParams(window.location.search).get("notice") === "org-unavailable");
+  }, []);
+  if (!shown) return null;
+  return (
+    <SuccessAlert title="You no longer have access to that organization">
+      An administrator removed or suspended your membership, or the organization is being deleted.
+    </SuccessAlert>
   );
 }
 

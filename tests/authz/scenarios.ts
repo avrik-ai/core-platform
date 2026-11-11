@@ -30,6 +30,7 @@ export const COVERAGE = [
   "no-roles",
   "inactive-member",
   "other-app-request",
+  "module-off",
 ] as const;
 
 export type Coverage = (typeof COVERAGE)[number];
@@ -70,6 +71,8 @@ export type Scenario = {
   /** App keys in the org. Default ["a", "b"]. */
   apps?: string[];
   disabled?: { users?: string[]; apps?: string[]; teams?: string[]; serviceAccounts?: string[] };
+  /** App keys where the demo module is off (feature 005). Every other live App has it on. */
+  modulesOff?: string[];
   requests: ScenarioRequest[];
 };
 
@@ -404,6 +407,43 @@ export const SCENARIOS: Scenario[] = [
         action: "demo:project:read",
         resource: project("a"),
         expect: "deny",
+      },
+    ],
+  },
+  {
+    name: "modules in Apps",
+    covers: ["module-off"],
+    sets: {
+      reader: { rules: [rule({ actions: ["demo:project:read"] })] },
+      admin: { rules: [rule({ module: "platform", resourceType: "App", actions: ["platform:app:read"] })] },
+    },
+    roles: { reader: ["reader"], admin: ["admin"] },
+    assignments: [
+      { role: "reader", user: "u1" },
+      { role: "admin", user: "u1" },
+    ],
+    modulesOff: ["b"],
+    requests: [
+      {
+        name: "a module's action where it's on",
+        principal: "user:u1",
+        action: "demo:project:read",
+        resource: project("a"),
+        expect: "allow",
+      },
+      {
+        name: "a module's action where it's off",
+        principal: "user:u1",
+        action: "demo:project:read",
+        resource: project("b"),
+        expect: "not-found",
+      },
+      {
+        name: "platform actions aren't gated by modules",
+        principal: "user:u1",
+        action: "platform:app:read",
+        resource: { type: "App", id: "b", app: "b" },
+        expect: "allow",
       },
     ],
   },

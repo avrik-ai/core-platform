@@ -38,7 +38,8 @@ export function accountParts(environment: AuthEnvironment, parts: AuthParts) {
       requireEmailVerification: true,
       minPasswordLength: 12,
       maxPasswordLength: 128,
-      disableSignUp: !environment.selfSignUp,
+      // Sign-up is gated by the before hook below, so an invitation can allow it when self sign-up is off.
+      disableSignUp: false,
       resetPasswordTokenExpiresIn: 60 * 60,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url, token }: LinkData) => {
@@ -73,7 +74,17 @@ export function accountParts(environment: AuthEnvironment, parts: AuthParts) {
 
   parts.before.push(async (ctx) => {
     if (ctx.path === "/sign-up/email" && !environment.selfSignUp) {
-      throw new APIError("FORBIDDEN", { code: "SIGN_UP_DISABLED", message: "Sign-up needs an invitation." });
+      const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
+      let allowed = false;
+      for (const check of parts.signUpChecks) {
+        if (await check({ email, headers: ctx.headers })) {
+          allowed = true;
+          break;
+        }
+      }
+      if (!allowed) {
+        throw new APIError("FORBIDDEN", { code: "SIGN_UP_DISABLED", message: "Sign-up needs an invitation." });
+      }
     }
     if (ctx.path === "/change-email" && typeof ctx.body?.newEmail === "string") {
       const current = ctx.context.session?.user?.email as string | undefined;

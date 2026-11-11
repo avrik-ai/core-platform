@@ -71,6 +71,27 @@
       "when": 1794327799626,
       "tag": "0009_authz-triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794336280876,
+      "tag": "0010_directory",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794336315362,
+      "tag": "0011_directory-triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794339605360,
+      "tag": "0012_assignments-unique-per-org",
+      "breakpoints": true
     }
   ]
 }

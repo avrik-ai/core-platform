@@ -13,7 +13,14 @@ import type { ResourceRef } from "./declarations";
 import { decide, loadCedar } from "./engine";
 import type { AuthzInternals } from "./internals";
 import { authzInternalsOf } from "./internals";
-import { type Holding, type LocatedResource, loadRequest, locationProblem, type PrincipalRef } from "./loader";
+import {
+  type Holding,
+  type LocatedResource,
+  loadRequest,
+  locationProblem,
+  moduleProblem,
+  type PrincipalRef,
+} from "./loader";
 import { loadBundle, type OrgSnapshot, readVersions } from "./snapshot";
 import { summarizeRule } from "./summaries";
 
@@ -191,7 +198,7 @@ export async function decideOne(
     requestAppId: input.scope.appId ?? null,
     resource: located,
   };
-  const problem = locationProblem(current, located2);
+  const problem = locationProblem(current, located2) ?? moduleProblem(current, input.action, located.appId);
   if (problem) return denied([problem], true);
   const action = internals.definition.actions.get(input.action);
   const typeName = located.cedarType.split("::")[1] as string;

@@ -21,3 +21,8 @@ export const SERVICE_ACCOUNT_STATUSES = ["active", "disabled"] as const;
 export const AUDIT_KINDS = ["authorization", "admin_change", "authentication"] as const;
 export const AUDIT_ACTOR_TYPES = ["user", "service_account", "system"] as const;
 export const AUDIT_DECISIONS = ["allow", "deny"] as const;
+/** Uploaded pictures (feature 005, research R13). */
+export const IMAGE_KINDS = ["avatar", "org_logo"] as const;
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+/** Roles one invitation may carry (feature 005, data-model.md). */
+export const INVITATION_ROLE_LIMIT = 20;

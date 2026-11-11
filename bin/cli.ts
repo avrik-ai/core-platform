@@ -7,13 +7,14 @@ import { AUTH_USAGE, isAuthCommand } from "../src/tools/auth-usage.ts";
 import { AUTHZ_USAGE, isAuthzCommand } from "../src/tools/authz-usage.ts";
 import { runBrandCheck } from "../src/tools/brand-check/check.ts";
 import { DB_USAGE, EXIT_CODES } from "../src/tools/db-usage.ts";
+import { DIRECTORY_USAGE, isDirectoryCommand } from "../src/tools/directory-usage.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 declare const __DEFAULT_THEME_CSS__: string | undefined;
 
 const USAGE = `Usage:
-${["core-platform brand check <file> [--allow-contrast-failures]", DB_USAGE, AUTH_USAGE, AUTHZ_USAGE].join("\n")}`;
+${["core-platform brand check <file> [--allow-contrast-failures]", DB_USAGE, AUTH_USAGE, AUTHZ_USAGE, DIRECTORY_USAGE].join("\n")}`;
 
 /** Shipped in the package at <package root>/src/db/migrations, one level up from both bin/ and dist/. */
 const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../src/db/migrations");
@@ -94,6 +95,19 @@ async function main(args: string[]): Promise<number> {
       return EXIT_CODES.usage;
     }
     return runAuthzCommand(command, { log: console.log, error: console.error });
+  }
+  if (isDirectoryCommand(args)) {
+    if (args.includes("--help")) {
+      console.error(DIRECTORY_USAGE);
+      return EXIT_CODES.usage;
+    }
+    const { parseDirectoryArgs, runDirectoryCommand } = await import("../src/tools/directory-cli.ts");
+    const command = parseDirectoryArgs(args, process.env);
+    if ("error" in command) {
+      console.error(`${command.error}\n\n${DIRECTORY_USAGE}`);
+      return EXIT_CODES.usage;
+    }
+    return runDirectoryCommand(command, { log: console.log, error: console.error });
   }
   console.error(USAGE);
   return 2;

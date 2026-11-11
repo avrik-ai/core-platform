@@ -43,6 +43,8 @@ type DataTableBaseProps<TRow> = WidgetStateProps & {
   rowActions?: (row: TRow) => ReactNode;
   /** Product controls, shown next to search and the column controls. */
   toolbar?: ReactNode;
+  /** Hides the built-in search, for tables whose search runs on the server through `toolbar`. */
+  hideSearch?: boolean;
   /** Defaults to [25, 50, 100]. */
   pageSizes?: number[];
   labels?: Partial<WidgetLabels>;

@@ -2,7 +2,8 @@
  * The sample module (004 task T014): what a product module declares for authorization. The test app, the
  * authorization tests and the shared fixtures all use it.
  */
-import { defineModuleAuthorization } from "@avrik/core-platform/server";
+import { defineAppModule, defineModuleAuthorization } from "@avrik/core-platform/server";
+import { z } from "zod";
 
 export const demoModule = defineModuleAuthorization({
   id: "demo",
@@ -64,4 +65,38 @@ export const demoModule = defineModuleAuthorization({
       actions: ["demo:project:read", "demo:document:read"],
     },
   },
+});
+
+/** How the demo module appears in Apps (005 task T013): free, with a settings tab. */
+export const demoApp = defineAppModule({
+  id: "demo",
+  label: "Demo",
+  description: "Sample projects and documents.",
+  settings: {
+    label: "Demo",
+    schema: z.object({
+      defaultEnvironment: z.enum(["sandbox", "production"]).describe("Default environment"),
+      maxProjects: z.number().int().min(1).max(1000).describe("Most projects"),
+      notes: z.string().max(500).optional().describe("Notes"),
+    }),
+    defaults: { defaultEnvironment: "sandbox", maxProjects: 50 },
+  },
+});
+
+/** A paid module with no entitlement by default, to test the entitlement gate (FR-018). */
+export const paidModule = defineModuleAuthorization({
+  id: "paid",
+  version: "1.0.0",
+  label: "Paid",
+  resourceTypes: { Report: { label: "Report", description: "A paid report." } },
+  actions: {
+    "paid:report:read": { label: "View reports", description: "Open reports.", resourceType: "Report", level: "read" },
+  },
+});
+
+export const paidApp = defineAppModule({
+  id: "paid",
+  label: "Paid",
+  description: "A licensed module.",
+  license: { required: true },
 });

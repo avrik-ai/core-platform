@@ -60,6 +60,8 @@ export type AuthzBundle = {
   teams: Record<string, string[]>;
   /** Every App of the org, removed ones too. */
   apps: string[];
+  /** Each live App's enabled modules (feature 005, research R9). A module's actions are denied in other Apps. */
+  appModules: Record<string, string[]>;
   disabled: { users: string[]; apps: string[]; teams: string[]; serviceAccounts: string[] };
   /** The action hierarchy. */
   actions: { id: string; parents: string[] }[];
@@ -80,6 +82,7 @@ export type OrgSnapshot = {
   assignmentsByHolder: Map<string, BundleAssignment[]>;
   disabled: { users: Set<string>; apps: Set<string>; teams: Set<string>; serviceAccounts: Set<string> };
   apps: Set<string>;
+  appModules: Map<string, Set<string>>;
   actionParents: Map<string, string[]>;
 };
 
@@ -110,6 +113,7 @@ export function indexBundle(bundle: AuthzBundle): OrgSnapshot {
       serviceAccounts: new Set(bundle.disabled.serviceAccounts),
     },
     apps: new Set(bundle.apps),
+    appModules: new Map(Object.entries(bundle.appModules ?? {}).map(([app, modules]) => [app, new Set(modules)])),
     actionParents: new Map(bundle.actions.map((action) => [action.id, action.parents])),
   };
 }
@@ -199,7 +203,7 @@ export async function loadBundle(
     .from(teamMembers)
     .where(eq(teamMembers.orgId, orgId));
   const appRows = await db
-    .select({ id: apps.id, name: apps.name, removedAt: apps.removedAt })
+    .select({ id: apps.id, name: apps.name, removedAt: apps.removedAt, enabledModules: apps.enabledModules })
     .from(apps)
     .where(eq(apps.orgId, orgId));
   const disabledAccounts = await db
@@ -228,6 +232,12 @@ export async function loadBundle(
     assignments: [],
     teams: {},
     apps: appRows.map((row) => row.id).sort(),
+    appModules: Object.fromEntries(
+      appRows
+        .filter((row) => !row.removedAt)
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .map((row) => [row.id, [...row.enabledModules].sort()]),
+    ),
     disabled: {
       users: inactiveMembers.map((row) => row.userId).sort(),
       apps: appRows

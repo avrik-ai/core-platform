@@ -8,6 +8,13 @@ import type { NodePgClient } from 'drizzle-orm/node-postgres';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { z } from 'zod';
 
+// @public
+export function acceptInvitation(identity: RequestIdentity, directory: CorePlatformDirectory, token: string): Promise<{
+    orgId: string;
+    appId: string | null;
+    skippedRoles: number;
+}>;
+
 // @public (undocumented)
 export type Access = {
     identity: RequestIdentity;
@@ -28,6 +35,79 @@ export type ActionDeclaration = {
 
 // @public (undocumented)
 export type ActionLevel = "read" | "write" | "admin" | "owner";
+
+// Warning: (ae-forgotten-export) The symbol "membersInput" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function addTeamMembers(access: Access, input: z.input<typeof membersInput>): Promise<TeamDetail>;
+
+// @public (undocumented)
+export type AppMemberRow = {
+    principal: {
+        type: "user" | "team" | "service_account";
+        id: string;
+    };
+    name: string;
+    email?: string;
+    image: string | null;
+    roles: {
+        assignmentId: string;
+        roleId: string;
+        name: string;
+        scope: "app" | "org";
+    }[];
+};
+
+// @public (undocumented)
+export type AppModule = {
+    id: string;
+    label: string;
+    description: string;
+    license?: {
+        required: true;
+    };
+    settings?: {
+        label: string;
+        schema: z.ZodObject;
+        defaults: Record<string, unknown>;
+        visibility?: "managers" | "readers";
+    };
+};
+
+// @public
+export class AppModuleDeclarationError extends Error {
+    constructor(module: string, problem: string);
+}
+
+// @public (undocumented)
+export type AppModuleState = {
+    moduleId: string;
+    label: string;
+    description: string;
+    entitled: boolean;
+    enabled: boolean;
+    available: boolean;
+    hasSettings: boolean;
+};
+
+// @public (undocumented)
+export type AppModuleSummary = {
+    id: string;
+    label: string;
+    description: string;
+    licensed: boolean;
+    hasSettings: boolean;
+};
+
+// @public (undocumented)
+export type AppRow = {
+    id: string;
+    name: string;
+    slug: string;
+    description: string | null;
+    modules: string[];
+    base: string;
+};
 
 // @public (undocumented)
 export type AssignmentSummary = {
@@ -97,6 +177,11 @@ export type BuiltInRoleDeclaration = {
     scope?: "app" | "org" | "app_only";
     allExcept?: string[];
 };
+
+// @public
+export function cancelOrgDeletion(identity: RequestIdentity, directory: CorePlatformDirectory, input: {
+    orgId: string;
+}): Promise<void>;
 
 // @public (undocumented)
 export type Capabilities = {
@@ -179,15 +264,74 @@ export type CorePlatformAuthzOptions = {
 };
 
 // @public (undocumented)
+export type CorePlatformDirectory = {
+    auth: CorePlatformAuth;
+    authz: CorePlatformAuthz;
+    modules: AppModuleSummary[];
+};
+
+// @public (undocumented)
+export type CorePlatformDirectoryOptions = {
+    modules?: AppModule[];
+    orgs?: {
+        allowCreation?: boolean;
+    };
+    paths?: {
+        invitation?: string;
+    };
+};
+
+// Warning: (ae-forgotten-export) The symbol "createInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function createApp(access: Access, input: z.input<typeof createInput>): Promise<AppRow>;
+
+// @public (undocumented)
 export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePlatformAuth;
 
 // @public (undocumented)
 export function createCorePlatformAuthz(auth: CorePlatformAuth, options: CorePlatformAuthzOptions): CorePlatformAuthz;
 
+// @public (undocumented)
+export function createCorePlatformDirectory(authz: CorePlatformAuthz, options?: CorePlatformDirectoryOptions): CorePlatformDirectory;
+
+// Warning: (ae-forgotten-export) The symbol "tokenInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function createMyToken(identity: RequestIdentity, directory: CorePlatformDirectory, input: z.input<typeof tokenInput>): Promise<{
+    token: string;
+    row: {
+        id: string;
+        orgId: string;
+        appId: string | null;
+        name: string;
+        prefix: string;
+        expiresAt: Date | null;
+        lastUsedAt: Date | null;
+        revokedAt: Date | null;
+        createdAt: Date;
+    } | undefined;
+}>;
+
+// Warning: (ae-forgotten-export) The symbol "createInput_2" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function createOrg(identity: RequestIdentity, directory: CorePlatformDirectory, input: z.input<typeof createInput_2>): Promise<{
+    orgId: string;
+}>;
+
 // Warning: (ae-forgotten-export) The symbol "createRoleAs" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
 export const createRole: (access: Access, input: Parameters<typeof createRoleAs>[1]) => Promise<RoleSummary>;
+
+// Warning: (ae-forgotten-export) The symbol "createInput_3" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function createTeam(access: Access, input: z.input<typeof createInput_3>): Promise<TeamDetail>;
+
+// @public
+export function defineAppModule(declaration: AppModule): AppModule;
 
 // @public
 export function defineModuleAuthorization(declaration: ModuleAuthorization): ModuleAuthorization;
@@ -228,8 +372,48 @@ export type Explanation = {
 // @public
 export function getAccess(authz: object, scope?: RequestScope): Promise<Access>;
 
+// @public (undocumented)
+export function getApp(access: Access, input: {
+    id: string;
+}): Promise<AppRow>;
+
 // @public
 export function getEnabledProviders(auth: CorePlatformAuth): SocialProviderId[];
+
+// @public
+export function getInvitation(directory: CorePlatformDirectory, token: string): Promise<{
+    status: "invalid";
+    orgName?: undefined;
+    inviterName?: undefined;
+    email?: undefined;
+    requiresSso?: undefined;
+} | {
+    status: "pending";
+    orgName: string;
+    inviterName: string;
+    email: string;
+    requiresSso: boolean;
+}>;
+
+// @public (undocumented)
+export function getMember(access: Access, input: {
+    userId: string;
+}): Promise<MemberRow>;
+
+// @public
+export function getModuleSettings(access: Access, input: {
+    id: string;
+    moduleId: string;
+}): Promise<{
+    label: string;
+    jsonSchema: z.core.ZodStandardJSONSchemaPayload<z.ZodObject<z.core.$ZodLooseShape, z.core.$strip>>;
+    values: Record<string, unknown>;
+    base: string;
+    canEdit: boolean;
+}>;
+
+// @public (undocumented)
+export function getOrgSettings(access: Access): Promise<OrgSettings>;
 
 // @public (undocumented)
 export const getPermissionSet: (access: Access, input: {
@@ -238,14 +422,111 @@ export const getPermissionSet: (access: Access, input: {
 }) => Promise<PermissionSetDetail>;
 
 // @public (undocumented)
+export function getPreferences(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<Preferences>;
+
+// @public (undocumented)
+export function getProfile(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<Profile>;
+
+// @public (undocumented)
 export const getRole: (access: Access, input: {
     id: string;
 }) => Promise<RoleSummary>;
+
+// @public (undocumented)
+export function getTeam(access: Access, input: {
+    id: string;
+}): Promise<TeamDetail>;
 
 // Warning: (ae-forgotten-export) The symbol "guardrailSchema" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
 export type GuardrailSettings = z.infer<typeof guardrailSchema>;
+
+// @public (undocumented)
+export type Home = {
+    kind: "app";
+    appId: string;
+    slug: string;
+} | {
+    kind: "org";
+} | {
+    kind: "no-access";
+    admins: {
+        name: string;
+        image: string | null;
+    }[];
+};
+
+// @public
+export function homeFor(access: Access): Promise<Home>;
+
+// @public
+export function imageUrlFor(directory: CorePlatformDirectory, image: string | null): string | null;
+
+// Warning: (ae-forgotten-export) The symbol "inviteInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function inviteMembers(access: Access, input: z.input<typeof inviteInput>): Promise<InviteResult[]>;
+
+// @public (undocumented)
+export type InviteResult = {
+    email: string;
+    outcome: "invited" | "replaced" | "added-to-app" | "already-member" | "reactivate-first";
+    invitationId?: string;
+    emailFailed?: boolean;
+};
+
+// @public
+export function leaveOrg(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<void>;
+
+// @public
+export function listAppMembers(access: Access, input: {
+    id: string;
+    cursor?: string | null | undefined;
+    limit?: number | undefined;
+}): Promise<{
+    items: {
+        principal: {
+            type: "user" | "team" | "service_account";
+            id: string;
+        };
+        name: string;
+        email?: string;
+        image: string | null;
+        roles: {
+            assignmentId: string;
+            roleId: string;
+            name: string;
+            scope: "app" | "org";
+        }[];
+    }[];
+    next: string | null;
+}>;
+
+// @public (undocumented)
+export function listAppModules(access: Access, input: {
+    id: string;
+}): Promise<AppModuleState[]>;
+
+// @public
+export function listAppRoles(access: Access, input: {
+    id: string;
+}): Promise<{
+    id: string;
+    name: string;
+    scope: "app" | "org" | "app_only";
+    builtIn: boolean;
+}[]>;
+
+// @public
+export function listApps(access: Access, input?: {
+    q?: string | undefined;
+    cursor?: string | null | undefined;
+    limit?: number | undefined;
+}): Promise<{
+    items: AppRow[];
+    next: string | null;
+}>;
 
 // Warning: (ae-forgotten-export) The symbol "listAssignmentsAs" needs to be exported by the entry point index.d.ts
 //
@@ -254,6 +535,25 @@ export const listAssignments: (access: Access, input?: Parameters<typeof listAss
     items: AssignmentSummary[];
     next: string | null;
 }>;
+
+// Warning: (ae-forgotten-export) The symbol "listInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function listMembers(access: Access, input?: z.input<typeof listInput>): Promise<{
+    items: MemberRow[];
+    next: string | null;
+}>;
+
+// @public (undocumented)
+export function listMyTokens(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<PersonalTokenRow[]>;
+
+// @public
+export function listOrgModules(access: Access): Promise<{
+    moduleId: string;
+    label: string;
+    description: string;
+    entitled: boolean;
+}[]>;
 
 // @public (undocumented)
 export const listPermissionSets: (access: Access, input?: {
@@ -266,6 +566,16 @@ export const listRoles: (access: Access, input?: {
 }) => Promise<RoleSummary[]>;
 
 // @public (undocumented)
+export function listTeams(access: Access, input?: {
+    q?: string | undefined;
+    cursor?: string | null | undefined;
+    limit?: number | undefined;
+}): Promise<{
+    items: TeamRow[];
+    next: string | null;
+}>;
+
+// @public (undocumented)
 export type Mailer = {
     send(message: MailMessage): Promise<void>;
 };
@@ -276,6 +586,44 @@ export type MailMessage = {
     subject: string;
     text: string;
     html: string;
+};
+
+// @public (undocumented)
+export type MemberRole = {
+    roleId: string;
+    name: string;
+    appId: string | null;
+    appName: string | null;
+    via: "direct" | "team";
+    teamName?: string;
+};
+
+// @public (undocumented)
+export type MemberRow = {
+    kind: "member" | "invitation";
+    id: string;
+    name: string | null;
+    email: string;
+    image: string | null;
+    status: "active" | "suspended" | "invited" | "expired" | "email-failed";
+    teams: {
+        id: string;
+        name: string;
+    }[];
+    roles: MemberRole[];
+    managed: boolean;
+    lastActiveAt: string | null;
+    base: string;
+    invitation?: {
+        invitedBy: string | null;
+        sourceAppId: string | null;
+        expiresAt: string;
+        skippedRoles: {
+            roleId: string;
+            appId: string | null;
+            reason: string;
+        }[];
+    };
 };
 
 // @public (undocumented)
@@ -297,6 +645,98 @@ export type ModuleAuthorization = {
         id: string;
     }) => Promise<ResourceRef | null>;
 };
+
+// @public (undocumented)
+export type MyAccess = {
+    orgs: {
+        id: string;
+        name: string;
+    }[];
+    teams: {
+        id: string;
+        name: string;
+    }[];
+    apps: {
+        id: string;
+        name: string;
+    }[];
+    assignments: {
+        role: string;
+        appId: string | null;
+        appName: string | null;
+        via: string;
+    }[];
+    effective?: EffectivePermissions;
+};
+
+// @public
+export function myAccess(identity: RequestIdentity, directory: CorePlatformDirectory, input?: {
+    appId?: string | undefined;
+}): Promise<MyAccess>;
+
+// @public (undocumented)
+export type MyApp = {
+    id: string;
+    name: string;
+    slug: string;
+    lastUsed: boolean;
+};
+
+// @public
+export function myApps(access: Access): Promise<MyApp[]>;
+
+// @public (undocumented)
+export type MyOrg = {
+    id: string;
+    name: string;
+    slug: string;
+    logo: string | null;
+    current: boolean;
+    scheduledForDeletion: boolean;
+};
+
+// @public
+export function myOrgs(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<MyOrg[]>;
+
+// @public (undocumented)
+export const orgCreationAllowed: (directory: CorePlatformDirectory) => boolean;
+
+// @public
+export function orgDeletion(identity: RequestIdentity, directory: CorePlatformDirectory, input: {
+    orgId: string;
+}): Promise<{
+    id: string;
+    name: string;
+    restorableUntil: string;
+}>;
+
+// @public (undocumented)
+export type OrgSettings = {
+    id: string;
+    name: string;
+    slug: string;
+    logo: string | null;
+    timezone: string | null;
+    locale: string | null;
+    base: string;
+};
+
+// @public (undocumented)
+export type OrgView = {
+    id: string;
+    name: string;
+    slug: string;
+    logo: string | null;
+    licensedModules: {
+        moduleId: string;
+        label: string;
+        expiresAt: string | null;
+    }[];
+    requiresSso: boolean;
+};
+
+// @public
+export function orgView(identity: RequestIdentity, directory: CorePlatformDirectory): Promise<OrgView>;
 
 // @public
 export function paginateAuthorized<T>(input: {
@@ -381,6 +821,19 @@ export type PermissionSetVersionInfo = {
     rolledBackFrom: number | null;
 };
 
+// Warning: (ae-forgotten-export) The symbol "listPersonalTokens" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type PersonalTokenRow = Awaited<ReturnType<typeof listPersonalTokens>>[number];
+
+// @public (undocumented)
+export type Preferences = {
+    theme: "light" | "dark" | "system";
+    density: "compact" | "comfortable";
+    defaultOrgId: string | null;
+    defaultAppId: string | null;
+};
+
 // @public (undocumented)
 export const previewPermissionSet: (access: Access, input: PermissionSetDraft) => Promise<PermissionSetPreview>;
 
@@ -403,6 +856,36 @@ export type PrincipalRef = {
 };
 
 // @public (undocumented)
+export type Profile = {
+    id: string;
+    name: string;
+    email: string;
+    picture: string | null;
+    timezone: string | null;
+    locale: string | null;
+};
+
+// Warning: (ae-forgotten-export) The symbol "changeInput" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function reactivateMember(access: Access, input: z.input<typeof changeInput>): Promise<MemberRow>;
+
+// @public
+export function recordAppUsed(access: Access, input: {
+    appId: string;
+}): Promise<void>;
+
+// @public
+export function removeApp(access: Access, input: {
+    id: string;
+    confirmName: string;
+    base: string;
+}): Promise<void>;
+
+// @public (undocumented)
+export function removeMember(access: Access, input: z.input<typeof changeInput>): Promise<void>;
+
+// @public (undocumented)
 export const removePermissionSet: (access: Access, input: {
     id: string;
 }) => Promise<void>;
@@ -413,6 +896,18 @@ export const removeRole: (access: Access, input: {
     confirmAssignments: number;
 }) => Promise<void>;
 
+// @public
+export function removeTeam(access: Access, input: {
+    id: string;
+    base: string;
+}): Promise<void>;
+
+// @public (undocumented)
+export function removeTeamMember(access: Access, input: {
+    id: string;
+    userId: string;
+}): Promise<TeamDetail>;
+
 // @public (undocumented)
 export type RequestIdentity = {
     principal: Principal;
@@ -421,6 +916,7 @@ export type RequestIdentity = {
     via: "session" | "api_key" | "personal_token" | "token";
     sessionId?: string;
     ssoProviderId?: string;
+    orgUnavailable?: boolean;
 };
 
 // @public (undocumented)
@@ -436,10 +932,32 @@ export function requireAccess(authz: object, input: {
 } & RequestScope): Promise<Access>;
 
 // @public
+export function requireApp(directory: CorePlatformDirectory, input: {
+    app: string;
+    returnTo?: string;
+    home?: string;
+}): Promise<{
+    access: Access;
+    app: {
+        id: string;
+        name: string;
+        slug: string;
+    };
+}>;
+
+// @public
 export function requireSession(auth: CorePlatformAuth, options?: {
     requireOrg?: boolean;
     returnTo?: string;
 }): Promise<RequestIdentity>;
+
+// @public
+export function resendInvitation(access: Access, input: {
+    id: string;
+}): Promise<{
+    id: string;
+    emailFailed: boolean;
+}>;
 
 // @public
 export type ResourceRef = {
@@ -466,6 +984,16 @@ export type ResourceTypeDeclaration = {
 };
 
 // @public (undocumented)
+export function revokeInvitation(access: Access, input: {
+    id: string;
+}): Promise<void>;
+
+// @public (undocumented)
+export function revokeMyToken(identity: RequestIdentity, directory: CorePlatformDirectory, input: {
+    id: string;
+}): Promise<void>;
+
+// @public (undocumented)
 export type RoleSummary = {
     id: string;
     name: string;
@@ -487,10 +1015,95 @@ export const rollbackPermissionSet: (access: Access, input: {
     baseVersion: number;
 }) => Promise<PermissionSetDetail>;
 
+// @public
+export function rotateMyToken(identity: RequestIdentity, directory: CorePlatformDirectory, input: {
+    id: string;
+}): Promise<{
+    token: string;
+    row: {
+        id: string;
+        orgId: string;
+        appId: string | null;
+        name: string;
+        prefix: string;
+        expiresAt: Date | null;
+        lastUsedAt: Date | null;
+        revokedAt: Date | null;
+        createdAt: Date;
+    } | undefined;
+}>;
+
+// Warning: (ae-forgotten-export) The symbol "saveInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function saveModuleSettings(access: Access, input: z.input<typeof saveInput>): Promise<{
+    values: Record<string, unknown>;
+    base: string;
+}>;
+
 // @public (undocumented)
 export const savePermissionSet: (access: Access, input: PermissionSetDraft & {
     baseVersion: number | null;
 }) => Promise<PermissionSetDetail>;
+
+// @public
+export function scheduleOrgDeletion(access: Access, input: {
+    confirmName: string;
+}): Promise<{
+    restorableUntil: string;
+}>;
+
+// @public
+export function searchPeopleForApp(access: Access, input: {
+    id: string;
+    q: string;
+}): Promise<({
+    image: string | null;
+    id: string;
+    name: string;
+    email: string;
+    type: "user";
+} | {
+    type: "team" | "service_account";
+    id: string;
+    name: string;
+    email: null;
+    image: null;
+})[]>;
+
+// @public
+export type SesClient = {
+    send(command: unknown): Promise<unknown>;
+};
+
+// @public (undocumented)
+export function sesMailer(options: SesMailerOptions): Mailer;
+
+// @public (undocumented)
+export type SesMailerOptions = {
+    from: string;
+    region?: string;
+    client?: SesClient;
+    configurationSet?: string;
+};
+
+// @public
+export function setModuleEnabled(access: Access, input: {
+    id: string;
+    moduleId: string;
+    enabled: boolean;
+}): Promise<AppModuleState>;
+
+// @public
+export function setOrgLogo(access: Access, input: {
+    image: Uint8Array | null;
+    base: string;
+}): Promise<OrgSettings>;
+
+// @public
+export function setProfilePicture(identity: RequestIdentity, directory: CorePlatformDirectory, input: {
+    image: Uint8Array | null;
+}): Promise<Profile>;
 
 // @public
 export function simulate(access: Access, input: {
@@ -502,11 +1115,41 @@ export function simulate(access: Access, input: {
 // @public (undocumented)
 export type SocialProviderId = "google" | "github" | "microsoft";
 
+// @public (undocumented)
+export function suspendMember(access: Access, input: z.input<typeof changeInput>): Promise<MemberRow>;
+
 // @public
 export function switchOrg(auth: CorePlatformAuth, sessionId: string, orgId: string): Promise<SwitchOrgResult>;
 
 // @public (undocumented)
 export type SwitchOrgResult = "ok" | "not-found" | "sso-required";
+
+// @public (undocumented)
+export type TeamDetail = TeamRow & {
+    people: {
+        id: string;
+        name: string;
+        email: string;
+        image: string | null;
+    }[];
+    roles: {
+        assignmentId: string;
+        roleId: string;
+        name: string;
+        appId: string | null;
+        appName: string | null;
+    }[];
+};
+
+// @public (undocumented)
+export type TeamRow = {
+    id: string;
+    name: string;
+    description: string | null;
+    members: number;
+    managed: boolean;
+    base: string;
+};
 
 // @public (undocumented)
 export const unassignRole: (access: Access, input: {
@@ -516,10 +1159,35 @@ export const unassignRole: (access: Access, input: {
 // @public
 export function unauthenticated(): Response;
 
+// Warning: (ae-forgotten-export) The symbol "updateInput" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function updateApp(access: Access, input: z.input<typeof updateInput>): Promise<AppRow>;
+
+// Warning: (ae-forgotten-export) The symbol "updateInput_2" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function updateOrgSettings(access: Access, input: z.input<typeof updateInput_2>): Promise<OrgSettings>;
+
+// Warning: (ae-forgotten-export) The symbol "preferencesInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function updatePreferences(identity: RequestIdentity, directory: CorePlatformDirectory, input: z.input<typeof preferencesInput>): Promise<Preferences>;
+
+// Warning: (ae-forgotten-export) The symbol "profileInput" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function updateProfile(identity: RequestIdentity, directory: CorePlatformDirectory, input: z.input<typeof profileInput>): Promise<Profile>;
+
 // Warning: (ae-forgotten-export) The symbol "updateRoleAs" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
 export const updateRole: (access: Access, input: Parameters<typeof updateRoleAs>[1]) => Promise<RoleSummary>;
+
+// Warning: (ae-forgotten-export) The symbol "updateInput_3" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export function updateTeam(access: Access, input: z.input<typeof updateInput_3>): Promise<TeamDetail>;
 
 // Warnings were encountered during analysis:
 //

@@ -1,0 +1,64 @@
+/**
+ * State shared by feature 005's modules. Products only see the CorePlatformDirectory object; these internals are
+ * looked up from it.
+ */
+import "server-only";
+
+import type { z } from "zod";
+
+import type { CorePlatformDatabase } from "../../db/migrate";
+import type { CorePlatformAuth } from "../auth/create-auth";
+import type { AuthEnvironment } from "../auth/internals";
+import type { AuthzInternals, AuthzRoute } from "../authz/internals";
+
+export type AppModuleSettings = {
+  label: string;
+  schema: z.ZodObject;
+  defaults: Record<string, unknown>;
+  visibility: "managers" | "readers";
+};
+
+/** A module as Apps see it: every non-platform module the console provides (research R9). */
+export type AppModuleInfo = {
+  id: string;
+  label: string;
+  description: string;
+  licensed: boolean;
+  settings: AppModuleSettings | null;
+};
+
+export type DirectoryInternals = {
+  auth: CorePlatformAuth;
+  authz: AuthzInternals;
+  db: CorePlatformDatabase;
+  environment: AuthEnvironment;
+  modules: Map<string, AppModuleInfo>;
+  allowOrgCreation: boolean;
+  invitationPath: string;
+  routes: AuthzRoute[];
+};
+
+const registry = new WeakMap<object, DirectoryInternals>();
+
+export function registerDirectory(directory: object, internals: DirectoryInternals) {
+  registry.set(directory, internals);
+}
+
+export function directoryInternalsOf(directory: object): DirectoryInternals {
+  const internals = registry.get(directory);
+  if (!internals) throw new Error("Pass the object that createCorePlatformDirectory returned.");
+  return internals;
+}
+
+/** The directory set up for an auth object, for functions that only get an Access or identity. */
+const byAuth = new WeakMap<object, DirectoryInternals>();
+
+export function registerForAuth(auth: object, internals: DirectoryInternals) {
+  byAuth.set(auth, internals);
+}
+
+export function directoryForAuth(auth: object): DirectoryInternals {
+  const internals = byAuth.get(auth);
+  if (!internals) throw new Error("createCorePlatformDirectory hasn't been called for this auth object.");
+  return internals;
+}

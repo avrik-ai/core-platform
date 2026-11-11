@@ -40,6 +40,7 @@ func testBundle(suspended ...string) Bundle {
 		Assignments:    []BundleAssignment{{ID: "a1", Role: roleID, User: userID}},
 		Teams:          map[string][]string{},
 		Apps:           []string{appID},
+		AppModules:     map[string][]string{appID: {"demo"}},
 		Disabled:       BundleDisabled{Users: suspended},
 		Actions:        []BundleAction{{ID: "demo:project:read", Parents: []string{"demo:project:*"}}, {ID: "demo:project:*", Parents: []string{"demo:*"}}, {ID: "demo:*"}},
 		Labels:         BundleLabels{Policies: map[string]PolicyLabel{"read": {Kind: "rule", PermissionSetID: setID, PermissionSet: "Readers", Rule: "Allow: View projects"}}, Roles: map[string]string{roleID: "Reader"}},

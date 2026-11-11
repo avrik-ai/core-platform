@@ -66,6 +66,9 @@ export function SignInScreen(props: SignInScreenProps) {
   useEffect(() => {
     const target = safePath(searchParam("callbackURL"), props.afterSignInPath ?? "/");
     setNext(target);
+    // An invitation link passes the invited address (feature 005).
+    const invited = searchParam("email");
+    if (invited) setEmail(invited);
     // Social sign-in and SSO come back here with ?error= when they fail.
     const failure = searchParam("error");
     if (failure) setError(errorMessage({ code: failure }));

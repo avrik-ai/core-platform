@@ -68,6 +68,18 @@ export function locationProblem(
   return null;
 }
 
+/**
+ * The enablement gate (feature 005, FR-020, research R9): a module's action on a resource in an App where the module
+ * isn't on is denied as not found. Org-level resources and platform actions aren't gated. The granting limit's witness
+ * checks skip it, since giving a module's role in an App doesn't need the module on there.
+ */
+export function moduleProblem(snapshot: OrgSnapshot, action: string, appId: string | null): string | null {
+  if (appId === null) return null;
+  const module = action.slice(0, action.indexOf(":"));
+  if (module === "platform" || module === "") return null;
+  return snapshot.appModules.get(appId)?.has(module) ? null : "module-off";
+}
+
 /** Loader steps 2 to 4: the roles that apply to the principal where the resource is. */
 export function holdingsFor(
   snapshot: OrgSnapshot,

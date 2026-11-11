@@ -18,7 +18,7 @@ export const updatedAt = () => timestamp("updated_at", { withTimezone: true }).n
 /** NULL means the record isn't removed (research R9). */
 export const removedAt = () => timestamp("removed_at", { withTimezone: true });
 
-const SLUG_PATTERN = "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$";
+export const SLUG_PATTERN = "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$";
 const MODULE_ID_PATTERN = "^[a-z][a-z0-9-]{0,62}$";
 
 function literal(value: string): SQL {

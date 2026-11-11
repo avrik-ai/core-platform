@@ -3,7 +3,7 @@
 import { Button } from "../../ui/index";
 import { AuthLayout } from "./auth-layout";
 import { type AuthScreenProps, screenPaths } from "./client";
-import { SuccessAlert } from "./form-parts";
+import { OrgUnavailableNotice, SuccessAlert } from "./form-parts";
 
 /** Shared by NoOrgScreen and ChooseOrgScreen's empty state. */
 export function NoOrgMessage(props: AuthScreenProps) {
@@ -11,6 +11,7 @@ export function NoOrgMessage(props: AuthScreenProps) {
   const basePath = props.authBasePath ?? "/api/auth";
   return (
     <AuthLayout title="You need an invitation">
+      <OrgUnavailableNotice />
       <SuccessAlert title="You're not in an organization yet">
         Ask an administrator of your organization to invite you. You'll get an email when they do.
       </SuccessAlert>

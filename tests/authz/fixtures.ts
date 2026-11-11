@@ -7,7 +7,7 @@ import { v5 } from "uuid";
 import { SYSTEM_POLICY_IDS } from "../../src/server/authz/builtins.ts";
 import { compileRule, SYSTEM_POLICY_TEXT, type SystemPolicyKey } from "../../src/server/authz/compiler.ts";
 import { decide } from "../../src/server/authz/engine.ts";
-import { type LoadInput, loadRequest, locationProblem } from "../../src/server/authz/loader.ts";
+import { type LoadInput, loadRequest, locationProblem, moduleProblem } from "../../src/server/authz/loader.ts";
 import type { AuthzDefinition } from "../../src/server/authz/schema.ts";
 import { type AuthzBundle, bundleActions, indexBundle, type OrgSnapshot } from "../../src/server/authz/snapshot.ts";
 import type { Scenario, ScenarioRequest } from "./scenarios.ts";
@@ -44,6 +44,12 @@ export function scenarioBundle(definition: AuthzDefinition, scenario: Scenario):
     assignments: [],
     teams: {},
     apps: apps.map(ids.app).sort(),
+    appModules: Object.fromEntries(
+      apps
+        .filter((key) => !(scenario.disabled?.apps ?? []).includes(key))
+        .map((key) => [ids.app(key), (scenario.modulesOff ?? []).includes(key) ? [] : ["demo"]] as const)
+        .sort(([a], [b]) => a.localeCompare(b)),
+    ),
     disabled: {
       users: (scenario.disabled?.users ?? []).map(ids.user).sort(),
       apps: (scenario.disabled?.apps ?? []).map(ids.app).sort(),
@@ -155,7 +161,9 @@ export function requestInput(scenario: Scenario, request: ScenarioRequest): Load
 export type Outcome = { decision: "allow" | "deny" | "not-found"; policies: string[] };
 
 export function decideWith(snapshot: OrgSnapshot, input: LoadInput): Outcome {
-  if (locationProblem(snapshot, input)) return { decision: "not-found", policies: [] };
+  if (locationProblem(snapshot, input) || moduleProblem(snapshot, input.action, input.resource.appId)) {
+    return { decision: "not-found", policies: [] };
+  }
   const loaded = loadRequest(snapshot, input);
   const result = decide(loaded.sliceKey, loaded.policies, loaded.request);
   return { decision: result.allowed && result.errors.length === 0 ? "allow" : "deny", policies: result.policies };

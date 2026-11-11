@@ -16,6 +16,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
+const DEPENDENCIES = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).dependencies as Record<
+  string,
+  string
+>;
 const DEV_DEPENDENCIES = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).devDependencies as Record<
   string,
   string
@@ -276,6 +280,9 @@ async function main() {
     // installed, a product's authz setup type-checks, and an app mounting it builds with serverExternalPackages and
     // ships no Cedar to the browser.
     cpSync(join(root, "tests/consumer/server/authz.ts"), join(app, "lib/authz.ts"));
+    // Feature 005: the directory, with sesMailer type-checking while @aws-sdk/client-sesv2 isn't installed.
+    cpSync(join(root, "tests/consumer/server/directory.ts"), join(app, "lib/directory.ts"));
+    run("pnpm", ["add", `zod@${DEPENDENCIES.zod}`], app);
     run("pnpm", ["add", `@cedar-policy/cedar-wasm@${DEV_DEPENDENCIES["@cedar-policy/cedar-wasm"]}`], app);
     run("pnpm", ["exec", "tsc", "--noEmit", "--noUncheckedIndexedAccess", "--exactOptionalPropertyTypes"], app);
     const apiRoute = join(app, "app/api/core-platform/v1/[...path]");
@@ -285,7 +292,7 @@ async function main() {
     cpSync(join(root, "tests/consumer/server/authz-app/page.tsx"), join(app, "app/reports/page.tsx"));
     run("pnpm", ["exec", "next", "build"], app);
     assertNoCedarInBrowser(app);
-    console.log("A console using authorization builds, and its browser chunks contain no Cedar");
+    console.log("A console using authorization and the directory builds, and its browser chunks contain no Cedar");
 
     console.log("\ntest-consumer: passed");
   } finally {

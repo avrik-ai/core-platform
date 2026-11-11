@@ -20,9 +20,11 @@ type Bundle struct {
 	Assignments    []BundleAssignment  `json:"assignments"`
 	Teams          map[string][]string `json:"teams"`
 	Apps           []string            `json:"apps"`
-	Disabled       BundleDisabled      `json:"disabled"`
-	Actions        []BundleAction      `json:"actions"`
-	Labels         BundleLabels        `json:"labels"`
+	// AppModules lists each live App's enabled modules (feature 005). A module's actions are denied in other Apps.
+	AppModules map[string][]string `json:"appModules"`
+	Disabled   BundleDisabled      `json:"disabled"`
+	Actions    []BundleAction      `json:"actions"`
+	Labels     BundleLabels        `json:"labels"`
 }
 
 // BundleGuardrail is one guardrail policy and the Apps it covers: ["all"] or App ids, decoded from "all" or a list.
@@ -102,6 +104,7 @@ type snapshot struct {
 	teamsByUser   map[string][]string
 	disabled      map[string]map[string]bool
 	apps          map[string]bool
+	appModules    map[string]map[string]bool
 	actionParents map[string][]string
 }
 
@@ -128,7 +131,11 @@ func newSnapshot(bundle *Bundle) (*snapshot, error) {
 			"serviceAccounts": set(bundle.Disabled.ServiceAccounts),
 		},
 		apps:          set(bundle.Apps),
+		appModules:    make(map[string]map[string]bool, len(bundle.AppModules)),
 		actionParents: map[string][]string{},
+	}
+	for app, modules := range bundle.AppModules {
+		s.appModules[app] = set(modules)
 	}
 	for id, text := range bundle.Policies {
 		var policy cedar.Policy

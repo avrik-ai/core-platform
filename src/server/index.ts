@@ -70,3 +70,102 @@ export {
 export { type EffectivePermissions, type Explanation, effectivePermissions, simulate } from "./authz/explain";
 export { type AuthorizationCase, authorizationMatrix } from "./authz/matrix";
 export type { GuardrailSettings, PermissionRule } from "./authz/rules";
+export {
+  type AppMemberRow,
+  type AppRow,
+  createApp,
+  getApp,
+  listAppMembers,
+  listAppRoles,
+  listApps,
+  removeApp,
+  searchPeopleForApp,
+  updateApp,
+} from "./directory/apps";
+export {
+  type AppModule,
+  AppModuleDeclarationError,
+  type AppModuleSummary,
+  type CorePlatformDirectory,
+  type CorePlatformDirectoryOptions,
+  createCorePlatformDirectory,
+  defineAppModule,
+} from "./directory/create-directory";
+export {
+  type Home,
+  homeFor,
+  type MyApp,
+  type MyOrg,
+  myApps,
+  myOrgs,
+  recordAppUsed,
+  requireApp,
+} from "./directory/home";
+export {
+  acceptInvitation,
+  getInvitation,
+  type InviteResult,
+  inviteMembers,
+  resendInvitation,
+  revokeInvitation,
+} from "./directory/invitations";
+export {
+  createMyToken,
+  getPreferences,
+  getProfile,
+  imageUrlFor,
+  listMyTokens,
+  type MyAccess,
+  myAccess,
+  type OrgView,
+  orgView,
+  type PersonalTokenRow,
+  type Preferences,
+  type Profile,
+  revokeMyToken,
+  rotateMyToken,
+  setProfilePicture,
+  updatePreferences,
+  updateProfile,
+} from "./directory/me";
+export {
+  getMember,
+  leaveOrg,
+  listMembers,
+  type MemberRole,
+  type MemberRow,
+  reactivateMember,
+  removeMember,
+  suspendMember,
+} from "./directory/members";
+export {
+  type AppModuleState,
+  getModuleSettings,
+  listAppModules,
+  listOrgModules,
+  saveModuleSettings,
+  setModuleEnabled,
+} from "./directory/modules";
+export {
+  cancelOrgDeletion,
+  createOrg,
+  getOrgSettings,
+  type OrgSettings,
+  orgCreationAllowed,
+  orgDeletion,
+  scheduleOrgDeletion,
+  setOrgLogo,
+  updateOrgSettings,
+} from "./directory/orgs";
+export { type SesClient, type SesMailerOptions, sesMailer } from "./directory/ses-mailer";
+export {
+  addTeamMembers,
+  createTeam,
+  getTeam,
+  listTeams,
+  removeTeam,
+  removeTeamMember,
+  type TeamDetail,
+  type TeamRow,
+  updateTeam,
+} from "./directory/teams";

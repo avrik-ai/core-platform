@@ -285,6 +285,30 @@ function inserts(): Insert[] {
       sql: "insert into core_platform.backend_credentials (id, name, key_prefix, key_hash) values ($1, $2, $3, $4)",
       values: () => [newId(), `Compliance backend ${suffix}`, `acb_${suffix.slice(-8)}`, `sha256:${newId()}${newId()}`],
     },
+    // Feature 005: orgs, users, teams and Apps.
+    {
+      table: "core_platform.invitations",
+      sql: `insert into core_platform.invitations (id, org_id, email, email_key, invited_by, roles, token_hash, expires_at)
+            values ($1, $2, $3, $3, $4, $5, $6, now() + interval '7 days')`,
+      values: () => [
+        newId(),
+        ids.org,
+        `invitee-${suffix}@example.com`,
+        ids.user,
+        JSON.stringify([{ roleId: ids.appRole, appId: ids.app }]),
+        "0".repeat(48) +
+          suffix
+            .replace(/[^0-9a-f]/g, "0")
+            .padStart(16, "0")
+            .slice(-16),
+      ],
+    },
+    {
+      table: "core_platform.images",
+      sql: `insert into core_platform.images (id, kind, user_id, content_type, bytes, sha256)
+            values ($1, 'avatar', $2, 'image/png', $3, $4)`,
+      values: () => [newId(), ids.user, Buffer.from([0x89, 0x50, 0x4e, 0x47]), "a".repeat(64)],
+    },
     {
       table: "core_platform.api_keys",
       sql: `insert into core_platform.api_keys (id, org_id, service_account_id, app_id, name, key_prefix, key_hash)

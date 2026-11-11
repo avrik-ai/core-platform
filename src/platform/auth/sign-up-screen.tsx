@@ -1,10 +1,10 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 
 import { FieldGroup } from "../../ui/index";
 import { AuthLayout } from "./auth-layout";
-import { type AuthScreenProps, authClient, errorMessage, screenPaths } from "./client";
+import { type AuthScreenProps, authClient, errorMessage, safePath, screenPaths, searchParam } from "./client";
 import { ErrorAlert, SubmitButton, SuccessAlert, TextField, TextLink } from "./form-parts";
 
 export type SignUpScreenProps = AuthScreenProps & {
@@ -23,6 +23,20 @@ export function SignUpScreen(props: SignUpScreenProps) {
   const [state, setState] = useState<"form" | "sent" | "invitation-only">(
     props.selfSignUp === false ? "invitation-only" : "form",
   );
+  // From an invitation link (feature 005, FR-004): the invited address, the invitation's token, which lets this
+  // sign-up through when self sign-up is off, and where to come back after verifying.
+  const [invitation, setInvitation] = useState<{ token: string; callbackURL: string | null } | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, when the page loads.
+  useEffect(() => {
+    const invited = searchParam("email");
+    if (invited) setEmail(invited);
+    const token = searchParam("invitation");
+    if (token) {
+      setInvitation({ token, callbackURL: safePath(searchParam("callbackURL"), "") || null });
+      setState((current) => (current === "invitation-only" ? "form" : current));
+    }
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -32,7 +46,8 @@ export function SignUpScreen(props: SignUpScreenProps) {
       name,
       email,
       password,
-      callbackURL: `${paths.verifyEmail}?verified=1`,
+      callbackURL: invitation?.callbackURL ?? `${paths.verifyEmail}?verified=1`,
+      ...(invitation ? { fetchOptions: { headers: { "x-core-platform-invitation": invitation.token } } } : {}),
     });
     setPending(false);
     if (failure?.code === "SIGN_UP_DISABLED") setState("invitation-only");

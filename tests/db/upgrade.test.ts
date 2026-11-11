@@ -88,15 +88,17 @@ async function tableExists(database: TestDatabase, name: string) {
 /** Every row from before is still there, with every column it had unchanged. New columns may appear. */
 function expectRowsKept(before: RowSnapshot, after: RowSnapshot) {
   for (const [table, rows] of Object.entries(before)) {
-    // sign_in_failures is keyed by account_key rather than id.
-    const key = (row: Record<string, unknown>) => row.id ?? row.account_key;
+    // Most tables have an id. sign_in_failures is keyed by account_key, authz_versions by key, and
+    // role_permission_sets by its role and permission set.
+    const key = (row: Record<string, unknown>) =>
+      row.id ?? row.account_key ?? row.key ?? (row.role_id ? `${row.role_id}/${row.permission_set_id}` : undefined);
     const afterById = new Map((after[table] ?? []).map((row) => [key(row), row]));
     for (const row of rows) {
       const now = afterById.get(key(row));
-      expect(now, `${table} ${String(row.id)} after the upgrade`).toBeDefined();
+      expect(now, `${table} ${String(key(row))} after the upgrade`).toBeDefined();
       for (const [column, value] of Object.entries(row)) {
         if (column === "updated_at") continue;
-        expect(now?.[column], `${table}.${column} of ${String(row.id)}`).toEqual(value);
+        expect(now?.[column], `${table}.${column} of ${String(key(row))}`).toEqual(value);
       }
     }
   }

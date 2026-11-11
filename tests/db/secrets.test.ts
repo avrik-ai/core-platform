@@ -32,6 +32,8 @@ describe("secrets in storage", () => {
       "backend_credentials.key_hash", // a SHA-256 (feature 004 research R15)
       "backend_credentials.key_prefix", // the non-secret part
       "cloud_accounts.credential_ref", // a reference to a secret store
+      "invitations.email_key", // the invited address, lowercased for matching
+      "invitations.token_hash", // a SHA-256 of a random link token (feature 005 research R4)
       "jwks.private_key", // encrypted with the auth secret (FR-026)
       "jwks.public_key", // public
       "org_domains.verification_token", // published in DNS by design

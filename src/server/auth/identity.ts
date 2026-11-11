@@ -25,6 +25,8 @@ export type RequestIdentity = {
   sessionId?: string;
   /** Set when the session came from SSO. */
   ssoProviderId?: string;
+  /** Set when the session's current org stopped being reachable on this request (feature 005, FR-025). */
+  orgUnavailable?: boolean;
 };
 
 type SessionResult = {
@@ -78,6 +80,7 @@ export async function resolveSessionIdentityWith(
 
   const ssoProviderId = result.session.ssoProviderId ?? null;
   let orgId = result.session.activeOrgId ?? null;
+  let orgUnavailable = false;
   if (orgId) {
     let allowed = await isActiveMember(internals, user.id, orgId);
     for (const check of internals.parts.orgEntryChecks) {
@@ -88,6 +91,7 @@ export async function resolveSessionIdentityWith(
       await db.update(sessions).set({ activeOrgId: null }).where(eq(sessions.id, result.session.id));
       orgId = null;
     }
+    orgUnavailable = !allowed;
   }
 
   return {
@@ -97,6 +101,7 @@ export async function resolveSessionIdentityWith(
     via: "session",
     sessionId: result.session.id,
     ...(ssoProviderId ? { ssoProviderId } : {}),
+    ...(orgUnavailable ? { orgUnavailable: true } : {}),
   };
 }
 
@@ -132,7 +137,12 @@ export async function sessionRedirect(
   const withReturn = (page: string) => (returnTo ? `${page}?callbackURL=${encodeURIComponent(returnTo)}` : page);
   if (!identity) return withReturn(pages.signIn);
   if (options.requireOrg && !identity.orgId && identity.principal.type === "user") {
-    return (await hasAnyOrg(internals, identity.principal.userId)) ? withReturn(pages.chooseOrg) : pages.noOrg;
+    // When the current org just became unreachable, the screen says so (feature 005, FR-025).
+    const notice = (page: string) =>
+      identity.orgUnavailable ? `${page}${page.includes("?") ? "&" : "?"}notice=org-unavailable` : page;
+    return (await hasAnyOrg(internals, identity.principal.userId))
+      ? notice(withReturn(pages.chooseOrg))
+      : notice(pages.noOrg);
   }
   return null;
 }

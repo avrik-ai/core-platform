@@ -1,11 +1,23 @@
 /** Users, orgs and org memberships (data-model.md). */
 import { sql } from "drizzle-orm";
-import { boolean, check, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  type AnyPgColumn,
+  boolean,
+  check,
+  index,
+  jsonb,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 import {
   corePlatform,
   createdAt,
   id,
+  jsonTypeCheck,
   maxLengthCheck,
   nameCheck,
   oneOfCheck,
@@ -22,6 +34,11 @@ export const users = corePlatform.table(
     email: text("email").notNull(),
     name: text("name").notNull(),
     status: text("status", { enum: USER_STATUSES }).notNull().default("active"),
+    /** IANA time zone and BCP 47 language tag, from Settings › Profile (feature 005). */
+    timezone: text("timezone"),
+    locale: text("locale"),
+    /** Theme, density and default org and App, kept across devices (feature 005, data-model.md). */
+    preferences: jsonb("preferences").$type<Record<string, unknown>>().notNull().default({}),
     /** Better Auth's `emailVerified` (feature 003). */
     emailVerified: boolean("email_verified").notNull().default(false),
     /** Better Auth's `image`: a profile picture URL from an identity provider (feature 003). */
@@ -33,6 +50,9 @@ export const users = corePlatform.table(
   (t) => [
     maxLengthCheck("users_email_length", t.email, 320, 3),
     maxLengthCheck("users_image_length", t.image, 2000),
+    maxLengthCheck("users_timezone_length", t.timezone, 64),
+    maxLengthCheck("users_locale_length", t.locale, 35),
+    jsonTypeCheck("users_preferences_object", t.preferences, "object"),
     // Full address validation belongs to the authentication feature. Storage rejects values that can't be addresses.
     check("users_email_has_at", sql`strpos(${t.email}, '@') > 1`),
     oneOfCheck("users_status_allowed", t.status, USER_STATUSES),
@@ -48,12 +68,25 @@ export const orgs = corePlatform.table(
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     edition: text("edition", { enum: ORG_EDITIONS }).notNull().default("oss"),
+    /** An images row of kind org_logo for this org (trigger check_org_logo, feature 005). */
+    logoImageId: uuid("logo_image_id"),
+    timezone: text("timezone"),
+    locale: text("locale"),
+    /** Who created the org from the console, for the daily limit (feature 005, FR-022a). */
+    createdBy: uuid("created_by").references((): AnyPgColumn => users.id),
+    /** Who scheduled the deletion, and until when an Org Owner can cancel it (feature 005, research R8). */
+    removedBy: uuid("removed_by").references((): AnyPgColumn => users.id),
+    restorableUntil: timestamp("restorable_until", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
   },
   (t) => [
     nameCheck("orgs_name_valid", t.name),
+    maxLengthCheck("orgs_timezone_length", t.timezone, 64),
+    maxLengthCheck("orgs_locale_length", t.locale, 35),
+    check("orgs_restorable_only_removed", sql`${t.restorableUntil} is null or ${t.removedAt} is not null`),
+    index("orgs_restorable_slug_idx").on(t.slug).where(sql`${t.restorableUntil} is not null`),
     slugCheck("orgs_slug_valid", t.slug),
     oneOfCheck("orgs_edition_allowed", t.edition, ORG_EDITIONS),
     uniqueIndex("orgs_slug_unique").on(t.slug).where(sql`${t.removedAt} is null`),
@@ -75,6 +108,8 @@ export const orgMembers = corePlatform.table(
     lastSsoAt: timestamp("last_sso_at", { withTimezone: true }),
     /** When the person last made this their current org, so they land in it at their next sign-in (FR-011). */
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    /** The App last opened in this org, for landing after sign-in (feature 005, FR-024). Checked when used. */
+    lastAppId: uuid("last_app_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

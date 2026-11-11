@@ -30,9 +30,16 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-type Content = { to: string; subject: string; intro: string; action?: { label: string; url: string }; outro: string };
+export type EmailContent = {
+  to: string;
+  subject: string;
+  intro: string;
+  action?: { label: string; url: string };
+  outro: string;
+};
 
-function render(brand: BrandEmailOptions | undefined, content: Content): MailMessage {
+/** Renders a branded email; also used by feature 005's invitation and deletion emails. */
+export function renderEmail(brand: BrandEmailOptions | undefined, content: EmailContent): MailMessage {
   const name = brand?.name ?? "core-platform";
   const primary = brand?.primaryColor && HEX_COLOR.test(brand.primaryColor) ? brand.primaryColor : DEFAULT_PRIMARY;
   const logo = brand?.logoUrl?.startsWith("https://")
@@ -57,7 +64,7 @@ ${logo}<p>${escapeHtml(content.intro)}</p>${button}<p style="color:${MUTED}">${e
 }
 
 export function verificationEmail(brand: BrandEmailOptions | undefined, input: { to: string; url: string }) {
-  return render(brand, {
+  return renderEmail(brand, {
     to: input.to,
     subject: "Verify your email address",
     intro: "Confirm your email address to finish setting up your account.",
@@ -67,7 +74,7 @@ export function verificationEmail(brand: BrandEmailOptions | undefined, input: {
 }
 
 export function resetPasswordEmail(brand: BrandEmailOptions | undefined, input: { to: string; url: string }) {
-  return render(brand, {
+  return renderEmail(brand, {
     to: input.to,
     subject: "Reset your password",
     intro: "Someone asked to reset the password for this account.",
@@ -82,7 +89,7 @@ export function changeEmailConfirmation(
   brand: BrandEmailOptions | undefined,
   input: { to: string; newEmail: string; url: string },
 ) {
-  return render(brand, {
+  return renderEmail(brand, {
     to: input.to,
     subject: "Approve your email change",
     intro: `Someone asked to change this account's email address to ${input.newEmail}.`,
@@ -93,7 +100,7 @@ export function changeEmailConfirmation(
 
 /** Sent to the old address once a change takes effect. */
 export function emailChangedNotice(brand: BrandEmailOptions | undefined, input: { to: string; newEmail: string }) {
-  return render(brand, {
+  return renderEmail(brand, {
     to: input.to,
     subject: "Your email address changed",
     intro: `This account's email address is now ${input.newEmail}.`,
