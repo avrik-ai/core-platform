@@ -62,7 +62,7 @@ export type VerifiedLicense = {
   customer: string;
   edition: "pro" | "enterprise";
   scope: { org: string } | { installation: string };
-  modules: Record<string, { seats?: number; apps?: number }>;
+  modules: Record<string, { seats?: number | undefined; apps?: number | undefined }>;
   startsAt: Date;
   endsAt: Date;
   graceDays: number;
@@ -79,8 +79,8 @@ export type VerifyResult =
 export type VerifyOptions = {
   keys: LicensePublicKey[];
   /** The org or installation the key must name, when given. */
-  scope?: { org?: string; installation?: string };
-  now?: Date;
+  scope?: { org?: string | undefined; installation?: string | undefined };
+  now?: Date | undefined;
 };
 
 function decodePayload(token: string): unknown {
@@ -183,7 +183,13 @@ export type LicenseCheck =
  */
 export async function verifyLicense(
   key: string,
-  options: { module: string; orgId?: string; installationId?: string; now?: Date; testKeys?: JsonWebKeySet },
+  options: {
+    module: string;
+    orgId?: string | undefined;
+    installationId?: string | undefined;
+    now?: Date | undefined;
+    testKeys?: JsonWebKeySet | undefined;
+  },
 ): Promise<LicenseCheck> {
   const now = options.now ?? new Date();
   const keys = [

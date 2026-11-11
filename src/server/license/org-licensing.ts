@@ -28,7 +28,7 @@ export type OrgLicensing = DerivedLicensing & { installationId: string; keys: St
 export type GrantRow = {
   moduleId: string;
   expiresAt: Date | null;
-  limits: { seats?: number; apps?: number };
+  limits: { seats?: number | undefined; apps?: number | undefined };
   graceDays: number | null;
   readOnlyDays: number | null;
 };
@@ -56,7 +56,7 @@ export async function grantRows(db: CorePlatformDatabase, orgId: string): Promis
 export async function verifiedKeys(
   db: CorePlatformDatabase,
   orgId: string,
-  options: { keys?: LicensePublicKey[]; now?: Date; installationId?: string } = {},
+  options: { keys?: LicensePublicKey[] | undefined; now?: Date | undefined; installationId?: string | undefined } = {},
 ): Promise<{ installationId: string; keys: StoredKey[]; inputs: KeyInput[] }> {
   const now = options.now ?? new Date();
   const installationId = options.installationId ?? (await installationIdOf(db));
@@ -93,10 +93,10 @@ export async function orgLicensing(
   db: CorePlatformDatabase,
   orgId: string,
   options: {
-    grants?: GrantRow[];
-    installedModules?: ReadonlySet<string>;
-    keys?: LicensePublicKey[];
-    now?: Date;
+    grants?: GrantRow[] | undefined;
+    installedModules?: ReadonlySet<string> | undefined;
+    keys?: LicensePublicKey[] | undefined;
+    now?: Date | undefined;
   } = {},
 ): Promise<OrgLicensing> {
   const now = options.now ?? new Date();

@@ -2289,10 +2289,10 @@ export function verifyDomain(access: Access, input: {
 // @public
 export function verifyLicense(key: string, options: {
     module: string;
-    orgId?: string;
-    installationId?: string;
-    now?: Date;
-    testKeys?: JsonWebKeySet;
+    orgId?: string | undefined;
+    installationId?: string | undefined;
+    now?: Date | undefined;
+    testKeys?: JsonWebKeySet | undefined;
 }): Promise<LicenseCheck>;
 
 // Warnings were encountered during analysis:

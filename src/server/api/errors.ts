@@ -20,11 +20,6 @@ export const ERROR_STATUS = {
   lockout: 409,
   provider_not_configured: 409,
   org_changed: 409,
-  // Feature 009: licensing.
-  keys_disabled: 409,
-  seat_limit: 409,
-  app_limit: 409,
-  module_read_only: 409,
   invalid: 422,
   connect_failed: 422,
   export_too_large: 422,
@@ -51,10 +46,6 @@ const MESSAGES: Record<ErrorCode, string> = {
   lockout: "That change would lock people out.",
   provider_not_configured: "This provider isn't set up in this installation.",
   org_changed: "Your current org changed in another tab.",
-  keys_disabled: "This console doesn't accept license keys. Licenses come from billing.",
-  seat_limit: "All the module's seats are assigned.",
-  app_limit: "The module is on in as many Apps as its license allows.",
-  module_read_only: "The module is read-only until the license is renewed.",
   invalid: "The request isn't valid.",
   connect_failed: "The connection couldn't be completed.",
   export_too_large: "Too many records to export. Narrow the date range.",
@@ -77,6 +68,8 @@ export const errorBody = z
     field: z.string().optional(),
     missing: z.array(z.object({ action: z.string(), scope: z.string() })).optional(),
     retryAfter: z.number().int().nonnegative().optional(),
+    // A finer reason within `error`: feature 009's seat-limit and app-limit (under limit) and module-read-only and
+    // keys-disabled (under managed).
     code: z.string().optional(),
     // Feature 009: a refused license key's reason (contracts/license-key.md).
     reason: z.string().optional(),

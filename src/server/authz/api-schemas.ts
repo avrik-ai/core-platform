@@ -314,11 +314,9 @@ export const bundleSchema = z
     apps: z.array(z.string()),
     appModules: stringRecord(z.array(z.string())),
     paidModules: z.array(z.string()).optional(),
-    entitlements: stringRecord(z.string().nullable())
-      .optional()
-      .meta({
-        description: "Module id → when its actions stop for consumers before feature 009: the read-only start.",
-      }),
+    entitlements: stringRecord(z.string().nullable()).optional().meta({
+      description: "Module id → when its actions stop for consumers before feature 009: the read-only start.",
+    }),
     // Feature 009 (specs/009-licensing-paid-modules/contracts/authz-bundle.md).
     licensing: stringRecord(
       z.strictObject({

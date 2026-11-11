@@ -346,8 +346,8 @@ function appRoutes(internals: DirectoryInternals) {
         auth: "any",
         body: createAppBody,
         responses: { 201: appSchema },
-        // Feature 009: a paid module past its App limit, or read-only.
-        errors: [...CHANGE, "taken", "app_limit", "module_read_only"],
+        // Feature 009: a paid module past its App limit (limit), or read-only (managed).
+        errors: [...CHANGE, "taken", "limit", "managed"],
       },
     ),
     orgRoute(
@@ -495,7 +495,7 @@ function appRoutes(internals: DirectoryInternals) {
         params: moduleParams,
         body: moduleEnabledBody,
         responses: { 200: appModuleSchema },
-        errors: [...CHANGE, "app_limit", "module_read_only"],
+        errors: [...CHANGE, "limit", "managed"],
       },
     ),
     orgRoute(
@@ -534,7 +534,7 @@ function appRoutes(internals: DirectoryInternals) {
         params: moduleParams,
         body: moduleSettingsBody,
         responses: { 200: savedModuleSettings },
-        errors: [...EDIT, "module_read_only"],
+        errors: [...EDIT, "managed"],
       },
     ),
   ];

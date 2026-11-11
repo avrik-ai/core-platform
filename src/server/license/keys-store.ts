@@ -143,7 +143,7 @@ async function storeKey(
       actor: input.actor,
       source,
       resourceType: "platform::License",
-      resourceId: row?.id,
+      ...(row ? { resourceId: row.id } : {}),
       details: {
         ...keyDetails(license),
         ...(previous ? { replaced: { licenseId: previous.licenseId, endsAt: previous.endsAt.toISOString() } } : {}),

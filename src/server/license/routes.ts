@@ -42,7 +42,7 @@ export function registerRoutes(internals: LicensingInternals) {
         auth: "any",
         body: licenseKeyBody,
         responses: { 200: licenseViewSchema },
-        errors: [...CHANGE, "keys_disabled"],
+        errors: [...CHANGE, "managed"],
       },
     ),
     orgRoute(
@@ -58,7 +58,7 @@ export function registerRoutes(internals: LicensingInternals) {
         description: "Never a billing grant or the installation's key.",
         auth: "any",
         responses: { 204: null },
-        errors: [...CHANGE, "keys_disabled"],
+        errors: [...CHANGE, "managed"],
       },
     ),
     orgRoute(
@@ -75,7 +75,7 @@ export function registerRoutes(internals: LicensingInternals) {
         auth: "any",
         params: seatParams,
         responses: { 204: null },
-        errors: [...CHANGE, "seat_limit"],
+        errors: [...CHANGE, "limit"],
       },
     ),
     orgRoute(

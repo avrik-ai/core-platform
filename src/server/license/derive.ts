@@ -9,7 +9,7 @@ import { type LicenseStage, licenseStage, type TermDates, termDates } from "./st
 import type { LicenseRefusal, VerifyResult } from "./verify";
 
 export type LicenseSource = "org-key" | "installation-key" | "subscription";
-export type Limits = { seats?: number; apps?: number };
+export type Limits = { seats?: number | undefined; apps?: number | undefined };
 
 /** A billing grant: an `entitlements` row. */
 export type GrantInput = {
@@ -60,8 +60,8 @@ function mergeLimits(candidates: Candidate[]): Limits {
 export function deriveEntitlements(input: {
   keys: KeyInput[];
   grants: GrantInput[];
-  installedModules?: ReadonlySet<string>;
-  now?: Date;
+  installedModules?: ReadonlySet<string> | undefined;
+  now?: Date | undefined;
 }): DerivedLicensing {
   const now = input.now ?? new Date();
   const byModule = new Map<string, Candidate[]>();

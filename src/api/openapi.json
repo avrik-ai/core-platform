@@ -286,7 +286,7 @@
             }
           },
           "409": {
-            "description": "Error: app_limit, module_read_only, org_changed, taken",
+            "description": "Error: managed, org_changed, taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -297,6 +297,16 @@
           },
           "422": {
             "description": "Error: invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error: limit",
             "content": {
               "application/json": {
                 "schema": {
@@ -977,7 +987,7 @@
             }
           },
           "409": {
-            "description": "Error: app_limit, module_read_only, org_changed",
+            "description": "Error: managed, org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -988,6 +998,16 @@
           },
           "422": {
             "description": "Error: invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error: limit",
             "content": {
               "application/json": {
                 "schema": {
@@ -1218,7 +1238,7 @@
             }
           },
           "409": {
-            "description": "Error: module_read_only, org_changed, stale",
+            "description": "Error: managed, org_changed, stale",
             "content": {
               "application/json": {
                 "schema": {
@@ -6789,7 +6809,7 @@
             }
           },
           "409": {
-            "description": "Error: keys_disabled, org_changed",
+            "description": "Error: managed, org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -6954,7 +6974,7 @@
             }
           },
           "409": {
-            "description": "Error: keys_disabled, org_changed",
+            "description": "Error: managed, org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7157,7 +7177,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, seat_limit",
+            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7168,6 +7188,16 @@
           },
           "422": {
             "description": "Error: invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error: limit",
             "content": {
               "application/json": {
                 "schema": {
@@ -15895,10 +15925,6 @@
               "lockout",
               "provider_not_configured",
               "org_changed",
-              "keys_disabled",
-              "seat_limit",
-              "app_limit",
-              "module_read_only",
               "invalid",
               "connect_failed",
               "export_too_large",

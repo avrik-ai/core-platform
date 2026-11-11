@@ -2156,7 +2156,7 @@ export interface components {
         /** @description Every error from the versioned API. */
         ErrorBody: {
             /** @enum {string} */
-            error: "unauthenticated" | "forbidden_origin" | "sso_required" | "escalation" | "not_found" | "method_not_allowed" | "stale" | "taken" | "managed" | "lockout" | "provider_not_configured" | "org_changed" | "keys_disabled" | "seat_limit" | "app_limit" | "module_read_only" | "invalid" | "connect_failed" | "export_too_large" | "rate_limited" | "limit" | "internal" | "unavailable";
+            error: "unauthenticated" | "forbidden_origin" | "sso_required" | "escalation" | "not_found" | "method_not_allowed" | "stale" | "taken" | "managed" | "lockout" | "provider_not_configured" | "org_changed" | "invalid" | "connect_failed" | "export_too_large" | "rate_limited" | "limit" | "internal" | "unavailable";
             message: string;
             problems?: string[] | {
                 index: number;
@@ -3539,7 +3539,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: app_limit, module_read_only, org_changed, taken */
+            /** @description Error: managed, org_changed, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3550,6 +3550,15 @@ export interface operations {
             };
             /** @description Error: invalid */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: limit */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3981,7 +3990,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: app_limit, module_read_only, org_changed */
+            /** @description Error: managed, org_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3992,6 +4001,15 @@ export interface operations {
             };
             /** @description Error: invalid */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: limit */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4132,7 +4150,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: module_read_only, org_changed, stale */
+            /** @description Error: managed, org_changed, stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7694,7 +7712,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: keys_disabled, org_changed */
+            /** @description Error: managed, org_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7766,7 +7784,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: keys_disabled, org_changed */
+            /** @description Error: managed, org_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7841,7 +7859,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, seat_limit */
+            /** @description Error: org_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7852,6 +7870,15 @@ export interface operations {
             };
             /** @description Error: invalid */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: limit */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

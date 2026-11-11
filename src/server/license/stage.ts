@@ -17,8 +17,8 @@ export type LicenseStage = "not-licensed" | "active" | "expiring" | "grace" | "r
 /** A source's dates. A null `endsAt` never ends. Null lengths take the defaults. */
 export type LicenseTerms = {
   endsAt: Date | null;
-  graceDays?: number | null;
-  readOnlyDays?: number | null;
+  graceDays?: number | null | undefined;
+  readOnlyDays?: number | null | undefined;
 };
 
 export type TermDates = {

@@ -228,7 +228,7 @@ export async function loadBundle(
   orgId: string,
   versions: Versions,
   ruleLabel: (rule: unknown, index: number) => string = (_rule, index) => `Rule ${index + 1}`,
-  options: { licenseKeys?: LicensePublicKey[]; now?: Date } = {},
+  options: { licenseKeys?: LicensePublicKey[] | undefined; now?: Date | undefined } = {},
 ): Promise<AuthzBundle> {
   const sets = await db
     .select({
@@ -441,8 +441,8 @@ export async function loadLicensing(
   input: {
     grants: GrantRow[];
     apps: { id: string; removedAt: Date | null; enabledModules: string[] }[];
-    keys?: LicensePublicKey[];
-    now?: Date;
+    keys?: LicensePublicKey[] | undefined;
+    now?: Date | undefined;
   },
 ) {
   const derived = await orgLicensing(db, orgId, {

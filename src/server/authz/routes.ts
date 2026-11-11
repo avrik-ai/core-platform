@@ -104,12 +104,14 @@ export function refusal(error: unknown): Response {
     case "provider-not-configured":
     case "sso-required":
     case "lockout":
-    // Feature 009's refusals (contracts/http.md, "New error codes").
-    case "keys-disabled":
+      return errorResponse(error.code.replaceAll("-", "_") as ErrorCode, error.message);
+    // Feature 009's refusals, within feature 008's codes so the API stays additive: `code` says which.
     case "seat-limit":
     case "app-limit":
+      return errorResponse("limit", error.message, { code: error.code });
+    case "keys-disabled":
     case "module-read-only":
-      return errorResponse(error.code.replaceAll("-", "_") as ErrorCode, error.message);
+      return errorResponse("managed", error.message, { code: error.code });
     default:
       return errorResponse("invalid", error.message, { problems: [error.message] });
   }
