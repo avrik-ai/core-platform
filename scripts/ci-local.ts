@@ -10,7 +10,7 @@
  * The snapshot has no git history, so jobs get CORE_PLATFORM_GIT_DIR pointing at this repository's .git, for checks
  * that compare with main or with released tags.
  *
- * Usage: node scripts/ci-local.ts [--only=check,changeset,db,go,consumer,e2e,auth-e2e,console-e2e,visual,clean-checkout]
+ * Usage: node scripts/ci-local.ts [--only=check,changeset,db,go,consumer,e2e,auth-e2e,console-e2e,console-timings,visual,clean-checkout]
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -38,6 +38,8 @@ export const JOB_NAMES = [
   "e2e",
   "auth-e2e",
   "console-e2e",
+  // The console's timing targets (SC-004, SC-006), alone, so the other tests don't skew them.
+  "console-timings",
   "visual",
   "clean-checkout",
 ] as const;
@@ -57,6 +59,7 @@ const CONTAINER_JOBS: Partial<Record<JobName, string>> = {
   e2e: "pnpm test:e2e --pass-with-no-tests",
   "auth-e2e": "pnpm test:auth-e2e",
   "console-e2e": "pnpm test:console-e2e",
+  "console-timings": "CONSOLE_E2E_TIMINGS=1 pnpm test:console-e2e --project=chromium tests/console-e2e/timings.spec.ts",
   visual: "VISUAL=1 pnpm test:e2e --project=chromium tests/e2e/visual.spec.ts",
 };
 
@@ -252,11 +255,15 @@ function runContainerJobs(jobs: JobName[], copy: string, logPath: string, docker
   });
 }
 
+/** The jobs that run in the Playwright container next to a Postgres container. */
+const DATABASE_E2E_JOBS = ["auth-e2e", "console-e2e", "console-timings"] as const;
+type DatabaseE2eJob = (typeof DATABASE_E2E_JOBS)[number];
+
 /**
  * The authentication and console E2E tests need a real database, so the Playwright container joins a private network
  * with a Postgres container (003 research R18, 007 research R18).
  */
-async function runDatabaseE2eJob(job: "auth-e2e" | "console-e2e", copy: string, logPath: string): Promise<JobResult> {
+async function runDatabaseE2eJob(job: DatabaseE2eJob, copy: string, logPath: string): Promise<JobResult> {
   const name = `core-platform-ci-${job}-${process.pid}`;
   const docker = (args: string[]) => runLogged("docker", args, root, logPath);
   try {
@@ -410,7 +417,7 @@ async function main() {
       }
       if (jobs.includes("go")) await timed("go", () => runGoJob(hostCopy, join(logs, "go.log")));
     }
-    const inContainer = jobs.filter((job) => CONTAINER_JOBS[job] && job !== "auth-e2e" && job !== "console-e2e");
+    const inContainer = jobs.filter((job) => CONTAINER_JOBS[job] && !DATABASE_E2E_JOBS.includes(job as DatabaseE2eJob));
     if (inContainer.length > 0) {
       console.log(`\n▶ ${inContainer.join(", ")} (in the Playwright container)`);
       for (const result of runContainerJobs(inContainer, copy, join(logs, "container.log"))) {
@@ -420,7 +427,7 @@ async function main() {
         );
       }
     }
-    for (const job of ["auth-e2e", "console-e2e"] as const) {
+    for (const job of DATABASE_E2E_JOBS) {
       if (!jobs.includes(job)) continue;
       console.log(`\n▶ ${job} (in the Playwright container, with Postgres)`);
       const result = await runDatabaseE2eJob(job, copy, join(logs, `${job}.log`));

@@ -57,6 +57,7 @@ export default defineConfig({
       CORE_PLATFORM_ALLOW_SEED: "true",
       // The test-only `testing` module (tasks.md T054): pages that fail and load slowly on purpose.
       CONSOLE_E2E: "1",
+      ...(process.env.CONSOLE_E2E_TIMINGS ? { CONSOLE_E2E_TIMINGS: "1" } : {}),
       NEXT_TELEMETRY_DISABLED: "1",
     },
   },

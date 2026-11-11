@@ -6,7 +6,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
-import { exampleSetup, seedExample } from "../../examples/console/seed";
+import { exampleSetup, seedExample, seedLarge } from "../../examples/console/seed";
 import { migrateNotes } from "../../examples/modules/notes/migrate";
 import { migrateCorePlatform } from "../../src/db/migrate";
 import { seedDemoData } from "../../src/db/seed";
@@ -34,7 +34,10 @@ await seedDemoData(db as never, {
   env,
   migrationsFolder: fileURLToPath(new URL("../../src/db/migrations", import.meta.url)),
 });
-await seedExample(db as never, await exampleSetup(db as never), env);
+const setup = await exampleSetup(db as never);
+await seedExample(db as never, setup, env);
+// The palette timing needs a person with 1,000 Apps (timings.spec.ts, SC-006).
+if (process.env.CONSOLE_E2E_TIMINGS) await seedLarge(db as never, setup, env);
 await pool.end();
 
 if (process.env.CORE_PLATFORM_MAIL_FILE) writeFileSync(process.env.CORE_PLATFORM_MAIL_FILE, "");

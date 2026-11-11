@@ -26,9 +26,9 @@ import type { CorePlatformAuthz } from "../../src/server/authz/create-authz";
 import { authzInternalsOf } from "../../src/server/authz/internals";
 import type { AppModule, ModuleAuthorization } from "../../src/server/index";
 import { notebooks, noteRows } from "../modules/notes/db/schema";
-import { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE } from "./fixtures";
+import { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE, LARGE_PERSON } from "./fixtures";
 
-export { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE };
+export { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE, LARGE_PERSON };
 
 export const SEED_APPS = [
   { slug: DEMO.appSlug, name: "Demo App" },
@@ -196,6 +196,49 @@ export async function seedExample(db: Db, setup: ExampleSetup, env: Record<strin
   return { admin, people: ids, apps: appIds, otherOrg: otherId };
 }
 
+/**
+ * `--large`: an org with 1,000 Apps and an Org Owner who can open every one, for the palette timing (SC-006). Apps
+ * go in directly, in batches, as an import would; running it again changes nothing.
+ */
+export async function seedLarge(db: Db, setup: ExampleSetup, env: Record<string, string | undefined> = process.env) {
+  if (env.CORE_PLATFORM_ALLOW_SEED !== "true") {
+    throw new ExampleSeedRefused("Set CORE_PLATFORM_ALLOW_SEED=true to seed development data.");
+  }
+  if (env.NODE_ENV === "production") throw new ExampleSeedRefused("The example seed never runs in production.");
+  const internals = authzInternalsOf(setup.authz);
+  const hash = await hashPassword(DEV_PASSWORD);
+  const userId = await person(db, LARGE_PERSON.email, LARGE_PERSON.name, hash);
+  const [found] = await db.select({ id: orgs.id }).from(orgs).where(eq(orgs.slug, LARGE_PERSON.org)).limit(1);
+  const orgId = found?.id ?? newId();
+  if (!found) await db.insert(orgs).values({ id: orgId, name: "Large Org", slug: LARGE_PERSON.org });
+  await membership(db, orgId, userId);
+  const existing = new Set(
+    (await db.select({ slug: apps.slug }).from(apps).where(eq(apps.orgId, orgId))).map((row) => row.slug),
+  );
+  const missing = Array.from({ length: LARGE_PERSON.apps }, (_, index) => String(index + 1).padStart(4, "0"))
+    .filter((number) => !existing.has(`app-${number}`))
+    .map((number) => ({ id: newId(), orgId, name: `App ${number}`, slug: `app-${number}` }));
+  for (let start = 0; start < missing.length; start += 200) {
+    await db.insert(apps).values(missing.slice(start, start + 200));
+  }
+  const roleId = builtinId("role", "platform:org-owner");
+  const [assigned] = await db
+    .select({ id: roleAssignments.id })
+    .from(roleAssignments)
+    .where(
+      and(eq(roleAssignments.orgId, orgId), eq(roleAssignments.userId, userId), eq(roleAssignments.roleId, roleId)),
+    )
+    .limit(1);
+  if (!assigned) {
+    await assignRoleAs(
+      { kind: "operator", internals, orgId },
+      { roleId, principal: { type: "user", id: userId }, appId: null },
+      { auditAs: { actor: { type: "system", label: "example seed" }, source: "cli" } },
+    );
+  }
+  return { orgId, userId };
+}
+
 /** Auth and authz for the example modules, without the console's React parts (declarations.ts). */
 export async function exampleSetup(db: Db): Promise<ExampleSetup> {
   const { consoleMailer, createCorePlatformAuth, createCorePlatformAuthz } = await import("../../src/server/index");
@@ -220,8 +263,13 @@ if (import.meta.main) {
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   try {
     const db = drizzle(pool) as unknown as Db;
-    await seedExample(db, await exampleSetup(db));
+    const setup = await exampleSetup(db);
+    await seedExample(db, setup);
     console.log(`Seeded the reference console. Sign in as ${DEV_EMAIL} with the password ${DEV_PASSWORD}.`);
+    if (process.argv.includes("--large")) {
+      await seedLarge(db, setup);
+      console.log(`Seeded ${LARGE_PERSON.apps} Apps in "${LARGE_PERSON.org}" for ${LARGE_PERSON.email}.`);
+    }
     console.log(
       `Fixture people (same password): ${Object.values(FIXTURE_PEOPLE)
         .map((p) => p.email)

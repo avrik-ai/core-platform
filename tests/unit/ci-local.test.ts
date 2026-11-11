@@ -55,7 +55,8 @@ describe("the clean-checkout job (feature 007, SC-005)", () => {
     expect([...CLEAN_CHECKOUT_TASKS]).toEqual(["migrate", "migrate-notes", "seed", "seed-example"]);
   });
 
-  it("runs the console end-to-end tests as their own job", () => {
+  it("runs the console end-to-end tests as their own job, and the timings alone in another (T084)", () => {
     expect(JOB_NAMES).toContain("console-e2e");
+    expect(JOB_NAMES).toContain("console-timings");
   });
 });

@@ -19,7 +19,8 @@ pnpm ci:local
 It needs Docker and pnpm, takes about 10 minutes, and tests a copy of what git would commit. Run part of it with
 `--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `db` (database tests on Postgres 16
 and 18), `go` (the Go verifier, which needs Go 1.26 or later), `consumer`, `e2e`, `auth-e2e` (authentication screens
-against Postgres), `console-e2e` (the reference console against Postgres), `visual` and `clean-checkout`.
+against Postgres), `console-e2e` (the reference console against Postgres), `console-timings` (the console's timing
+targets, run alone), `visual` and `clean-checkout`.
 
 ## Quick start: the console and the playground
 
