@@ -1,0 +1,165 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import { defineModule } from "../../../src/platform/module/define-module";
+import {
+  ADMIN_MENU,
+  buildRouteTable,
+  matchRoute,
+  RESERVED_APP_SLUGS,
+  reservedOrgSlugs,
+  SETTINGS_MENU,
+} from "../../../src/server/console/routes";
+import { z } from "zod";
+
+import { appFor, fakeModule } from "./helpers";
+
+const settings = { label: "Notes", schema: z.object({}), defaults: {} };
+const notes = defineModule(fakeModule("notes", { app: appFor("notes", { settings }) }));
+const table = buildRouteTable([notes]);
+const at = (path: string) => matchRoute(table, path.split("/").filter(Boolean));
+
+describe("the menus (contracts/shell.md)", () => {
+  it("has the six Settings items at their org-relative addresses", () => {
+    expect(SETTINGS_MENU.map((item) => [item.label, item.path])).toEqual([
+      ["Profile", "profile"],
+      ["Preferences", "preferences"],
+      ["Account security", "security"],
+      ["Personal API tokens", "tokens"],
+      ["My access", "access"],
+      ["Organization", "organization"],
+    ]);
+  });
+
+  it("has every Admin item of the Navigation table with its group, address and action", () => {
+    expect(ADMIN_MENU.map((item) => [item.group, item.label, item.path, item.action, item.provided])).toEqual([
+      ["General Settings", "General", "general", "platform:settings:manage", true],
+      ["General Settings", "License and modules", "general/license", "platform:license:manage", false],
+      ["Organization", "Org tenant", "org/tenant", "platform:org:manage", false],
+      ["Organization", "Users", "org/users", "platform:user:manage", true],
+      ["Organization", "Teams", "org/teams", "platform:team:manage", true],
+      ["Organization", "Apps", "org/apps", "platform:app:manage", true],
+      ["Organization", "Service accounts and API keys", "org/service-accounts", "platform:apikey:manage", false],
+      ["Security", "Roles", "security/roles", "platform:role:read", true],
+      ["Security", "Policies", "security/policies", "platform:policy:manage", true],
+      ["Security", "Policy simulator", "security/simulator", "platform:policy:read", true],
+      ["Security", "Single sign-on and SCIM", "security/sso", "platform:sso:manage", false],
+      ["Security", "Authentication", "security/authentication", "platform:auth:manage", false],
+      ["Security", "Audit log", "security/audit", "platform:audit:read", false],
+      ["Cloud Settings", "Cloud accounts", "cloud/accounts", "platform:cloudaccount:manage", false],
+      ["Cloud Settings", "Connection setup", "cloud/setup", "platform:cloudaccount:manage", false],
+    ]);
+  });
+});
+
+describe("matchRoute (research R4)", () => {
+  it("matches the root, org home and identity paths", () => {
+    expect(at("/")).toMatchObject({ kind: "root" });
+    expect(at("/demo")).toMatchObject({ kind: "org-home", org: "demo" });
+    expect(at("/sign-in")).toMatchObject({ kind: "identity", screen: "sign-in" });
+    expect(at("/invite/abc")).toMatchObject({ kind: "identity", screen: "invite", params: { token: "abc" } });
+    expect(at("/orgs/new")).toMatchObject({ kind: "identity", screen: "create-org" });
+  });
+
+  it("matches Settings and provided Admin items, and not later-feature items", () => {
+    expect(at("/demo/settings/profile")).toMatchObject({ kind: "settings", org: "demo", item: { path: "profile" } });
+    expect(at("/demo/admin/org/users")).toMatchObject({ kind: "admin", item: { action: "platform:user:manage" } });
+    expect(at("/demo/admin/general")).toMatchObject({ kind: "admin", item: { label: "General" } });
+    expect(at("/demo/admin/security/audit")).toEqual({ kind: "not-found" });
+    expect(at("/demo/admin/cloud/accounts")).toEqual({ kind: "not-found" });
+    expect(at("/demo/settings/nope")).toEqual({ kind: "not-found" });
+  });
+
+  it("matches App pages: home, dashboards, settings tabs and module pages", () => {
+    expect(at("/demo/sales")).toMatchObject({ kind: "app-root", org: "demo", app: "sales" });
+    expect(at("/demo/sales/home")).toMatchObject({ kind: "app-home" });
+    expect(at("/demo/sales/home/notes")).toMatchObject({ kind: "dashboard", module: notes });
+    expect(at("/demo/sales/settings")).toMatchObject({ kind: "app-settings", tab: "general" });
+    expect(at("/demo/sales/settings/members")).toMatchObject({ kind: "app-settings", tab: "members" });
+    expect(at("/demo/sales/settings/notes")).toMatchObject({ kind: "app-settings", tab: "module:notes" });
+    expect(at("/demo/sales/notes/items/7")).toMatchObject({
+      kind: "module-page",
+      module: notes,
+      page: { source: "items/[id]" },
+      params: { id: "7" },
+    });
+    expect(at("/demo/sales/notes/items/new")).toMatchObject({ page: { source: "items/new" } });
+    expect(at("/demo/sales/notes")).toMatchObject({ kind: "module-root", module: notes });
+  });
+
+  it("matches module Admin items under /admin/m/{module}", () => {
+    expect(at("/demo/admin/m/notes/retention")).toMatchObject({
+      kind: "module-admin",
+      module: notes,
+      item: { label: "Retention" },
+    });
+  });
+
+  it("is not found for unknown modules, pages, tabs and dashboards", () => {
+    expect(at("/demo/sales/tasks/x")).toEqual({ kind: "not-found" });
+    expect(at("/demo/sales/notes/nope")).toEqual({ kind: "not-found" });
+    expect(at("/demo/sales/settings/tasks")).toEqual({ kind: "not-found" });
+    expect(at("/demo/sales/home/tasks")).toEqual({ kind: "not-found" });
+    expect(at("/demo/admin/m/tasks/retention")).toEqual({ kind: "not-found" });
+  });
+
+  it("is not found for a module without a dashboard", () => {
+    const quiet = defineModule({ ...fakeModule("quiet"), dashboard: undefined });
+    expect(matchRoute(buildRouteTable([quiet]), ["demo", "sales", "home", "quiet"])).toEqual({ kind: "not-found" });
+  });
+});
+
+describe("buildRouteTable", () => {
+  it("lists every route with its action and where it's checked, for the authorization matrix", () => {
+    const routes = table.routes;
+    expect(routes).toContainEqual(
+      expect.objectContaining({
+        kind: "module-page",
+        address: "/{org}/{app}/notes/items/[id]",
+        action: "notes:item:read",
+        at: "app",
+      }),
+    );
+    expect(routes).toContainEqual(
+      expect.objectContaining({
+        kind: "dashboard",
+        address: "/{org}/{app}/home/notes",
+        action: "notes:item:read",
+        at: "app",
+      }),
+    );
+    expect(routes).toContainEqual(
+      expect.objectContaining({ kind: "module-admin", address: "/{org}/admin/m/notes/retention", at: "org" }),
+    );
+    expect(routes).toContainEqual(
+      expect.objectContaining({ kind: "admin", address: "/{org}/admin/org/users", action: "platform:user:manage" }),
+    );
+    expect(routes).toContainEqual(
+      expect.objectContaining({
+        kind: "app-settings",
+        address: "/{org}/{app}/settings/notes",
+        action: "platform:app:read",
+      }),
+    );
+    expect(routes.filter((route) => route.kind === "settings")).toHaveLength(6);
+    expect(routes.some((route) => route.address === "/{org}/admin/security/audit")).toBe(false);
+  });
+
+  it("refuses two modules with the same id", () => {
+    expect(() => buildRouteTable([notes, defineModule(fakeModule("notes"))])).toThrow(/notes/);
+  });
+});
+
+describe("reserved names", () => {
+  it("reserves every identity path's first segment, api, orgs and _next for org slugs, plus extras", () => {
+    const reserved = reservedOrgSlugs(["brand"]);
+    for (const slug of ["sign-in", "sign-up", "verify-email", "forgot-password", "reset-password", "choose-org"]) {
+      expect(reserved).toContain(slug);
+    }
+    for (const slug of ["no-org", "invite", "orgs", "api", "_next", "brand"]) expect(reserved).toContain(slug);
+  });
+
+  it("reserves the shell's org-level segments for App slugs", () => {
+    expect([...RESERVED_APP_SLUGS]).toEqual(["settings", "admin", "deletion"]);
+  });
+});

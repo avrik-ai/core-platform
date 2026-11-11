@@ -1,6 +1,7 @@
 /**
  * `@avrik/core-platform/platform`: platform screens for product consoles. Feature 003 adds the authentication
- * screens (specs/003-authentication/contracts/screens-cli-go.md); feature 007 adds the console shell.
+ * screens (specs/003-authentication/contracts/screens-cli-go.md); feature 007 adds defineModule and the console shell
+ * (specs/007-module-system-console-shell/contracts/console.md, shell.md).
  */
 
 export { ChooseOrgScreen } from "./auth/choose-org-screen";
@@ -37,3 +38,25 @@ export {
 } from "./directory/settings-screens";
 export { AppSwitcher, type AppSwitcherProps, OrgSwitcher, type OrgSwitcherProps } from "./directory/switchers";
 export { TeamsScreen } from "./directory/teams-screen";
+export {
+  ConsoleDeclarationError,
+  defineModule,
+  type IconComponent,
+  type Loader,
+  type Module,
+  type ModuleAdminItem,
+  type ModuleDashboard,
+  type ModuleDeclaration,
+  type ModuleNavItem,
+  type ModulePage,
+} from "./module/define-module";
+export { Breadcrumbs, type Crumb } from "./shell/breadcrumbs";
+export { CommandPalette, type PaletteItem } from "./shell/command-palette";
+export { ConsoleContextProvider, type ConsoleContextValue, useConsoleContext } from "./shell/console-context";
+export { ConsoleError } from "./shell/console-error";
+export { ConsoleHeader } from "./shell/console-header";
+export { ConsoleSidebar, type ConsoleSidebarProps, type NavEntry } from "./shell/console-sidebar";
+export { type HomeTab, HomeTabs } from "./shell/home-tabs";
+export { ModuleNotIncludedScreen } from "./shell/module-not-included-screen";
+export { SwitchingOrg } from "./shell/switching-org";
+export { ThemeToggle } from "./shell/theme-toggle";

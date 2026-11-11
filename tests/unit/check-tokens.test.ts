@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { scanSource } from "../../scripts/check-tokens.ts";
+import { isScanned, scanSource } from "../../scripts/check-tokens.ts";
 
 describe("scanSource", () => {
   it.each([
@@ -42,5 +42,25 @@ describe("scanSource", () => {
     const findings = scanSource(`const a = 1;\nconst b = "bg-red-500";`);
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({ line: 2, rule: "palette-class" });
+  });
+});
+
+describe("isScanned", () => {
+  it.each([
+    "examples/console/app/page.tsx",
+    "examples/modules/notes/views/notes-table.tsx",
+    "src/server/console/render.tsx",
+  ])("scans %s, so a hex color there is reported (feature 007)", (path) => {
+    expect(isScanned(path)).toBe(true);
+  });
+
+  it.each([
+    "examples/console/brand/second-theme.css",
+    "examples/console/brand.ts",
+    "examples/modules/notes/brand.ts",
+    "src/server/console/brand.ts",
+    "examples/README.md",
+  ])("leaves out the theme definition or non-source file %s", (path) => {
+    expect(isScanned(path)).toBe(false);
   });
 });

@@ -77,6 +77,8 @@ export const orgs = corePlatform.table(
     /** Who scheduled the deletion, and until when an Org Owner can cancel it (feature 005, research R8). */
     removedBy: uuid("removed_by").references((): AnyPgColumn => users.id),
     restorableUntil: timestamp("restorable_until", { withTimezone: true }),
+    /** The org's accent color, "#rrggbb", applied when the console's brand allows org customization (feature 007). */
+    accentColor: text("accent_color"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
@@ -86,6 +88,7 @@ export const orgs = corePlatform.table(
     maxLengthCheck("orgs_timezone_length", t.timezone, 64),
     maxLengthCheck("orgs_locale_length", t.locale, 35),
     check("orgs_restorable_only_removed", sql`${t.restorableUntil} is null or ${t.removedAt} is not null`),
+    check("orgs_accent_color_valid", sql`${t.accentColor} is null or ${t.accentColor} ~ '^#[0-9a-f]{6}$'`),
     index("orgs_restorable_slug_idx").on(t.slug).where(sql`${t.restorableUntil} is not null`),
     slugCheck("orgs_slug_valid", t.slug),
     oneOfCheck("orgs_edition_allowed", t.edition, ORG_EDITIONS),

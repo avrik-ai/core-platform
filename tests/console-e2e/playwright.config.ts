@@ -1,0 +1,63 @@
+/**
+ * `pnpm test:console-e2e`: the console shell, its gates and screens against the reference console and a real database
+ * (feature 007, research R18). Set DATABASE_URL to a Postgres server whose user can create databases; the tests use
+ * their own database on it. `CONSOLE=standalone` runs the standalone console (notes only) instead (SC-003).
+ */
+import { defineConfig, devices } from "@playwright/test";
+
+import { join, resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "../..");
+const port = Number(process.env.CONSOLE_E2E_PORT ?? 3200);
+/** Where security.spec.ts runs its mock OIDC identity provider. */
+export const IDP_PORT = 3299;
+const server = new URL(process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/postgres");
+server.pathname = "/core_platform_console_e2e";
+const mailFile = join(root, "tests/.tmp/console-e2e-mail.jsonl");
+const app = process.env.CONSOLE === "standalone" ? "examples/standalone" : "examples/console";
+
+process.env.CORE_PLATFORM_MAIL_FILE = mailFile;
+process.env.CONSOLE_E2E_DATABASE_URL = server.toString();
+
+const viewport = { width: 1920, height: 947 };
+
+export default defineConfig({
+  testDir: ".",
+  testMatch: "*.spec.ts",
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 1 : 0,
+  reporter: "list",
+  timeout: 60_000,
+  use: { baseURL: `http://localhost:${port}`, trace: "retain-on-failure", viewport },
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"], viewport } },
+    { name: "firefox", use: { ...devices["Desktop Firefox"], viewport }, grep: /@cross-browser/ },
+    { name: "webkit", use: { ...devices["Desktop Safari"], viewport }, grep: /@cross-browser/ },
+  ],
+  webServer: {
+    command: [
+      "mkdir -p tests/.tmp",
+      "./node_modules/.bin/tsx --conditions=react-server tests/console-e2e/prepare-db.ts",
+      process.env.CONSOLE_E2E_DEV
+        ? `./node_modules/.bin/next dev ${app} -p ${port}`
+        : `./node_modules/.bin/next build ${app} && ./node_modules/.bin/next start ${app} -p ${port}`,
+    ].join(" && "),
+    cwd: root,
+    url: `http://localhost:${port}/api/auth/ok`,
+    reuseExistingServer: !process.env.CI,
+    timeout: 600_000,
+    env: {
+      DATABASE_URL: server.toString(),
+      CORE_PLATFORM_MAIL_FILE: mailFile,
+      CORE_PLATFORM_BASE_URL: `http://localhost:${port}`,
+      CORE_PLATFORM_AUTH_SECRET: "console-e2e-secret-that-is-at-least-32-characters",
+      CORE_PLATFORM_TRUSTED_ORIGINS: `http://127.0.0.1:${IDP_PORT}`,
+      CORE_PLATFORM_ALLOW_SEED: "true",
+      // The test-only `testing` module (tasks.md T054): pages that fail and load slowly on purpose.
+      CONSOLE_E2E: "1",
+      NEXT_TELEMETRY_DISABLED: "1",
+    },
+  },
+});

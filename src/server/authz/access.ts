@@ -232,7 +232,13 @@ function resourceLabel(orgId: string, resource: ResourceRef): { type: string; id
   return { type: resource.type, id: String((resource as { id: string }).id) };
 }
 
-export type AccessContext = { internals: AuthzInternals; scope: RequestScope; source: string };
+export type AccessContext = {
+  internals: AuthzInternals;
+  scope: RequestScope;
+  source: string;
+  /** Decides many action and resource pairs as one batch audit record (feature 007's shell). */
+  batch(pairs: { action: string; resource: ResourceRef }[], summaryAction: string): Promise<boolean[]>;
+};
 
 const accessContexts = new WeakMap<Access, AccessContext>();
 
@@ -399,7 +405,7 @@ export function createAccess(
       };
     },
   };
-  accessContexts.set(access, { internals, scope, source });
+  accessContexts.set(access, { internals, scope, source, batch });
   return access;
 }
 

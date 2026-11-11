@@ -4,7 +4,17 @@
 export { toast } from "sonner";
 export { useIsMobile } from "./hooks/use-mobile";
 export { ThemeProvider, useTheme, type ThemeMode, type ThemeProviderProps } from "./theme/theme-provider";
-export { defineBrand, type Brand, type BrandConfig, type BrandLogos } from "./brand/define-brand";
+export {
+  defineBrand,
+  type Brand,
+  type BrandBackgrounds,
+  type BrandConfig,
+  type BrandEmail,
+  type BrandFonts,
+  type BrandLinks,
+  type BrandLogos,
+  type HexColor,
+} from "./brand/define-brand";
 export { BrandProvider, useBrand } from "./brand/brand-provider";
 export { BrandLogo, type BrandLogoProps } from "./brand/brand-logo";
 

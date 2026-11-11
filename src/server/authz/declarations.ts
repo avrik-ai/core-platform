@@ -78,6 +78,11 @@ export type ModuleAuthorization = {
   builtInRoles?: Record<string, BuiltInRoleDeclaration>;
   /** Optional: a real resource's location and attributes, for the simulator (research R17). */
   describeResource?: (input: { orgId: string; type: string; id: string }) => Promise<ResourceRef | null>;
+  /**
+   * Paid modules (feature 007, research R8): their actions are denied unless the org holds an unexpired entitlement.
+   * defineModule() fills it from feature 005's AppModule.license.
+   */
+  license?: { required: true };
 };
 
 /** Declares a module's authorization part. It's checked when createCorePlatformAuthz combines declarations. */

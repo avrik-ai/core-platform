@@ -35,6 +35,8 @@ export type DirectoryInternals = {
   modules: Map<string, AppModuleInfo>;
   allowOrgCreation: boolean;
   invitationPath: string;
+  /** Feature 007: slugs that would shadow the console's own addresses. */
+  reservedSlugs: { org: ReadonlySet<string>; app: ReadonlySet<string> };
   routes: AuthzRoute[];
 };
 

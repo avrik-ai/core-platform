@@ -1,0 +1,318 @@
+/**
+ * The console's route table (feature 007, research R4, data-model.md "Route table"). One list decides addresses, the
+ * menus, breadcrumbs and the authorization matrix, so they can't drift apart.
+ */
+import "server-only";
+
+import { pickMatch } from "../../platform/module/match";
+import {
+  type CompiledAdminItem,
+  type CompiledModulePage,
+  ConsoleDeclarationError,
+  type Module,
+} from "../../platform/module/define-module";
+import type { PathParams } from "../../platform/module/match";
+
+export type SettingsItem = { label: string; path: string };
+
+/** The Settings menu (contracts/shell.md): the person's own records, so no Cedar check (constitution Principle II). */
+export const SETTINGS_MENU: readonly SettingsItem[] = [
+  { label: "Profile", path: "profile" },
+  { label: "Preferences", path: "preferences" },
+  { label: "Account security", path: "security" },
+  { label: "Personal API tokens", path: "tokens" },
+  { label: "My access", path: "access" },
+  { label: "Organization", path: "organization" },
+];
+
+export type AdminGroup = "General Settings" | "Organization" | "Security" | "Cloud Settings";
+export type AdminItem = { group: AdminGroup; label: string; path: string; action: string; provided: boolean };
+
+/**
+ * The Admin menu: the design doc's Navigation table, with addresses relative to `/{org}/admin`. Items whose screens a
+ * later feature adds have `provided: false`, and are neither listed nor served until then (FR-020).
+ */
+export const ADMIN_MENU: readonly AdminItem[] = [
+  { group: "General Settings", label: "General", path: "general", action: "platform:settings:manage", provided: true },
+  {
+    group: "General Settings",
+    label: "License and modules",
+    path: "general/license",
+    action: "platform:license:manage",
+    provided: false,
+  },
+  { group: "Organization", label: "Org tenant", path: "org/tenant", action: "platform:org:manage", provided: false },
+  { group: "Organization", label: "Users", path: "org/users", action: "platform:user:manage", provided: true },
+  { group: "Organization", label: "Teams", path: "org/teams", action: "platform:team:manage", provided: true },
+  { group: "Organization", label: "Apps", path: "org/apps", action: "platform:app:manage", provided: true },
+  {
+    group: "Organization",
+    label: "Service accounts and API keys",
+    path: "org/service-accounts",
+    action: "platform:apikey:manage",
+    provided: false,
+  },
+  { group: "Security", label: "Roles", path: "security/roles", action: "platform:role:read", provided: true },
+  { group: "Security", label: "Policies", path: "security/policies", action: "platform:policy:manage", provided: true },
+  {
+    group: "Security",
+    label: "Policy simulator",
+    path: "security/simulator",
+    action: "platform:policy:read",
+    provided: true,
+  },
+  {
+    group: "Security",
+    label: "Single sign-on and SCIM",
+    path: "security/sso",
+    action: "platform:sso:manage",
+    provided: false,
+  },
+  {
+    group: "Security",
+    label: "Authentication",
+    path: "security/authentication",
+    action: "platform:auth:manage",
+    provided: false,
+  },
+  { group: "Security", label: "Audit log", path: "security/audit", action: "platform:audit:read", provided: false },
+  {
+    group: "Cloud Settings",
+    label: "Cloud accounts",
+    path: "cloud/accounts",
+    action: "platform:cloudaccount:manage",
+    provided: false,
+  },
+  {
+    group: "Cloud Settings",
+    label: "Connection setup",
+    path: "cloud/setup",
+    action: "platform:cloudaccount:manage",
+    provided: false,
+  },
+];
+
+export const ADMIN_GROUPS: readonly AdminGroup[] = ["General Settings", "Organization", "Security", "Cloud Settings"];
+
+export type IdentityScreen =
+  | "sign-in"
+  | "sign-up"
+  | "verify-email"
+  | "forgot-password"
+  | "reset-password"
+  | "choose-org"
+  | "no-org"
+  | "invite"
+  | "create-org";
+
+/** Identity paths: no shell, and establishing identity isn't authorized with Cedar (constitution Principle II). */
+const IDENTITY: { segments: string[]; screen: IdentityScreen; param?: string }[] = [
+  { segments: ["sign-in"], screen: "sign-in" },
+  { segments: ["sign-up"], screen: "sign-up" },
+  { segments: ["verify-email"], screen: "verify-email" },
+  { segments: ["forgot-password"], screen: "forgot-password" },
+  { segments: ["reset-password"], screen: "reset-password" },
+  { segments: ["choose-org"], screen: "choose-org" },
+  { segments: ["no-org"], screen: "no-org" },
+  { segments: ["invite"], screen: "invite", param: "token" },
+  { segments: ["orgs", "new"], screen: "create-org" },
+];
+
+/** App slugs that would shadow the shell's org-level segments. */
+export const RESERVED_APP_SLUGS = ["settings", "admin", "deletion"] as const;
+
+/** Org slugs that would shadow identity paths or Next.js, plus a product's own top-level folders. */
+export function reservedOrgSlugs(extra: readonly string[] = []): string[] {
+  const first = IDENTITY.map((entry) => entry.segments[0] as string);
+  return [...new Set([...first, "api", "_next", ...extra])];
+}
+
+export type AppSettingsTab = "general" | "members" | "modules" | `module:${string}`;
+
+export type RouteMatch =
+  | { kind: "not-found" }
+  | { kind: "root" }
+  | { kind: "identity"; screen: IdentityScreen; params: Record<string, string> }
+  | { kind: "org-home"; org: string }
+  | { kind: "org-deletion"; org: string }
+  | { kind: "settings"; org: string; item: SettingsItem }
+  | { kind: "admin"; org: string; item: AdminItem }
+  | { kind: "module-admin"; org: string; module: Module; item: CompiledAdminItem; params: PathParams }
+  | { kind: "app-root"; org: string; app: string }
+  | { kind: "app-home"; org: string; app: string }
+  | { kind: "dashboard"; org: string; app: string; module: Module }
+  | { kind: "app-settings"; org: string; app: string; tab: AppSettingsTab }
+  | { kind: "module-root"; org: string; app: string; module: Module }
+  | { kind: "module-page"; org: string; app: string; module: Module; page: CompiledModulePage; params: PathParams };
+
+export type RouteKind = Exclude<RouteMatch["kind"], "not-found">;
+
+/** One entry of `cp.routes()`: everything the console can serve, with the action its page checks. */
+export type ConsoleRoute = {
+  kind: RouteKind;
+  /** "/{org}/{app}/notes/items/[id]" */
+  address: string;
+  module: string | null;
+  /** The action the page checks. Null for identity paths, the person's own Settings and App home. */
+  action: string | null;
+  /** Where the action is checked. */
+  at: "org" | "app" | null;
+};
+
+export type RouteTable = {
+  modules: readonly Module[];
+  byId: ReadonlyMap<string, Module>;
+  routes: readonly ConsoleRoute[];
+};
+
+export function buildRouteTable(modules: readonly Module[]): RouteTable {
+  const byId = new Map<string, Module>();
+  for (const module of modules) {
+    if (byId.has(module.id)) throw new ConsoleDeclarationError(module.id, "the console has two modules with this id.");
+    byId.set(module.id, module);
+  }
+  const routes: ConsoleRoute[] = [
+    ...IDENTITY.map(
+      (entry): ConsoleRoute => ({
+        kind: "identity",
+        address: `/${[...entry.segments, ...(entry.param ? [`[${entry.param}]`] : [])].join("/")}`,
+        module: null,
+        action: null,
+        at: null,
+      }),
+    ),
+    ...SETTINGS_MENU.map(
+      (item): ConsoleRoute => ({
+        kind: "settings",
+        address: `/{org}/settings/${item.path}`,
+        module: null,
+        action: null,
+        at: null,
+      }),
+    ),
+    ...ADMIN_MENU.filter((item) => item.provided).map(
+      (item): ConsoleRoute => ({
+        kind: "admin",
+        address: `/{org}/admin/${item.path}`,
+        module: null,
+        action: item.action,
+        at: "org",
+      }),
+    ),
+    { kind: "app-home", address: "/{org}/{app}/home", module: null, action: null, at: null },
+    ...(["general", "members", "modules"] as const).map(
+      (tab): ConsoleRoute => ({
+        kind: "app-settings",
+        address: `/{org}/{app}/settings/${tab}`,
+        module: null,
+        action: "platform:app:read",
+        at: "app",
+      }),
+    ),
+  ];
+  for (const module of modules) {
+    for (const page of module.pages) {
+      routes.push({
+        kind: "module-page",
+        address: `/{org}/{app}/${module.id}/${page.source}`,
+        module: module.id,
+        action: page.action,
+        at: "app",
+      });
+    }
+    if (module.dashboard) {
+      routes.push({
+        kind: "dashboard",
+        address: `/{org}/{app}/home/${module.id}`,
+        module: module.id,
+        action: module.dashboard.action,
+        at: "app",
+      });
+    }
+    if (module.app?.settings) {
+      routes.push({
+        kind: "app-settings",
+        address: `/{org}/{app}/settings/${module.id}`,
+        module: module.id,
+        action: "platform:app:read",
+        at: "app",
+      });
+    }
+    for (const item of module.admin) {
+      routes.push({
+        kind: "module-admin",
+        address: `/{org}/admin/m/${module.id}/${item.source}`,
+        module: module.id,
+        action: item.action,
+        at: "org",
+      });
+    }
+  }
+  return { modules, byId, routes };
+}
+
+const NOT_FOUND: RouteMatch = { kind: "not-found" };
+
+function matchIdentity(path: string[]): RouteMatch | null {
+  for (const entry of IDENTITY) {
+    const length = entry.segments.length + (entry.param ? 1 : 0);
+    if (path.length !== length || entry.segments.some((segment, index) => path[index] !== segment)) continue;
+    const params: Record<string, string> = {};
+    if (entry.param) {
+      try {
+        params[entry.param] = decodeURIComponent(path[length - 1] as string);
+      } catch {
+        return NOT_FOUND;
+      }
+    }
+    return { kind: "identity", screen: entry.screen, params };
+  }
+  return null;
+}
+
+/** Which route an address is, by its path segments. It doesn't check access: resolveRequest does. */
+export function matchRoute(table: RouteTable, path: string[]): RouteMatch {
+  if (path.length === 0) return { kind: "root" };
+  const identity = matchIdentity(path);
+  if (identity) return identity;
+  const [org, second, ...rest] = path as [string, string | undefined, ...string[]];
+  if (second === undefined) return { kind: "org-home", org };
+
+  if (second === "settings") {
+    const item = rest.length === 1 ? SETTINGS_MENU.find((entry) => entry.path === rest[0]) : undefined;
+    return item ? { kind: "settings", org, item } : NOT_FOUND;
+  }
+  if (second === "deletion") return rest.length === 0 ? { kind: "org-deletion", org } : NOT_FOUND;
+  if (second === "admin") {
+    if (rest[0] === "m") {
+      const module = rest[1] ? table.byId.get(rest[1]) : undefined;
+      const found = module ? pickMatch(module.admin, rest.slice(2)) : null;
+      return module && found
+        ? { kind: "module-admin", org, module, item: found.pattern, params: found.params }
+        : NOT_FOUND;
+    }
+    const item = ADMIN_MENU.find((entry) => entry.provided && entry.path === rest.join("/"));
+    return item ? { kind: "admin", org, item } : NOT_FOUND;
+  }
+
+  const app = second;
+  const [third, ...tail] = rest;
+  if (third === undefined) return { kind: "app-root", org, app };
+  if (third === "home") {
+    if (tail.length === 0) return { kind: "app-home", org, app };
+    const module = tail.length === 1 ? table.byId.get(tail[0] as string) : undefined;
+    return module?.dashboard ? { kind: "dashboard", org, app, module } : NOT_FOUND;
+  }
+  if (third === "settings") {
+    if (tail.length === 0) return { kind: "app-settings", org, app, tab: "general" };
+    if (tail.length !== 1) return NOT_FOUND;
+    const tab = tail[0] as string;
+    if (tab === "general" || tab === "members" || tab === "modules") return { kind: "app-settings", org, app, tab };
+    return table.byId.get(tab)?.app?.settings ? { kind: "app-settings", org, app, tab: `module:${tab}` } : NOT_FOUND;
+  }
+  const module = table.byId.get(third);
+  if (!module) return NOT_FOUND;
+  if (tail.length === 0) return { kind: "module-root", org, app, module };
+  const found = pickMatch(module.pages, tail);
+  return found ? { kind: "module-page", org, app, module, page: found.pattern, params: found.params } : NOT_FOUND;
+}

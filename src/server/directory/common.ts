@@ -22,6 +22,16 @@ export const limit = (message: string) => new CorePlatformAdminError("limit", me
 export const managed = (message: string) => new CorePlatformAdminError("managed", message);
 export const invalidMessage = (message: string) => new CorePlatformAdminError("invalid", message);
 
+/** Refuses an org or App address the console uses itself (feature 007, research R4), as a message on `slug`. */
+export function refuseReservedSlug(internals: DirectoryInternals, kind: "org" | "app", slug: string | undefined) {
+  if (slug === undefined || !internals.reservedSlugs[kind].has(slug)) return;
+  const message = `The address ${slug} is reserved by the console. Choose another.`;
+  throw new CorePlatformAdminError("invalid", `slug: ${message}`, {
+    problems: [message],
+    fields: [{ path: "slug", message }],
+  });
+}
+
 /** A Zod error as plain-language messages, one per field (FR-019). */
 export function fieldsOf(error: z.ZodError): { path: string; message: string }[] {
   return error.issues.map((issue) => ({ path: issue.path.map(String).join("."), message: issue.message }));

@@ -167,7 +167,7 @@ export function stableJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function compareSemver(a: string, b: string): number {
+export function compareSemver(a: string, b: string): number {
   const parse = (v: string) => v.split(/[-+]/)[0]?.split(".").map(Number) ?? [];
   const [x, y] = [parse(a), parse(b)];
   for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);

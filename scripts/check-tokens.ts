@@ -68,15 +68,28 @@ export function scanSource(source: string): TokenFinding[] {
   return findings;
 }
 
-const ROOTS = ["src", "app"];
-// Email clients don't support CSS variables, so authentication emails carry literal brand colors.
+export const ROOTS = ["src", "app", "examples"];
+// Email clients don't support CSS variables, so authentication emails carry literal brand colors. Brand definitions
+// (feature 007) are theme definitions: a brand's colors, a module's accent, and the contrast defaults the console checks
+// org and module accents against.
 const EXCLUDED = [
   /^src\/ui\/styles\//,
   /^src\/tools\//,
   /^src\/server\/auth\/emails\.ts$/,
+  /^src\/server\/console\/brand\.ts$/,
   /^app\/_brands\//,
   /^app\/globals\.css$/,
+  /^examples\/(?:[^/]+\/)*brand(?:\.ts|\/)/,
 ];
+
+/** Whether the check scans a repository-relative path. */
+export function isScanned(path: string): boolean {
+  return (
+    ROOTS.some((root) => path.startsWith(`${root}/`)) &&
+    /\.(tsx?|css)$/.test(path) &&
+    !EXCLUDED.some((pattern) => pattern.test(path))
+  );
+}
 
 function walk(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
@@ -92,7 +105,7 @@ function main() {
     if (!existsSync(join(root, base))) continue;
     for (const file of walk(join(root, base))) {
       const path = relative(root, file);
-      if (!/\.(tsx?|css)$/.test(path) || EXCLUDED.some((pattern) => pattern.test(path))) continue;
+      if (!isScanned(path)) continue;
       for (const finding of scanSource(readFileSync(file, "utf8"))) {
         console.error(`${path}:${finding.line}  ${finding.rule}  ${finding.match}`);
         total++;

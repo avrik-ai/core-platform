@@ -27,6 +27,7 @@ import {
   actorOfIdentity,
   directoryOfAccess,
   invalidMessage,
+  refuseReservedSlug,
   limit,
   notFound,
   orgOfAccess,
@@ -171,6 +172,7 @@ export async function updateOrgSettings(access: Access, input: z.input<typeof up
   const orgId = orgOfAccess(access);
   await requireAllowed(actorFor(access), "platform:settings:manage");
   const data = parse(updateInput, input);
+  refuseReservedSlug(internals, "org", data.slug);
   const org = await internals.db.transaction(async (tx) => {
     const db = tx as unknown as CorePlatformDatabase;
     if (data.slug !== undefined) await lockSlugs(db);
@@ -422,6 +424,7 @@ export async function createOrg(
   const internals = directoryInternalsOf(directory);
   if (!internals.allowOrgCreation) throw notFound();
   const data = parse(createInput, input);
+  refuseReservedSlug(internals, "org", data.slug);
   const person = userOf(identity);
   await ensureReady(internals.authz);
   const orgId = await internals.db.transaction(async (tx) => {

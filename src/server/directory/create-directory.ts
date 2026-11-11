@@ -48,6 +48,11 @@ export type CorePlatformDirectoryOptions = {
   orgs?: { allowCreation?: boolean };
   /** Where the product mounts InvitationScreen. Defaults to "/invite". */
   paths?: { invitation?: string };
+  /**
+   * Org and App addresses that would shadow a console's own paths (feature 007, research R4). createConsole sets this;
+   * without it, every valid slug is accepted.
+   */
+  reservedSlugs?: { org?: readonly string[]; app?: readonly string[] };
 };
 
 export type CorePlatformDirectory = {
@@ -132,6 +137,10 @@ export function createCorePlatformDirectory(
     modules,
     allowOrgCreation: options.orgs?.allowCreation === true,
     invitationPath: options.paths?.invitation ?? "/invite",
+    reservedSlugs: {
+      org: new Set(options.reservedSlugs?.org ?? []),
+      app: new Set(options.reservedSlugs?.app ?? []),
+    },
     routes: [],
   };
   const directory: CorePlatformDirectory = {

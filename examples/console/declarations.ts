@@ -1,0 +1,12 @@
+/**
+ * The example modules' authorization and App declarations: plain data with no React, for tooling that runs outside
+ * Next.js, such as the seed. The console itself composes the full manifests in console.ts.
+ */
+import type { AppModule, ModuleAuthorization } from "@avrik/core-platform/server";
+
+import { notesApp } from "../modules/notes/app";
+import { notesAuthorization } from "../modules/notes/authorization";
+
+export const exampleDeclarations: { authorization: ModuleAuthorization; app?: AppModule }[] = [
+  { authorization: notesAuthorization, app: notesApp },
+];

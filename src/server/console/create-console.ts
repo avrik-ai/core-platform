@@ -1,0 +1,184 @@
+/**
+ * createConsole (feature 007, contracts/console.md, research R1, R2 and R9): a product's brand, landing page and
+ * modules become a console. It creates feature 003's auth, 004's authz and 005's directory from the console's options,
+ * checks the composition, and returns what the product re-exports from about ten thin files around one optional
+ * catch-all route.
+ *
+ * Every check runs when `console.ts` is first imported, which happens during `next build` and at server start, so a
+ * conflicting declaration fails the build or the start (FR-003).
+ */
+import "server-only";
+
+import type { Metadata, Viewport } from "next";
+import type { NextRequest, NextResponse } from "next/server";
+import type { ReactNode } from "react";
+
+import type { CorePlatformDatabase } from "../../db/migrate";
+import { ConsoleDeclarationError, type Loader, type Module } from "../../platform/module/define-module";
+import type { Brand } from "../../ui/brand/define-brand";
+import { type CorePlatformAuth, type CorePlatformAuthOptions, createCorePlatformAuth } from "../auth/create-auth";
+import { type Access, getAccess } from "../authz/access";
+import { type CorePlatformAuthz, createCorePlatformAuthz } from "../authz/create-authz";
+import type { ModuleAuthorization } from "../authz/declarations";
+import type { AuthzDefinition } from "../authz/schema";
+import {
+  type CorePlatformDirectory,
+  type CorePlatformDirectoryOptions,
+  createCorePlatformDirectory,
+} from "../directory/create-directory";
+import { brandEmailOptions } from "./brand";
+import { type ConsoleInternals, registerConsole } from "./internals";
+import { probeFor } from "./gates";
+import { consoleProxy } from "./proxy";
+import { startConsole } from "./start";
+import { buildRouteTable, type ConsoleRoute, RESERVED_APP_SLUGS, reservedOrgSlugs } from "./routes";
+import type { LandingPageProps, SearchParams } from "./types";
+
+export type ConsoleOptions = {
+  /** The console's brand: the product's, or the host's in a suite. */
+  brand: Brand;
+  /** The App home's landing page, at `/{org}/{app}/home`. */
+  landing: Loader<LandingPageProps>;
+  /** In the order the sidebar, palette and home tabs show them. */
+  modules: Module[];
+  /** A Drizzle node-postgres database, as features 003 to 005 take. */
+  database: CorePlatformDatabase;
+  /** Feature 003's options, minus what the console provides. */
+  auth: Omit<CorePlatformAuthOptions, "db" | "brand">;
+  /** Feature 005's options, minus what the console provides. */
+  directory?: Omit<CorePlatformDirectoryOptions, "modules" | "reservedSlugs">;
+  /** Extra top-level segments org slugs can't use, such as a product's `public/` folders. */
+  reservedPaths?: string[];
+};
+
+type PathParams = Promise<{ path?: string[] }>;
+
+export type Console = {
+  /** For the product's own server code: the console's auth, authz and directory. */
+  auth: CorePlatformAuth;
+  authz: CorePlatformAuthz;
+  directory: CorePlatformDirectory;
+  RootLayout: (props: { children: ReactNode }) => Promise<ReactNode>;
+  ShellLayout: (props: { children: ReactNode; params: PathParams }) => Promise<ReactNode>;
+  Page: (props: { params: PathParams; searchParams: Promise<SearchParams> }) => Promise<ReactNode>;
+  Loading: () => Promise<ReactNode>;
+  NotFound: () => Promise<ReactNode>;
+  /** The root metadata: name, tagline and favicon. */
+  metadata: () => Promise<Metadata>;
+  /** Each page's title, "{page} · {App} · {brand}". */
+  pageMetadata: (props: { params: PathParams }) => Promise<Metadata>;
+  viewport: Viewport;
+  api: Record<"GET" | "POST" | "PUT" | "PATCH" | "DELETE", (request: Request) => Promise<Response>>;
+  proxy: (request: NextRequest) => Promise<NextResponse>;
+  /** Call from instrumentation.ts's register(): records the modules and logs startup warnings (research R12). */
+  start: () => Promise<void>;
+  /** Everything the console can serve, with the action each page checks (the authorization matrix). */
+  routes: () => ConsoleRoute[];
+};
+
+/** Every action a module names must be declared, and must apply where its item lives (research R7). */
+function checkActions(module: Module, definition: AuthzDefinition) {
+  const inApp = (where: string, action: string) => [where, action, "app"] as const;
+  const uses = [
+    ...module.nav.map((item) => inApp(`the nav item "${item.label}"`, item.action)),
+    ...module.pages.map((page) => inApp(`the page ${page.source}`, page.action)),
+    ...(module.dashboard ? [inApp("the dashboard", module.dashboard.action)] : []),
+    ...module.admin.map((item) => [`the Admin item "${item.label}"`, item.action, "org"] as const),
+  ];
+  for (const [where, action, at] of uses) {
+    if (!definition.actions.has(action)) {
+      throw new ConsoleDeclarationError(
+        module.id,
+        `${where} requires ${action}, which no module or the platform declares.`,
+      );
+    }
+    if (!probeFor(definition, action, at === "app" ? "app" : null)) {
+      throw new ConsoleDeclarationError(
+        module.id,
+        at === "app"
+          ? `${where} requires ${action}, which doesn't apply to anything in an App.`
+          : `${where} is an org-level page, so its action ${action} must apply to an org-level resource type (scope "org-or-app") or the org.`,
+      );
+    }
+  }
+}
+
+const render = () => import("./render");
+
+export function createConsole(options: ConsoleOptions): Console {
+  if (options.modules.length === 0) throw new ConsoleDeclarationError(null, "a console needs at least one module.");
+  const table = buildRouteTable(options.modules);
+  const authorization: ModuleAuthorization[] = options.modules.map((module) =>
+    module.license ? { ...module.authorization, license: module.license } : module.authorization,
+  );
+
+  const auth = createCorePlatformAuth({
+    ...options.auth,
+    db: options.database,
+    brand: brandEmailOptions(options.brand, options.auth.baseURL),
+  });
+  const authz = createCorePlatformAuthz(auth, { modules: authorization });
+  for (const module of options.modules) checkActions(module, authz.definition);
+
+  const reservedSlugs = { org: reservedOrgSlugs(options.reservedPaths ?? []), app: [...RESERVED_APP_SLUGS] };
+  const directory = createCorePlatformDirectory(authz, {
+    ...options.directory,
+    modules: options.modules.flatMap((module) => (module.app ? [module.app] : [])),
+    reservedSlugs,
+  });
+
+  const internals: ConsoleInternals = {
+    brand: options.brand,
+    landing: options.landing,
+    modules: options.modules,
+    table,
+    auth,
+    authz,
+    directory,
+    authorization,
+    reservedSlugs,
+    baseURL: options.auth.baseURL,
+  };
+  const api = async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    const handlers = path.startsWith("/api/core-platform/") ? auth.apiHandler : auth.handler;
+    return handlers[request.method as keyof typeof handlers](request);
+  };
+  const cp: Console = {
+    auth,
+    authz,
+    directory,
+    // The render layer loads on first use, so seeds, CLIs and tests that only need auth, authz and the directory never
+    // load React client components outside Next.js.
+    RootLayout: async (props) => (await render()).renderRootLayout(internals, props),
+    ShellLayout: async (props) => (await render()).renderShellLayout(internals, props),
+    Page: async (props) => (await render()).renderPage(internals, props),
+    Loading: async () => (await render()).renderLoading(),
+    NotFound: async () => (await render()).renderNotFound(internals),
+    metadata: async () => (await render()).renderMetadata(internals),
+    pageMetadata: async (props) => (await render()).renderPageMetadata(internals, props.params),
+    viewport: { width: "device-width", initialScale: 1 },
+    api: { GET: api, POST: api, PUT: api, PATCH: api, DELETE: api },
+    proxy: (request) => consoleProxy(internals, request),
+    start: () => startConsole(internals),
+    routes: () => [...table.routes],
+  };
+  registerConsole(cp, internals);
+  running = internals;
+  return cp;
+}
+
+/** The console this process serves. A process serves one console; the last one created wins, as in tests. */
+let running: ConsoleInternals | null = null;
+
+/**
+ * The current request's access, for a module's own server actions and route handlers, which can't receive the page's
+ * `context.access` (functions aren't serializable) and can't import the product's console. It needs a session in an
+ * org, and with `appId`, the access is scoped to that App, where feature 004's loader also applies the module gates.
+ */
+export async function consoleAccess(scope: { appId?: string } = {}): Promise<Access> {
+  if (!running) throw new Error("consoleAccess: no console has been created in this process.");
+  return getAccess(running.authz, { appId: scope.appId ?? null });
+}
+
+export { consoleInternalsOf } from "./internals";
