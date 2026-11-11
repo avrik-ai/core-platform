@@ -6,6 +6,9 @@
  */
 import { useCallback } from "react";
 
+import { useConsoleContext } from "../shell/console-context";
+import { orgChangedMessage } from "../shell/org-changed";
+
 export type DirectoryScreenProps = {
   /** Default "/api/core-platform/v1". */
   apiBase?: string;
@@ -56,6 +59,7 @@ export function messagesOf(error: unknown): string[] {
 }
 
 export function useDirectoryApi(apiBase = "/api/core-platform/v1") {
+  const { orgId, orgName } = useConsoleContext();
   return useCallback(
     async <T>(
       path: string,
@@ -73,6 +77,8 @@ export function useDirectoryApi(apiBase = "/api/core-platform/v1") {
         headers: {
           ...(hasJson ? { "content-type": "application/json" } : {}),
           ...(init.contentType ? { "content-type": init.contentType } : {}),
+          // Inside the console shell: the org this page was rendered for (feature 007, research R5).
+          ...(orgId ? { "x-core-platform-org": orgId } : {}),
           ...init.headers,
         },
         ...(hasJson ? { body: JSON.stringify(init.json) } : init.body ? { body: init.body } : {}),
@@ -85,11 +91,12 @@ export function useDirectoryApi(apiBase = "/api/core-platform/v1") {
           status: response.status,
           error: String(body.error ?? "failed"),
           ...(body as object),
+          ...(body.code === "org-changed" ? { message: orgChangedMessage(orgName) } : {}),
         });
       }
       return body as T;
     },
-    [apiBase],
+    [apiBase, orgId, orgName],
   );
 }
 

@@ -32,6 +32,8 @@ function withHeaders(response: NextResponse): NextResponse {
 function next(request: NextRequest): NextResponse {
   const headers = new Headers(request.headers);
   headers.set("x-core-platform-search", request.nextUrl.search);
+  // The address, for the not-found page, which Next.js renders without the page's params.
+  headers.set("x-core-platform-path", request.nextUrl.pathname);
   return withHeaders(NextResponse.next({ request: { headers } }));
 }
 

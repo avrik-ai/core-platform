@@ -34,9 +34,11 @@ export async function signInAs(page: Page, kind: Kind, then = "/") {
 
 /** Signs in through the API, keeping the session cookie in the page's context: faster when the UI isn't under test. */
 export async function signInFast(page: Page, kind: Kind) {
+  // Its own source address, so Better Auth's per-source sign-in limit doesn't carry over between contexts.
+  const octet = () => Math.floor(Math.random() * 250) + 1;
   const response = await page.request.post("/api/auth/sign-in/email", {
     data: { email: emailOf(kind), password: DEV_PASSWORD },
-    headers: { origin: BASE_URL },
+    headers: { origin: BASE_URL, "x-forwarded-for": `10.${octet()}.${octet()}.${octet()}` },
   });
   expect(response.status(), await response.text()).toBe(200);
 }

@@ -12,6 +12,7 @@ import { SearchIcon } from "lucide-react";
 
 import {
   Button,
+  Command,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -105,26 +106,28 @@ export function CommandPalette(props: { items: PaletteItem[]; orgSlug: string; a
         <Kbd className="hidden sm:inline-flex">⌘J</Kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Find a page, App or organization">
-        <CommandInput placeholder="Search pages, Apps and organizations…" />
-        <CommandList>
-          <CommandEmpty>{failed ? "Apps and organizations couldn't be loaded." : "Nothing matches."}</CommandEmpty>
-          {[...groups.entries()].map(([group, items]) => (
-            <CommandGroup key={group} heading={group}>
-              {items.map((item) => (
-                <CommandItem
-                  key={`${group}:${item.href}`}
-                  value={`${item.label} ${item.detail ?? ""} ${(item.keywords ?? []).join(" ")} ${item.href}`}
-                  onSelect={() => go(item)}
-                >
-                  <span className="truncate">{item.label}</span>
-                  {item.detail && (counts.get(item.label) ?? 0) > 1 ? (
-                    <span className="text-muted-foreground ml-auto truncate text-xs">{item.detail}</span>
-                  ) : null}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          ))}
-        </CommandList>
+        <Command>
+          <CommandInput placeholder="Search pages, Apps and organizations…" />
+          <CommandList>
+            <CommandEmpty>{failed ? "Apps and organizations couldn't be loaded." : "Nothing matches."}</CommandEmpty>
+            {[...groups.entries()].map(([group, items]) => (
+              <CommandGroup key={group} heading={group}>
+                {items.map((item) => (
+                  <CommandItem
+                    key={`${group}:${item.href}`}
+                    value={`${item.label} ${item.detail ?? ""} ${(item.keywords ?? []).join(" ")} ${item.href}`}
+                    onSelect={() => go(item)}
+                  >
+                    <span className="truncate">{item.label}</span>
+                    {item.detail && (counts.get(item.label) ?? 0) > 1 ? (
+                      <span className="text-muted-foreground ml-auto truncate text-xs">{item.detail}</span>
+                    ) : null}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ))}
+          </CommandList>
+        </Command>
       </CommandDialog>
     </>
   );

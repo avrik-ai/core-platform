@@ -8,16 +8,23 @@
  */
 import { createContext, type ReactNode, useContext, useEffect } from "react";
 
-export type ConsoleContextValue = { orgId: string | null; appId: string | null; apiBase: string };
+export type ConsoleContextValue = {
+  orgId: string | null;
+  orgName: string | null;
+  appId: string | null;
+  apiBase: string;
+};
 
 const ConsoleContext = createContext<ConsoleContextValue>({
   orgId: null,
+  orgName: null,
   appId: null,
   apiBase: "/api/core-platform/v1",
 });
 
 export function ConsoleContextProvider(props: {
   orgId: string;
+  orgName?: string;
   appId: string | null;
   lastAppId: string | null;
   apiBase?: string;
@@ -33,7 +40,8 @@ export function ConsoleContextProvider(props: {
       headers: { "x-core-platform-org": orgId },
     }).catch(() => undefined);
   }, [apiBase, appId, lastAppId, orgId]);
-  return <ConsoleContext.Provider value={{ orgId, appId, apiBase }}>{props.children}</ConsoleContext.Provider>;
+  const orgName = props.orgName ?? null;
+  return <ConsoleContext.Provider value={{ orgId, orgName, appId, apiBase }}>{props.children}</ConsoleContext.Provider>;
 }
 
 /** The shell's org and App, or nulls outside a console shell (the screens then send no org header). */

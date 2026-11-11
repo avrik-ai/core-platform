@@ -47,8 +47,9 @@ import {
   Toaster,
   TooltipProvider,
 } from "../../ui/index";
-import { requireSession } from "../auth/identity";
+import { requireSession, resolveSessionIdentity } from "../auth/identity";
 import { getEnabledProviders } from "../auth/social";
+import { getPreferences } from "../directory/me";
 import { orgCreationAllowed } from "../directory/orgs";
 import type { ConsoleInternals } from "./internals";
 import { adminScreen, settingsScreen } from "./platform-pages";
@@ -89,11 +90,26 @@ const plain = ({ label, href, current }: { label: string; href: string; current:
 const withShell = (resolution: Resolution): ShellData | null =>
   "shell" in resolution ? (resolution.shell ?? null) : null;
 
-export function renderRootLayout(internals: ConsoleInternals, { children }: { children: ReactNode }) {
+/** The signed-in person's saved theme and density (feature 005), or null when signed out or unavailable. */
+async function preferencesOf(internals: ConsoleInternals) {
+  try {
+    const identity = await resolveSessionIdentity(internals.auth, await headers());
+    if (identity?.principal.type !== "user") return null;
+    return await getPreferences(identity, internals.directory);
+  } catch {
+    return null;
+  }
+}
+
+export async function renderRootLayout(internals: ConsoleInternals, { children }: { children: ReactNode }) {
+  const preferences = await preferencesOf(internals);
+  const density = preferences?.density ?? "compact";
+  // Comfortable density widens the spacing scale every utility uses (FR-024): a token override, not new styles.
+  const style = density === "comfortable" ? ({ "--spacing": "0.3rem" } as never) : undefined;
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning data-density={density} style={style}>
       <body className="bg-background text-foreground min-h-svh antialiased">
-        <ThemeProvider>
+        <ThemeProvider defaultMode={preferences?.theme ?? "system"}>
           <TooltipProvider>
             <BrandProvider brand={internals.brand}>
               {children}
@@ -152,6 +168,7 @@ async function shellFrame(internals: ConsoleInternals, shell: ShellData, childre
   return (
     <ConsoleContextProvider
       orgId={shell.org.id}
+      orgName={shell.org.name}
       appId={shell.inApp ? (shell.app?.id ?? null) : null}
       lastAppId={shell.lastAppId}
     >
@@ -398,7 +415,22 @@ export async function renderLoading() {
 }
 
 export async function renderNotFound(internals: ConsoleInternals) {
-  const shell = withShell(requestState().resolution ?? { outcome: "not-found", shell: null });
+  let resolution = requestState().resolution;
+  if (!resolution) {
+    // Next.js renders the not-found page apart from the segment that called notFound(), so it resolves the address
+    // again from the path the proxy forwards. That's the same cached resolution the page had.
+    const request = await headers();
+    const path = request.get("x-core-platform-path");
+    if (path?.startsWith("/")) {
+      const search = request.get(SEARCH_HEADER) ?? "";
+      resolution = await resolveRequest(
+        internals,
+        path.slice(1).replace(/\/$/, ""),
+        search.startsWith("?") ? search : "",
+      );
+    }
+  }
+  const shell = withShell(resolution ?? { outcome: "not-found", shell: null });
   const card = notFoundCard();
   return shell ? shellFrame(internals, { ...shell, title: "Not found" }, card) : <main className="p-6">{card}</main>;
 }

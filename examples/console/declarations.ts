@@ -9,9 +9,11 @@ import { notesAuthorization } from "../modules/notes/authorization";
 import { reportsApp } from "../modules/reports/app";
 import { reportsAuthorization } from "../modules/reports/authorization";
 import { statusAuthorization } from "../modules/status/authorization";
+import { testingAuthorization } from "./testing/authorization";
 
 export const exampleDeclarations: { authorization: ModuleAuthorization; app?: AppModule }[] = [
   { authorization: notesAuthorization, app: notesApp },
   { authorization: reportsAuthorization, app: reportsApp },
   { authorization: statusAuthorization },
+  ...(process.env.CONSOLE_E2E === "1" ? [{ authorization: testingAuthorization }] : []),
 ];

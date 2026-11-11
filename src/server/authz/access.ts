@@ -450,6 +450,18 @@ export async function authorizeRequest(
   const internals = authzInternalsOf(authz);
   const identity = await authenticateRequest(internals.auth, request);
   if (!identity) return unauthenticated();
+  // The console's second-tab guard (feature 007, research R5), as in routes.ts's orgChanged().
+  const expected = request.headers.get("x-core-platform-org");
+  if (expected && identity.via === "session" && expected !== identity.orgId) {
+    return Response.json(
+      {
+        error: "org_changed",
+        code: "org-changed",
+        message: "This page is for another organization. Reload to continue.",
+      },
+      { status: 409 },
+    );
+  }
   if (!identity.orgId) return notFoundResponse();
   const access = createAccess(internals, identity, scope);
   const target = typeof resource === "function" ? await resource(access) : resource;

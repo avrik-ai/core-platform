@@ -116,6 +116,7 @@ export function CommandPalette(props: {
 // @public (undocumented)
 export function ConsoleContextProvider(props: {
     orgId: string;
+    orgName?: string;
     appId: string | null;
     lastAppId: string | null;
     apiBase?: string;
@@ -125,6 +126,7 @@ export function ConsoleContextProvider(props: {
 // @public (undocumented)
 export type ConsoleContextValue = {
     orgId: string | null;
+    orgName: string | null;
     appId: string | null;
     apiBase: string;
 };
