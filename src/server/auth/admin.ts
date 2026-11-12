@@ -18,7 +18,7 @@ import { scimTokens } from "../../db/schema/scim";
 import { orgDomains, ssoProviders } from "../../db/schema/sso";
 import { recordAuthEvent } from "./audit";
 import { generateKey, orgRequiresSso } from "./credentials";
-import { fetchOutboundJson, outboundUrlProblem } from "./outbound";
+import { fetchOutboundJson, outboundAddressProblem } from "./outbound";
 import { randomBytes } from "node:crypto";
 
 export type AdminContext = {
@@ -480,20 +480,22 @@ async function discoverOidc(discoveryEndpoint: string, issuer: string, trustedOr
   if (String(document.issuer ?? "").replace(/\/$/, "") !== issuer) {
     throw new CorePlatformAdminError("invalid", `The discovery document's issuer isn't ${issuer}.`);
   }
-  const endpoint = (name: string, calledByTheConsole: boolean) => {
+  // The token, key set and user info endpoints are called from the server at sign-in, by Better Auth, so their names
+  // are resolved and checked now. A name that changes its answers later needs the egress rules docs/auth.md describes.
+  const endpoint = async (name: string, calledFromTheServer: boolean) => {
     const value = document[name];
     if (typeof value !== "string" || !value) {
       throw new CorePlatformAdminError("invalid", `The discovery document has no ${name}.`);
     }
-    const problem = calledByTheConsole ? outboundUrlProblem(value, trustedOrigins) : null;
+    const problem = calledFromTheServer ? await outboundAddressProblem(value, trustedOrigins) : null;
     if (problem) throw new CorePlatformAdminError("invalid", `The discovery document's ${name}: ${problem}`);
     return value;
   };
-  const userInfo = typeof document.userinfo_endpoint === "string" ? endpoint("userinfo_endpoint", true) : null;
+  const userInfo = typeof document.userinfo_endpoint === "string" ? await endpoint("userinfo_endpoint", true) : null;
   return {
-    authorizationEndpoint: endpoint("authorization_endpoint", false),
-    tokenEndpoint: endpoint("token_endpoint", true),
-    jwksEndpoint: endpoint("jwks_uri", true),
+    authorizationEndpoint: await endpoint("authorization_endpoint", false),
+    tokenEndpoint: await endpoint("token_endpoint", true),
+    jwksEndpoint: await endpoint("jwks_uri", true),
     ...(userInfo ? { userInfoEndpoint: userInfo } : {}),
   };
 }

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchOutboundJson,
   isPublicAddress,
+  outboundAddressProblem,
   OutboundRefused,
   outboundUrlProblem,
   resolveOutboundHostsWith,
@@ -36,6 +37,11 @@ describe("isPublicAddress", () => {
       "::ffff:127.0.0.1",
       "::ffff:169.254.169.254",
       "64:ff9b::a9fe:a9fe",
+      "64:ff9b::10.0.0.1",
+      "::ffff:7f00:1",
+      "::7f00:1",
+      "2002:7f00:1::",
+      "2002:a9fe:a9fe::1",
       "not-an-address",
     ]) {
       expect(isPublicAddress(address), address).toBe(false);
@@ -43,7 +49,15 @@ describe("isPublicAddress", () => {
   });
 
   it("allows public addresses", () => {
-    for (const address of ["93.184.216.34", "1.1.1.1", "2606:4700:4700::1111", "::ffff:8.8.8.8"]) {
+    for (const address of [
+      "93.184.216.34",
+      "1.1.1.1",
+      "2606:4700:4700::1111",
+      "::ffff:8.8.8.8",
+      // NAT64 and 6to4 to public IPv4 addresses, as IPv6-only networks reach public identity providers.
+      "64:ff9b::808:808",
+      "2002:808:808::1",
+    ]) {
       expect(isPublicAddress(address), address).toBe(true);
     }
   });
@@ -63,6 +77,19 @@ describe("outboundUrlProblem", () => {
   it("allows a trusted origin as it is", () => {
     expect(outboundUrlProblem("http://127.0.0.1:4444/x", ["http://127.0.0.1:4444"])).toBeNull();
     expect(outboundUrlProblem("http://127.0.0.1:5555/x", ["http://127.0.0.1:4444"])).toMatch(/https/);
+  });
+});
+
+describe("outboundAddressProblem", () => {
+  it("resolves the name, for addresses something else calls later", async () => {
+    resolveOutboundHostsWith(async (host) => (host === "token.example" ? ["10.0.0.5"] : ["93.184.216.34"]));
+    expect(await outboundAddressProblem("https://token.example/token")).toMatch(/isn't a public address/);
+    expect(await outboundAddressProblem("https://idp.example.com/token")).toBeNull();
+    expect(await outboundAddressProblem("http://127.0.0.1:4444/token", ["http://127.0.0.1:4444"])).toBeNull();
+    resolveOutboundHostsWith(async () => {
+      throw new Error("ENOTFOUND");
+    });
+    expect(await outboundAddressProblem("https://gone.example/token")).toMatch(/couldn't be found/);
   });
 });
 

@@ -157,7 +157,9 @@ export async function listCloudAccounts(
         (!data.appId || connection.scope.kind === "org" || connection.scope.apps.some((app) => app.id === data.appId)),
     );
   }
-  await checkStale(internals, orgId);
+  // Once per list, not per page: a screen that reads every page would start each round of checks again (code review
+  // 2026-11-11, P1 #17).
+  if (!data.cursor) await checkStale(internals, orgId);
   return {
     items: await summaries(internals.db, page),
     pending,

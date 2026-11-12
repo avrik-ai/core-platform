@@ -73,6 +73,11 @@ export type AuthHook = (ctx: AuthHookContext) => Promise<void | { context: Recor
 /** The extension points the authentication modules in this folder add to. */
 export type AuthParts = {
   before: AuthHook[];
+  /**
+   * Before-hooks that run after every other module's: for work that must happen only once no other hook will refuse
+   * the request, since Better Auth skips the after-hooks when a before-hook throws.
+   */
+  beforeLast: AuthHook[];
   after: AuthHook[];
   /** Better Auth options merged over the defaults, such as emailAndPassword or plugins. */
   options: Record<string, unknown>[];

@@ -40,7 +40,9 @@ export function limitParts(environment: AuthEnvironment, parts: AuthParts) {
       { "Retry-After": String(Math.max(1, Math.ceil(((lockedUntil?.getTime() ?? Date.now()) - Date.now()) / 1000))) },
     );
 
-  parts.before.push(async (ctx) => {
+  // Last, so a later hook that refuses the sign-in, such as single sign-on being required, can't leave the attempt
+  // counted: Better Auth runs no after-hook to give it back then.
+  parts.beforeLast.push(async (ctx) => {
     if (ctx.path !== "/sign-in/email" || typeof ctx.body?.email !== "string") return;
     const key = emailKey(secret, ctx.body.email);
     const now = new Date();
@@ -89,7 +91,8 @@ export function limitParts(environment: AuthEnvironment, parts: AuthParts) {
         .where(and(eq(signInFailures.accountKey, key), gte(signInFailures.failures, failures)));
     } else if (!isAPIError(returned)) {
       await db.delete(signInFailures).where(eq(signInFailures.accountKey, key));
-    } else if ((returned.body as { code?: string } | undefined)?.code !== "TOO_MANY_ATTEMPTS") {
+    } else {
+      // Refused some other way after its password was checked, such as an unverified email.
       await giveBack(key);
     }
   });

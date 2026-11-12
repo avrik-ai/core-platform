@@ -102,6 +102,8 @@ describe("accounts", () => {
       for (const path of ["/verify-email?token=not-a-link", "/reset-password/not-a-link?x=1"]) {
         expect(await location(path, "https://evil.example/phish")).toBe("/?error=INVALID_TOKEN");
         expect(await location(path, "/\t/evil.example")).toBe("/?error=INVALID_TOKEN");
+        expect(await location(path, "/.//evil.example")).toBe("/?error=INVALID_TOKEN");
+        expect(await location(path, "/a/..//evil.example")).toBe("/?error=INVALID_TOKEN");
         expect(await location(path, "/settings?tab=email")).toBe("/settings?tab=email&error=INVALID_TOKEN");
         expect(await location(path, `${BASE_URL}/settings`)).toBe("/settings?error=INVALID_TOKEN");
       }

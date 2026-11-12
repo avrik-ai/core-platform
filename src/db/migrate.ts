@@ -77,7 +77,7 @@ function readJournal(folder: string): JournalEntry[] {
 type Queryable = {
   query<Row>(text: string, values?: unknown[]): Promise<{ rows: Row[] }>;
 };
-type Released = Queryable & { release(): void };
+type Released = Queryable & { release(destroy?: boolean | Error): void };
 type PoolLike = Queryable & {
   totalCount: number;
   options: { max?: number };
@@ -144,12 +144,16 @@ async function withMigrationClient<T>(
   const pool = db.$client as unknown as PoolLike | Queryable;
   const owned: Released | null = "totalCount" in pool ? await pool.connect() : null;
   const connection: Queryable = owned ?? lockClient;
+  let broken = false;
   try {
     await connection.query(`set lock_timeout = ${Math.max(0, Math.floor(timeoutMs))}`);
     return await action(drizzle(connection as unknown as NodePgClient) as unknown as CorePlatformDatabase);
   } finally {
-    await connection.query("reset lock_timeout").catch(() => undefined);
-    owned?.release();
+    await connection.query("reset lock_timeout").catch(() => {
+      broken = true;
+    });
+    // A connection that can't even reset is discarded rather than handed back to the pool.
+    owned?.release(broken);
   }
 }
 

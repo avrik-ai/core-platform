@@ -218,8 +218,9 @@ export async function decideOne(
     );
   if (problem) return denied([problem], true);
   const action = internals.definition.actions.get(input.action);
-  const typeName = located.cedarType.split("::")[1] as string;
-  if (action && !action.resourceTypes.includes(typeName)) {
+  // The full Cedar type, as Go's authorizer compares it: another module's type of the same name doesn't count.
+  const declaredTypes = internals.definition.modules.get(action?.module ?? "")?.resourceTypes;
+  if (action && !action.resourceTypes.some((name) => declaredTypes?.get(name)?.cedarType === located.cedarType)) {
     if (isDevelopment()) throw new AuthzUsageError(`"${input.action}" doesn't apply to ${located.cedarType}.`);
     return denied([`${input.action} doesn't apply to ${located.cedarType}`]);
   }

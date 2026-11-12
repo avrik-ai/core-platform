@@ -34,7 +34,6 @@ for (const [network, prefix] of [
 for (const [network, prefix] of [
   ["::", 128],
   ["::1", 128],
-  ["64:ff9b::", 96],
   ["100::", 64],
   ["2001:db8::", 32],
   ["fc00::", 7],
@@ -44,12 +43,50 @@ for (const [network, prefix] of [
   PRIVATE.addSubnet(network, prefix, "ipv6");
 }
 
-/** Whether an IP address is on the public internet. IPv4 addresses written as IPv6 are checked as IPv4. */
+/** An IPv6 address's eight 16-bit groups, or null. */
+function ipv6Groups(address: string): number[] | null {
+  let text = address;
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(text)?.[1];
+  if (dotted) {
+    const bytes = dotted.split(".").map(Number);
+    text = `${text.slice(0, -dotted.length)}${((bytes[0] ?? 0) * 256 + (bytes[1] ?? 0)).toString(16)}:${((bytes[2] ?? 0) * 256 + (bytes[3] ?? 0)).toString(16)}`;
+  }
+  const [head, tail, extra] = text.split("::");
+  if (extra !== undefined) return null;
+  const parse = (part: string | undefined) => (part ? part.split(":").map((group) => Number.parseInt(group, 16)) : []);
+  const front = parse(head);
+  const back = parse(tail);
+  const groups = tail === undefined ? front : [...front, ...Array(8 - front.length - back.length).fill(0), ...back];
+  return groups.length === 8 && groups.every((group) => Number.isInteger(group) && group >= 0 && group <= 0xffff)
+    ? groups
+    : null;
+}
+
+const ipv4Of = (high: number, low: number) => `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
+
+/**
+ * The IPv4 address an IPv6 address carries, when it's a form that reaches one: IPv4-mapped (::ffff:0:0/96),
+ * IPv4-compatible (::/96), NAT64 (64:ff9b::/96) or 6to4 (2002::/16).
+ */
+function embeddedIpv4(groups: number[]): string | null {
+  const [g0, g1, g2, g3, g4, g5, g6 = 0, g7 = 0] = groups;
+  const zeroToFour = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
+  if (zeroToFour && (g5 === 0xffff || g5 === 0) && (g6 !== 0 || g7 > 1)) return ipv4Of(g6, g7);
+  if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) return ipv4Of(g6, g7);
+  if (g0 === 0x2002) return ipv4Of(g1 ?? 0, g2 ?? 0);
+  return null;
+}
+
+/** Whether an IP address is on the public internet. An IPv6 form that carries an IPv4 address is checked as that. */
 export function isPublicAddress(address: string): boolean {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
-  if (mapped) return isPublicAddress(mapped);
   const family = isIP(address);
   if (family === 0) return false;
+  if (family === 6) {
+    const groups = ipv6Groups(address);
+    if (!groups) return false;
+    const ipv4 = embeddedIpv4(groups);
+    if (ipv4) return isPublicAddress(ipv4);
+  }
   return !PRIVATE.check(address, family === 4 ? "ipv4" : "ipv6");
 }
 
@@ -95,6 +132,26 @@ let resolveHost: Resolve = dnsResolve;
 /** For tests: names their mocked identity providers use resolve through this instead of DNS. */
 export function resolveOutboundHostsWith(resolve: Resolve | null) {
   resolveHost = resolve ?? dnsResolve;
+}
+
+/**
+ * Why an address an admin gave can't be used, resolving its name: for addresses the console stores and something else
+ * calls later, such as an identity provider's token endpoint, which Better Auth calls at sign-in. Null when it's fine.
+ */
+export async function outboundAddressProblem(
+  value: string,
+  trustedOrigins: readonly string[] = [],
+): Promise<string | null> {
+  const problem = outboundUrlProblem(value, trustedOrigins);
+  if (problem) return problem;
+  const url = new URL(value);
+  if (trusted(url, trustedOrigins)) return null;
+  try {
+    await requirePublicHost(url);
+    return null;
+  } catch (error) {
+    return error instanceof OutboundRefused ? error.message : `${url.host} couldn't be found.`;
+  }
 }
 
 /** Refuses a host that is, or resolves to, any address that isn't public. */

@@ -107,6 +107,7 @@ function validate(options: CorePlatformAuthOptions) {
 function buildParts(environment: AuthEnvironment): AuthParts {
   const parts: AuthParts = {
     before: [],
+    beforeLast: [],
     after: [],
     options: [],
     databaseHooks: {
@@ -271,7 +272,7 @@ export function betterAuthOptions(environment: AuthEnvironment, parts: AuthParts
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         let changes: Record<string, unknown> | undefined;
-        for (const hook of parts.before) {
+        for (const hook of [...parts.before, ...parts.beforeLast]) {
           const result = await hook(ctx);
           if (!result) continue;
           changes = { ...changes, ...result.context };
