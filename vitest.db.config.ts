@@ -32,6 +32,8 @@ export default defineConfig({
     include: performanceRun ? PERFORMANCE : ["tests/db/**/*.test.ts"],
     exclude: performanceRun ? [] : PERFORMANCE,
     globalSetup: ["./tests/db/global-setup.ts"],
+    // The timing files one at a time too, or they measure each other.
+    fileParallelism: !performanceRun,
     testTimeout: 120_000,
     hookTimeout: 120_000,
   },

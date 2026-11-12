@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchOutboundJson,
   isPublicAddress,
-  outboundAddressProblem,
   OutboundRefused,
+  outboundAddressProblem,
   outboundUrlProblem,
   resolveOutboundHostsWith,
 } from "../../src/server/auth/outbound.ts";
