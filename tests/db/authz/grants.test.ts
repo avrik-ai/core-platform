@@ -252,6 +252,47 @@ describe("granting and lockout", () => {
     ).toBe("escalation");
   });
 
+  it("checks what a grant's own Deny leaves through `except`, groups included", async () => {
+    const { org, appA, member } = await orgWithOwner();
+    const admin = await member();
+    await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: admin.id });
+    // Denied everything but reading, by group: the grantee can read projects, which this admin can't.
+    const readOnly = await storeSet(database, setup.authz, org.id, {
+      rules: [
+        demoRule({ actions: "all" }),
+        { ...demoRule({ effect: "deny", actions: "all" }), module: "*", resourceType: "*", except: ["demo:read-all"] },
+      ],
+    });
+    const access = asUser(setup.authz, admin, org.id);
+    const target = user((await member()).id);
+    expect(
+      await outcome(
+        assignRole(access, { roleId: readOnly.roleId as string, principal: target, appId: String(appA.id) }),
+      ),
+    ).toBe("escalation");
+  });
+
+  it("counts a Deny on particular Apps when granting for the whole org", async () => {
+    const { org, appA, appB, member } = await orgWithOwner();
+    const appRead = { module: "platform", resourceType: "App", actions: ["platform:app:read"] };
+    const allButB = await storeSet(database, setup.authz, org.id, {
+      rules: [
+        demoRule(appRead),
+        demoRule({ ...appRead, effect: "deny", scope: { kind: "resources", resourceIds: [String(appB.id)] } }),
+      ],
+    });
+    const everyApp = await storeSet(database, setup.authz, org.id, { rules: [demoRule(appRead)] });
+    const admin = await member();
+    await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: admin.id });
+    await assign({ org: org.id, role: allButB.roleId as string, user: admin.id });
+    const access = asUser(setup.authz, admin, org.id);
+    const target = user((await member()).id);
+    const grant = (appId: string | null) =>
+      outcome(assignRole(access, { roleId: everyApp.roleId as string, principal: target, appId }));
+    expect(await grant(null)).toBe("escalation");
+    expect(await grant(String(appA.id))).toBe("ok");
+  });
+
   it("lets Org Owners grant anything, and not Org Admins", async () => {
     const { org, user: owner, member } = await orgWithOwner();
     const orgAdmin = await member();

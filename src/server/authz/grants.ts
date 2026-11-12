@@ -15,7 +15,7 @@ import type { AuthzInternals } from "./internals";
 import { type LocatedResource, loadRequest, locationProblem, type PrincipalRef } from "./loader";
 import { type PermissionRule, ruleSchema } from "./rules";
 import type { AuthzDefinition } from "./schema";
-import { actionsInGroup } from "./schema";
+import { actionsInGroup, ancestorsOf } from "./schema";
 import { type AuthzBundle, indexBundle, type OrgSnapshot } from "./snapshot";
 
 /** An App id no assignment names, so only whole-org roles apply to resources "in" it. */
@@ -33,6 +33,8 @@ export type HeldDeny = { rule: PermissionRule; apps: string[] | null };
 
 type Combo = { attributes: Record<string, string>; tags: Record<string, string>; createdBy: string | null };
 const MAX_COMBOS = 64;
+/** The most resources one grant is checked against (R11). A grant needing more is refused, never checked in part. */
+const MAX_WITNESSES = 2_000;
 
 /** Serializes authorization changes in one org, so two changes can't each leave the last owner (R18). */
 export async function lockOrg(tx: CorePlatformDatabase, orgId: string) {
@@ -178,7 +180,9 @@ function grantDenies(
   return rules.some((rule) => {
     if (rule.effect !== "deny") return false;
     if (rule.module === "*") {
-      if (rule.except?.includes(action)) return false;
+      // `except` names actions or groups, as Cedar's `action in [...]` reads it.
+      const covering = new Set([action, ...ancestorsOf(definition, action)]);
+      if ((rule.except ?? []).some((id) => covering.has(id))) return false;
     } else {
       const type = definition.modules.get(rule.module)?.resourceTypes.get(rule.resourceType);
       if (type?.cedarType !== cedarType || !concreteActions(definition, rule).includes(action)) return false;
@@ -245,9 +249,11 @@ export function missingGrants(
           return denyIds ?? ["witness"];
         };
         // Resources the grant reaches: one per combination of its conditions' values.
-        const witnesses: { app: string | null; id: string; values: Combo }[] = [];
+        const witnesses = new Map<string, { app: string | null; id: string; values: Combo }>();
+        const add = (witnessApp: string | null, id: string, values: Combo) =>
+          witnesses.set(JSON.stringify([witnessApp, id, values]), { app: witnessApp, id, values });
         const combos = witnessValues(rule);
-        for (const values of combos) for (const id of idsIn(app)) witnesses.push({ app, id, values });
+        for (const values of combos) for (const id of idsIn(app)) add(app, id, values);
         // And the ones among them each of the admin's Deny rules reaches, which an Allow alone doesn't show (R11).
         for (const { rule: deny, apps } of denies) {
           const sameType =
@@ -262,15 +268,28 @@ export function missingGrants(
           else if (location !== null) denyApps = apps === null || apps.includes(location) ? [location] : [];
           else denyApps = apps === null ? [ANY_APP] : apps.filter(live);
           const denyIds = deny.scope.kind === "resources" ? deny.scope.resourceIds : undefined;
-          for (const denyApp of denyApps) {
-            for (const combo of combos) {
-              for (const values of denyCombos(combo, deny.conditions, principal.id)) {
-                for (const id of idsIn(denyApp, denyIds)) witnesses.push({ app: denyApp, id, values });
-              }
+          // A Deny on particular Apps, as resources: each one the grant reaches is its own witness.
+          const denyAppIds =
+            type.cedarType === "platform::App" && denyIds && rule.scope.kind !== "resources"
+              ? denyIds.filter((id) => live(id) && (location === null || id === location))
+              : null;
+          for (const combo of combos) {
+            for (const values of denyCombos(combo, deny.conditions, principal.id)) {
+              if (denyAppIds) for (const id of denyAppIds) add(id, id, values);
+              else for (const denyApp of denyApps) for (const id of idsIn(denyApp, denyIds)) add(denyApp, id, values);
             }
           }
+          if (witnesses.size > MAX_WITNESSES) break;
         }
-        for (const witness of witnesses) {
+        if (witnesses.size > MAX_WITNESSES) {
+          // Refused rather than checked in part: too many combinations to prove the admin holds them all.
+          missing.set(`combinations@${location}`, {
+            action: "every combination of these rules' conditions (narrow the conditions or scope)",
+            scope: scopeLabel(location),
+          });
+          continue;
+        }
+        for (const witness of witnesses.values()) {
           const { app: witnessApp, id, values } = witness;
           const resource: LocatedResource = {
             cedarType: type.cedarType,

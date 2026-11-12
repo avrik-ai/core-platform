@@ -55,6 +55,7 @@ type console struct {
 	fail      atomic.Bool
 	delay     atomic.Int64 // milliseconds every answer waits, as a slow console's do
 	refuse    func(record map[string]any) string
+	refuseAll atomic.Bool // refuse whole requests, naming no record
 	fetches   atomic.Int32
 	notModded atomic.Int32
 	records   map[string]json.RawMessage
@@ -88,6 +89,11 @@ func newConsole(t *testing.T) *console {
 			var body struct{ Records []json.RawMessage }
 			raw, _ := io.ReadAll(r.Body)
 			_ = json.Unmarshal(raw, &body)
+			if c.refuseAll.Load() {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = w.Write([]byte(`{"error":"invalid","message":"Send 1 to 500 records.","problems":[{"index":-1,"reason":"Send 1 to 500 records."}]}`))
+				return
+			}
 			// All or nothing, naming each invalid record by its index, as the console does.
 			var problems []map[string]any
 			for i, record := range body.Records {
@@ -487,4 +493,70 @@ func TestChecksDontWaitOnASlowConsole(t *testing.T) {
 	}
 	c.delay.Store(0)
 	<-flushed
+}
+
+// A refusal that names no record is retried, not set aside; a spooled line that isn't JSON is set aside alone.
+func TestRefusalsWithoutARecordAreRetried(t *testing.T) {
+	c := newConsole(t)
+	dir := t.TempDir()
+	c.fail.Store(true)
+	a := newTestAuthorizer(t, c, dir, nil)
+	entry := a.entry(orgID)
+	snap, _ := newSnapshot(&c.bundle)
+	entry.snapshot, entry.fetched = snap, time.Now()
+	for range 2 {
+		if _, err := a.Authorize(context.Background(), caller, "demo:project:read", project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sink := a.sink.(*spoolSink)
+	// A line cut short, as by a full disk, between the two records.
+	sink.mu.Lock()
+	_, _ = sink.file.Write([]byte("{\"id\":\"cut-short\n"))
+	sink.size += int64(len("{\"id\":\"cut-short\n"))
+	sink.mu.Unlock()
+	c.fail.Store(false)
+	c.refuseAll.Store(true)
+	if err := sink.flush(context.Background()); err == nil {
+		t.Fatal("a refusal naming no record must be retried")
+	}
+	if c.recordCount() != 0 {
+		t.Fatalf("nothing should be stored yet, got %d", c.recordCount())
+	}
+	c.refuseAll.Store(false)
+	if err := a.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if c.recordCount() != 2 {
+		t.Fatalf("expected both records delivered once the console takes them, got %d", c.recordCount())
+	}
+	rejected, _ := filepath.Glob(filepath.Join(dir, spoolPrefix+"*.spool.rejected"))
+	content, _ := os.ReadFile(rejected[0])
+	if string(content) != "{\"id\":\"cut-short\n" {
+		t.Fatalf("only the broken line should be set aside: %q", content)
+	}
+}
+
+// Records the console keeps refusing count toward the spool's limit, so checks deny rather than go unaudited.
+func TestRefusedRecordsCountTowardTheLimit(t *testing.T) {
+	c := newConsole(t)
+	c.refuse = func(map[string]any) string { return "at is more than 10 minutes ahead or 24 hours behind" }
+	a := newTestAuthorizer(t, c, t.TempDir(), func(o *Options) { o.SpoolMax = 1500 })
+	defer a.Close(context.Background())
+	entry := a.entry(orgID)
+	snap, _ := newSnapshot(&c.bundle)
+	entry.snapshot, entry.fetched = snap, time.Now()
+	sink := a.sink.(*spoolSink)
+	var err error
+	for range 20 {
+		if _, err = a.Authorize(context.Background(), caller, "demo:project:read", project); err != nil {
+			break
+		}
+		if ferr := sink.flush(context.Background()); ferr != nil {
+			t.Fatal(ferr)
+		}
+	}
+	if !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), ".rejected") {
+		t.Fatalf("expected checks to deny once refused records fill the limit, got %v", err)
+	}
 }

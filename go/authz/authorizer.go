@@ -205,6 +205,14 @@ func (a *Authorizer) refresh(orgID string, entry *orgEntry) <-chan struct{} {
 		defer close(done)
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
+		go func() {
+			// Close ends fetches in flight.
+			select {
+			case <-a.stop:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
 		result, err := a.fetch(ctx, orgID, etag, current, clock())
 		entry.mu.Lock()
 		defer entry.mu.Unlock()
@@ -237,9 +245,8 @@ func (a *Authorizer) snapshotFor(ctx context.Context, orgID string) (*snapshot, 
 	entry := a.entry(orgID)
 	entry.mu.Lock()
 	unusable := func() bool { return entry.fetched.IsZero() || a.now().Sub(entry.fetched) > a.options.MaxStale }
-	// A fetch this check joined may have started before the bundle was too old; then it starts one of its own, once.
-	for joined := true; joined && unusable(); {
-		joined = entry.inflight != nil
+	// A fetch this check joined may have started before the bundle was too old; then it waits for one more, at most.
+	for attempts := 0; attempts < 2 && unusable(); attempts++ {
 		wait := a.refresh(orgID, entry)
 		entry.mu.Unlock()
 		select {

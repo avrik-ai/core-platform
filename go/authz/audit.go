@@ -204,15 +204,20 @@ type spoolSink struct {
 	logger  *log.Logger
 	file    *os.File
 	path    string
-	mu      sync.Mutex // guards file writes, size and sent
+	mu      sync.Mutex // guards file writes, size, sent, aside and asideSeen
+	flushMu sync.Mutex // one flush at a time: flush reads, sends and records progress without holding mu
 	size    int64
 	sent    int64
-	queue   chan *pending
-	stop    chan struct{}
-	stopped chan struct{}
-	syncs   int // fsync calls, for tests
-	closed  bool
-	failed  error
+	// aside is the size of this process's file of records the console refused; it counts toward max, so checks still
+	// deny when refusals persist (FR-032a). asideSeen holds those already there, so a resent chunk adds none twice.
+	aside     int64
+	asideSeen map[string]bool
+	queue     chan *pending
+	stop      chan struct{}
+	stopped   chan struct{}
+	syncs     int // fsync calls, for tests
+	closed    bool
+	failed    error
 }
 
 type pending struct {
@@ -235,15 +240,19 @@ func newSpoolSink(dir string, max int64, every time.Duration, send func(context.
 		return nil, err
 	}
 	s := &spoolSink{
-		dir:     dir,
-		max:     max,
-		send:    send,
-		every:   every,
-		logger:  logger,
-		path:    filepath.Join(dir, fmt.Sprintf("%s%s-%d-%s.spool", spoolPrefix, strings.NewReplacer("/", "_", " ", "_").Replace(host), os.Getpid(), hex.EncodeToString(random))),
-		queue:   make(chan *pending, 1024),
-		stop:    make(chan struct{}),
-		stopped: make(chan struct{}),
+		dir:       dir,
+		max:       max,
+		send:      send,
+		every:     every,
+		logger:    logger,
+		path:      filepath.Join(dir, fmt.Sprintf("%s%s-%d-%s.spool", spoolPrefix, strings.NewReplacer("/", "_", " ", "_").Replace(host), os.Getpid(), hex.EncodeToString(random))),
+		queue:     make(chan *pending, 1024),
+		stop:      make(chan struct{}),
+		stopped:   make(chan struct{}),
+		asideSeen: map[string]bool{},
+	}
+	if info, err := os.Stat(s.path + ".rejected"); err == nil {
+		s.aside = info.Size()
 	}
 	file, err := os.OpenFile(s.path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
 	if err != nil {
@@ -319,8 +328,12 @@ func (s *spoolSink) commitLoop() {
 		s.mu.Lock()
 		var err error
 		for _, p := range batch {
-			if s.size+int64(len(p.line)) > s.max {
-				p.done <- errors.New("authz: the decision spool is full because the console can't be reached")
+			if s.size+s.aside+int64(len(p.line)) > s.max {
+				reason := "the console can't be reached"
+				if s.aside > s.size {
+					reason = fmt.Sprintf("the console refused the records in %s.rejected; review them, then remove the file", s.path)
+				}
+				p.done <- fmt.Errorf("authz: the decision spool is full because %s", reason)
 				continue
 			}
 			if _, werr := s.file.Write(p.line); werr != nil {
@@ -367,6 +380,8 @@ func readLines(file *os.File, offset int64) ([][]byte, int64, error) {
 // flush sends what's in this process's spool, 500 records at a time, and empties the file once all are accepted. It
 // holds the lock only to read and to record progress, so writing records never waits on the network.
 func (s *spoolSink) flush(ctx context.Context) error {
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
 	s.mu.Lock()
 	if s.file == nil || s.sent >= s.size {
 		s.mu.Unlock()
@@ -397,6 +412,7 @@ func (s *spoolSink) flush(ctx context.Context) error {
 			return err
 		}
 		s.size, s.sent = 0, 0
+		s.asideSeen = map[string]bool{}
 	}
 	return nil
 }
@@ -418,8 +434,25 @@ func (e *refusedError) Error() string {
 
 // deliver sends records, setting aside any the console refuses as invalid and sending the rest, so one bad record
 // can't hold up every record after it until the spool fills and every check denies. Records set aside are kept in
-// "<spool file>.rejected" for an operator, never sent again.
+// "<spool file>.rejected" for an operator, never sent again, and count toward the spool's limit. A refusal that names
+// no record, like any other failure, is retried.
 func (s *spoolSink) deliver(ctx context.Context, spoolPath string, lines [][]byte) error {
+	// A line that isn't JSON, such as one cut short by a full disk, would refuse the whole request.
+	var valid [][]byte
+	broken := map[int]string{}
+	for i, line := range lines {
+		if json.Valid(line) {
+			valid = append(valid, line)
+		} else {
+			broken[i] = "the spooled line isn't JSON"
+		}
+	}
+	if len(broken) > 0 {
+		if err := s.setAside(spoolPath, lines, broken); err != nil {
+			return err
+		}
+	}
+	lines = valid
 	for len(lines) > 0 {
 		err := s.send(ctx, lines)
 		var refused *refusedError
@@ -433,25 +466,53 @@ func (s *spoolSink) deliver(ctx context.Context, spoolPath string, lines [][]byt
 			}
 		}
 		if len(bad) == 0 {
-			// The request as a whole was refused: none of these can be sent.
-			for i := range lines {
-				bad[i] = fmt.Sprint(refused.problems)
-			}
+			return err
 		}
-		var rejected, rest [][]byte
+		if err := s.setAside(spoolPath, lines, bad); err != nil {
+			return err
+		}
+		var rest [][]byte
 		for i, line := range lines {
-			if _, ok := bad[i]; ok {
-				rejected = append(rejected, line)
-			} else {
+			if _, ok := bad[i]; !ok {
 				rest = append(rest, line)
 			}
 		}
-		if err := setAside(spoolPath+".rejected", rejected); err != nil {
-			return err
-		}
-		s.logger.Printf("authz: the console refused %d decision records as invalid; they're kept in %s.rejected (first reason: %s)", len(rejected), spoolPath, firstReason(bad))
 		lines = rest
 	}
+	return nil
+}
+
+// setAside moves the lines at the given indexes to "<spool file>.rejected", once each, and logs why.
+func (s *spoolSink) setAside(spoolPath string, lines [][]byte, reasons map[int]string) error {
+	own := spoolPath == s.path
+	var fresh [][]byte
+	s.mu.Lock()
+	for i := range lines {
+		if _, ok := reasons[i]; !ok {
+			continue
+		}
+		if own && s.asideSeen[string(lines[i])] {
+			continue
+		}
+		fresh = append(fresh, lines[i])
+	}
+	s.mu.Unlock()
+	if len(fresh) == 0 {
+		return nil
+	}
+	written, err := appendLines(spoolPath+".rejected", fresh)
+	if err != nil {
+		return err
+	}
+	if own {
+		s.mu.Lock()
+		s.aside += written
+		for _, line := range fresh {
+			s.asideSeen[string(line)] = true
+		}
+		s.mu.Unlock()
+	}
+	s.logger.Printf("authz: %d decision records can't be sent and are kept in %s.rejected (first reason: %s)", len(fresh), spoolPath, firstReason(reasons))
 	return nil
 }
 
@@ -465,23 +526,26 @@ func firstReason(reasons map[int]string) string {
 	return reasons[first]
 }
 
-// setAside appends records to a file and fsyncs it.
-func setAside(path string, lines [][]byte) error {
+// appendLines appends lines to a file, fsyncs it, and returns the bytes written.
+func appendLines(path string, lines [][]byte) (int64, error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
-		return err
+		return 0, err
 	}
+	var written int64
 	for _, line := range lines {
-		if _, err := file.Write(append(append([]byte(nil), line...), '\n')); err != nil {
+		n, err := file.Write(append(append([]byte(nil), line...), '\n'))
+		written += int64(n)
+		if err != nil {
 			_ = file.Close()
-			return err
+			return written, err
 		}
 	}
 	if err := file.Sync(); err != nil {
 		_ = file.Close()
-		return err
+		return written, err
 	}
-	return file.Close()
+	return written, file.Close()
 }
 
 // adopt sends and deletes spool files that other, exited processes left behind.

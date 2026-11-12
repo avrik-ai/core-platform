@@ -735,6 +735,7 @@ function bundleAfter(prepared: Prepared): AuthzBundle {
 async function grantProblems(
   actor: AdminActor,
   prepared: Prepared,
+  db: CorePlatformDatabase,
 ): Promise<{ problems: string[]; missing: { action: string; scope: string }[] }> {
   if (
     prepared.draft.kind !== "role" ||
@@ -751,7 +752,7 @@ async function grantProblems(
     snapshot,
     identity,
     prepared.scopes.map((scope) => ({ rules: prepared.draft.rules, scope })),
-    await heldDenies(actor.internals.db, snapshot, identity),
+    await heldDenies(db, snapshot, identity),
   );
   return {
     missing,
@@ -775,7 +776,7 @@ export async function previewPermissionSetAs(
   const { draft, bundle } = prepared;
   const problems = [...prepared.problems];
   if (problems.length === 0) {
-    problems.push(...(await grantProblems(actor, prepared)).problems);
+    problems.push(...(await grantProblems(actor, prepared, db)).problems);
     const lockout = lockoutProblem(bundleAfter(prepared));
     if (lockout) problems.push(lockout);
   }
@@ -897,7 +898,7 @@ export async function savePermissionSetAs(
     }
     if (prepared.problems.length > 0)
       throw new CorePlatformAdminError("invalid", prepared.problems[0] as string, { problems: prepared.problems });
-    const grants = await grantProblems(actor, prepared);
+    const grants = await grantProblems(actor, prepared, db);
     if (grants.missing.length > 0)
       throw new CorePlatformAdminError("escalation", grants.problems[0] as string, { missing: grants.missing });
     checkLockout(bundleAfter(prepared));
@@ -945,7 +946,7 @@ export async function rollbackPermissionSetAs(
     }
     if (prepared.problems.length > 0)
       throw new CorePlatformAdminError("invalid", prepared.problems[0] as string, { problems: prepared.problems });
-    const grants = await grantProblems(actor, prepared);
+    const grants = await grantProblems(actor, prepared, db);
     if (grants.missing.length > 0)
       throw new CorePlatformAdminError("escalation", grants.problems[0] as string, { missing: grants.missing });
     checkLockout(bundleAfter(prepared));
