@@ -228,6 +228,14 @@ describe("core-platform auth, sso and scim", () => {
   describe("scim token", () => {
     it("creates a token with the base URL, lists it without the secret, and revokes it so SCIM refuses it", async () => {
       const org = await make.org();
+      expect((await cli("scim", "token", "create", "--org", String(org.slug), "--name", "Okta")).code).not.toBe(
+        EXIT_CODES.ok,
+      );
+      // SCIM manages only people in the org's verified domains, so a token needs one first.
+      await database().query(
+        "insert into core_platform.org_domains (id, org_id, domain, verification_token, verified_at) values (gen_random_uuid(), $1, $2, 'token-cli-scim-domain', now())",
+        [org.id, `cli-${String(org.id).slice(-12)}.example.com`],
+      );
       const created = await cli("scim", "token", "create", "--org", String(org.slug), "--name", "Okta");
       expect(created.code).toBe(EXIT_CODES.ok);
       expect(created.out).toContain("Base URL: http://localhost:3100/api/core-platform/v1/scim/v2");

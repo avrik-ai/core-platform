@@ -4,15 +4,16 @@
  */
 import "server-only";
 
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
+import { permissionSets, permissionSetVersions } from "../../db/schema/authz";
 import type { RequestIdentity } from "../auth/identity";
 import { builtinId } from "./builtins";
 import { decide } from "./engine";
 import type { AuthzInternals } from "./internals";
 import { type LocatedResource, loadRequest, locationProblem, type PrincipalRef } from "./loader";
-import type { PermissionRule } from "./rules";
+import { type PermissionRule, ruleSchema } from "./rules";
 import type { AuthzDefinition } from "./schema";
 import { actionsInGroup } from "./schema";
 import { type AuthzBundle, indexBundle, type OrgSnapshot } from "./snapshot";
@@ -23,6 +24,15 @@ const ANY_APP = "00000000-0000-4000-8000-000000000000";
 const SOMEONE_ELSE = "00000000-0000-4000-8000-0000000000ee";
 
 export type Missing = { action: string; scope: string };
+
+/**
+ * A Deny rule the admin holds, and the Apps where it takes effect for them: null for anywhere in the org (a whole-org
+ * assignment of a rule that isn't limited to Apps).
+ */
+export type HeldDeny = { rule: PermissionRule; apps: string[] | null };
+
+type Combo = { attributes: Record<string, string>; tags: Record<string, string>; createdBy: string | null };
+const MAX_COMBOS = 64;
 
 /** Serializes authorization changes in one org, so two changes can't each leave the last owner (R18). */
 export async function lockOrg(tx: CorePlatformDatabase, orgId: string) {
@@ -41,10 +51,8 @@ function concreteActions(definition: AuthzDefinition, rule: PermissionRule): str
 }
 
 /** Every combination of the values a rule's conditions require: one witness per combination. */
-function witnessValues(rule: PermissionRule) {
-  let combos: { attributes: Record<string, string>; tags: Record<string, string>; createdBy: string | null }[] = [
-    { attributes: {}, tags: {}, createdBy: null },
-  ];
+function witnessValues(rule: PermissionRule): Combo[] {
+  let combos: Combo[] = [{ attributes: {}, tags: {}, createdBy: null }];
   for (const condition of rule.conditions ?? []) {
     if (condition.kind === "createdByMe") {
       combos = combos.map((combo) => ({ ...combo, createdBy: SOMEONE_ELSE }));
@@ -58,9 +66,132 @@ function witnessValues(rule: PermissionRule) {
         else next.push({ ...combo, tags: { ...combo.tags, [condition.key]: value } });
       }
     }
-    combos = next.slice(0, 64);
+    combos = next.slice(0, MAX_COMBOS);
   }
   return combos;
+}
+
+/**
+ * The combinations of `combo` that also meet a Deny rule's conditions, so the Deny would apply to them. None when the
+ * grant's own conditions exclude the Deny, for example a grant limited to environment "dev" and a Deny on "production".
+ * `admin` is who "created by me" means in the Deny.
+ */
+function denyCombos(combo: Combo, conditions: PermissionRule["conditions"], admin: string): Combo[] {
+  let combos = [combo];
+  for (const condition of conditions ?? []) {
+    if (condition.kind === "createdByMe") {
+      // A grant limited to the grantee's own resources never reaches the admin's.
+      if (combo.createdBy !== null) return [];
+      combos = combos.map((c) => ({ ...c, createdBy: admin }));
+      continue;
+    }
+    const field = condition.kind === "attribute" ? "attributes" : "tags";
+    const name = condition.kind === "attribute" ? condition.name : condition.key;
+    const fixed = combo[field][name];
+    if (fixed !== undefined) {
+      if (!condition.values.includes(fixed)) return [];
+      continue;
+    }
+    combos = combos
+      .flatMap((c) => condition.values.map((value) => ({ ...c, [field]: { ...c[field], [name]: value } })))
+      .slice(0, MAX_COMBOS);
+  }
+  return combos;
+}
+
+/**
+ * The Deny rules the admin holds, through their own and their teams' role assignments. They decide where the admin
+ * lacks access that an Allow alone would suggest (R11): `missingGrants` checks the grant against resources each one
+ * matches, so a grant can't hand out what the admin is denied.
+ */
+export async function heldDenies(
+  db: CorePlatformDatabase,
+  snapshot: OrgSnapshot,
+  admin: RequestIdentity,
+): Promise<HeldDeny[]> {
+  const { bundle, disabled } = snapshot;
+  const principal = admin.principal;
+  if (
+    principal.type === "user"
+      ? disabled.users.has(principal.userId)
+      : disabled.serviceAccounts.has(principal.serviceAccountId)
+  )
+    return [];
+  const teams =
+    principal.type === "user"
+      ? (snapshot.teamsByUser.get(principal.userId) ?? []).filter((team) => !disabled.teams.has(team))
+      : [];
+  const assignments = [
+    ...(snapshot.assignmentsByHolder.get(
+      principal.type === "user" ? `user:${principal.userId}` : `sa:${principal.serviceAccountId}`,
+    ) ?? []),
+    ...teams.flatMap((team) => snapshot.assignmentsByHolder.get(`team:${team}`) ?? []),
+  ].filter((assignment) => assignment.app === null || !disabled.apps.has(assignment.app));
+
+  const setsOf = new Map<string, (string | null)[]>();
+  for (const assignment of assignments) {
+    for (const set of bundle.roles[assignment.role] ?? []) {
+      setsOf.set(set, [...(setsOf.get(set) ?? []), assignment.app]);
+    }
+  }
+  if (setsOf.size === 0) return [];
+  const rows = await db
+    .select({ setId: permissionSetVersions.permissionSetId, rules: permissionSetVersions.rules })
+    .from(permissionSets)
+    .innerJoin(
+      permissionSetVersions,
+      and(
+        eq(permissionSetVersions.permissionSetId, permissionSets.id),
+        eq(permissionSetVersions.version, permissionSets.currentVersion),
+      ),
+    )
+    .where(and(inArray(permissionSets.id, [...setsOf.keys()]), isNull(permissionSets.removedAt)));
+
+  const denies: HeldDeny[] = [];
+  for (const row of rows) {
+    for (const raw of row.rules as unknown[]) {
+      const rule = ruleSchema.parse(raw);
+      if (rule.effect !== "deny") continue;
+      for (const app of setsOf.get(row.setId) ?? []) {
+        if (rule.scope.kind === "apps") {
+          const apps = app === null ? rule.scope.appIds : rule.scope.appIds.filter((id) => id === app);
+          if (apps.length > 0) denies.push({ rule, apps });
+        } else denies.push({ rule, apps: app === null ? null : [app] });
+      }
+    }
+  }
+  return denies;
+}
+
+/**
+ * Whether one of the grant's own Deny rules keeps the grantee from `action` on a witness, so the admin needn't hold
+ * it: granting your own role, Deny rules included, gives nothing you're denied. "Created by me" in the grant means the
+ * grantee, whom witnesses stand for as SOMEONE_ELSE.
+ */
+function grantDenies(
+  definition: AuthzDefinition,
+  rules: PermissionRule[],
+  cedarType: string,
+  action: string,
+  witness: { app: string | null; id: string; values: Combo },
+): boolean {
+  return rules.some((rule) => {
+    if (rule.effect !== "deny") return false;
+    if (rule.module === "*") {
+      if (rule.except?.includes(action)) return false;
+    } else {
+      const type = definition.modules.get(rule.module)?.resourceTypes.get(rule.resourceType);
+      if (type?.cedarType !== cedarType || !concreteActions(definition, rule).includes(action)) return false;
+    }
+    if (rule.scope.kind === "apps" && (witness.app === null || !rule.scope.appIds.includes(witness.app))) return false;
+    if (rule.scope.kind === "resources" && !rule.scope.resourceIds.includes(witness.id)) return false;
+    return (rule.conditions ?? []).every((condition) => {
+      if (condition.kind === "createdByMe") return witness.values.createdBy === SOMEONE_ELSE;
+      const value =
+        condition.kind === "attribute" ? witness.values.attributes[condition.name] : witness.values.tags[condition.key];
+      return value !== undefined && condition.values.includes(value);
+    });
+  });
 }
 
 function withApps(snapshot: OrgSnapshot, extra: string[]): OrgSnapshot {
@@ -76,12 +207,14 @@ export function missingGrants(
   snapshot: OrgSnapshot,
   admin: RequestIdentity,
   grants: { rules: PermissionRule[]; scope: string | null }[],
+  denies: HeldDeny[] = [],
 ): Missing[] {
   const { definition } = internals;
   const principal: PrincipalRef =
     admin.principal.type === "user"
       ? { type: "user", id: admin.principal.userId }
       : { type: "service_account", id: admin.principal.serviceAccountId };
+  const live = (app: string) => snapshot.apps.has(app) && !snapshot.disabled.apps.has(app);
   const evaluated = withApps(snapshot, [ANY_APP]);
   const missing = new Map<string, Missing>();
   const scopeLabel = (app: string | null) => (app === null ? "whole org" : (snapshot.bundle.labels.apps[app] ?? app));
@@ -104,37 +237,64 @@ export function missingGrants(
         // A rule on the Org itself takes effect only where the role is assigned for the whole org: assigned for one
         // App, it grants nothing on the Org, so there's nothing to hold (feature 008: App Admins assigning App Admin).
         if (type.cedarType === "platform::Org" && location !== null) continue;
+        const actions = concreteActions(definition, rule);
         const app = type.cedarType === "platform::Org" ? null : (location ?? ANY_APP);
-        const ids =
-          rule.scope.kind === "resources"
-            ? rule.scope.resourceIds
-            : [type.cedarType === "platform::App" ? (app as string) : "witness"];
-        for (const values of witnessValues(rule)) {
-          for (const id of ids) {
-            const resource: LocatedResource = {
-              cedarType: type.cedarType,
-              id: type.cedarType === "platform::Org" ? snapshot.bundle.org : id,
-              appId: app,
-              attributes: values.attributes,
-              tags: values.tags,
-              createdBy: values.createdBy,
-            };
-            for (const action of concreteActions(definition, rule)) {
-              const key = `${action}@${location}`;
-              if (missing.has(key)) continue;
-              const input = { principal, credentialAppId: admin.appId, requestAppId: null, action, resource };
-              let allowed = false;
-              if (!locationProblem(evaluated, input)) {
-                const loaded = loadRequest(evaluated, input, { includeGuardrails: false });
-                const result = decide(loaded.sliceKey, loaded.policies, loaded.request);
-                allowed = result.allowed && result.errors.length === 0;
+        const idsIn = (inApp: string | null, denyIds?: string[]) => {
+          if (rule.scope.kind === "resources") return rule.scope.resourceIds;
+          if (type.cedarType === "platform::App") return [inApp as string];
+          return denyIds ?? ["witness"];
+        };
+        // Resources the grant reaches: one per combination of its conditions' values.
+        const witnesses: { app: string | null; id: string; values: Combo }[] = [];
+        const combos = witnessValues(rule);
+        for (const values of combos) for (const id of idsIn(app)) witnesses.push({ app, id, values });
+        // And the ones among them each of the admin's Deny rules reaches, which an Allow alone doesn't show (R11).
+        for (const { rule: deny, apps } of denies) {
+          const sameType =
+            deny.module === "*" || (deny.module === rule.module && deny.resourceType === rule.resourceType);
+          if (!sameType) continue;
+          if (deny.module !== "*" && deny.actions !== "all") {
+            const denied = new Set(concreteActions(definition, deny));
+            if (!actions.some((action) => denied.has(action))) continue;
+          }
+          let denyApps: (string | null)[];
+          if (type.cedarType === "platform::Org") denyApps = apps === null ? [null] : [];
+          else if (location !== null) denyApps = apps === null || apps.includes(location) ? [location] : [];
+          else denyApps = apps === null ? [ANY_APP] : apps.filter(live);
+          const denyIds = deny.scope.kind === "resources" ? deny.scope.resourceIds : undefined;
+          for (const denyApp of denyApps) {
+            for (const combo of combos) {
+              for (const values of denyCombos(combo, deny.conditions, principal.id)) {
+                for (const id of idsIn(denyApp, denyIds)) witnesses.push({ app: denyApp, id, values });
               }
-              if (!allowed)
-                missing.set(key, {
-                  action: definition.actions.get(action)?.label ?? action,
-                  scope: scopeLabel(location),
-                });
             }
+          }
+        }
+        for (const witness of witnesses) {
+          const { app: witnessApp, id, values } = witness;
+          const resource: LocatedResource = {
+            cedarType: type.cedarType,
+            id: type.cedarType === "platform::Org" ? snapshot.bundle.org : id,
+            appId: witnessApp,
+            attributes: values.attributes,
+            tags: values.tags,
+            createdBy: values.createdBy,
+          };
+          for (const action of actions) {
+            const key = `${action}@${location}`;
+            if (missing.has(key) || grantDenies(definition, rules, type.cedarType, action, witness)) continue;
+            const input = { principal, credentialAppId: admin.appId, requestAppId: null, action, resource };
+            let allowed = false;
+            if (!locationProblem(evaluated, input)) {
+              const loaded = loadRequest(evaluated, input, { includeGuardrails: false });
+              const result = decide(loaded.sliceKey, loaded.policies, loaded.request);
+              allowed = result.allowed && result.errors.length === 0;
+            }
+            if (!allowed)
+              missing.set(key, {
+                action: definition.actions.get(action)?.label ?? action,
+                scope: scopeLabel(location),
+              });
           }
         }
       }

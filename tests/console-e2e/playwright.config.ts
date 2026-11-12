@@ -71,6 +71,8 @@ export default defineConfig({
       CORE_PLATFORM_ALLOW_SEED: "true",
       // The reference console's cloud accounts use the simulated provider (feature 006), which a production build needs this for.
       CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1",
+      // Emails go to the mail file the tests read links from, in this production build.
+      CORE_PLATFORM_ALLOW_CONSOLE_MAILER: "1",
       // The test-only `testing` module (tasks.md T054): pages that fail and load slowly on purpose.
       CONSOLE_E2E: "1",
       // Feature 009: the test key pair's public half, accepted by the production build only with this flag.

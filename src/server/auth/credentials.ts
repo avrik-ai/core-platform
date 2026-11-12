@@ -5,7 +5,7 @@
  */
 import "server-only";
 
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, or } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { apiKeys, serviceAccounts } from "../../db/schema/access";
@@ -142,7 +142,7 @@ export async function verifyCredential(db: CorePlatformDatabase, value: string):
       .where(
         and(
           eq(apiKeys.id, key.id),
-          sql`${apiKeys.lastUsedAt} is null or ${apiKeys.lastUsedAt} < ${now}::timestamptz - interval '1 minute'`,
+          or(isNull(apiKeys.lastUsedAt), lt(apiKeys.lastUsedAt, new Date(now.getTime() - 60_000))),
         ),
       );
   }

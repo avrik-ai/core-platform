@@ -20,6 +20,10 @@ describe("the SCIM plugin, as feature 003 uses it", () => {
   it("serves Users and Groups for our token's connection, and keeps them in its own tables", async () => {
     const setup = createTestAuth(database());
     const org = await make.org();
+    await database().query(
+      "insert into core_platform.org_domains (id, org_id, domain, verification_token, verified_at) values (gen_random_uuid(), $1, 'spike.example.com', 'token-spike-domain', now())",
+      [org.id],
+    );
     const { token } = await createScimToken(
       { db: internalsOf(setup.auth).environment.db, baseURL: BASE_URL },
       { orgId: String(org.id), name: "IdP" },
@@ -27,7 +31,7 @@ describe("the SCIM plugin, as feature 003 uses it", () => {
     const client = scimClient(setup.auth, token);
 
     expect((await client.call("GET", "/ServiceProviderConfig")).status).toBe(200);
-    const user = await client.createUser("spike@example.com");
+    const user = await client.createUser("spike@spike.example.com");
     expect(user.status).toBe(201);
     const group = await client.createGroup("Spike group", [String(user.body.id)]);
     expect(group.status).toBe(201);
@@ -43,7 +47,7 @@ describe("the SCIM plugin, as feature 003 uses it", () => {
     // Provisioned people have no password or social account: they sign in through SSO.
     expect(
       await database().query(
-        "select 1 from core_platform.accounts a join core_platform.users u on u.id = a.user_id where u.email = 'spike@example.com'",
+        "select 1 from core_platform.accounts a join core_platform.users u on u.id = a.user_id where u.email = 'spike@spike.example.com'",
       ),
     ).toEqual([]);
   });

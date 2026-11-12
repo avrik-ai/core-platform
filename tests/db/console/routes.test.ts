@@ -166,10 +166,11 @@ describe("console routes (contracts/http.md)", () => {
     });
     await ok("POST", `/org/sso/providers/${id}/test`, {});
     await ok("PUT", `/org/domains/${encoded}/sso-required`, { required: false });
-    await ok("DELETE", `/org/sso/providers/${id}`);
-    await ok("DELETE", `/org/domains/${encoded}`);
+    // SCIM tokens need a verified domain (SCIM manages only the org's domains), so before the domain goes.
     const token2 = (await ok("POST", "/org/scim/tokens", { name: "Routes" })) as { id: string };
     await ok("DELETE", `/org/scim/tokens/${token2.id}`);
+    await ok("DELETE", `/org/sso/providers/${id}`);
+    await ok("DELETE", `/org/domains/${encoded}`);
 
     const actions = new Set(await auditActions(database, org.id));
     for (const action of [
@@ -215,6 +216,12 @@ describe("console routes (contracts/http.md)", () => {
       const domains = await database().query("select 1 from core_platform.org_domains where domain = $1", [domain]);
       expect(domains).toEqual([]);
 
+      // A SCIM token needs a verified domain, added here without a record, as the domain test above shows can't happen
+      // through the route.
+      await database().query(
+        "insert into core_platform.org_domains (id, org_id, domain, verification_token, verified_at) values (gen_random_uuid(), $1, $2, 'token-atomic-domain', now())",
+        [org.id, `verified-${domain}`],
+      );
       expect((await call(token, "POST", "/org/scim/tokens", { name: "Atomic" })).status).toBeGreaterThanOrEqual(500);
       const tokens = await database().query("select 1 from core_platform.scim_tokens where org_id = $1", [org.id]);
       expect(tokens).toEqual([]);

@@ -75,6 +75,24 @@ type orgEntry struct {
 	etag     string
 	fetched  time.Time // last successful fetch or revalidation
 	used     time.Time
+	inflight chan struct{} // closed when the running fetch ends; nil when none is running
+}
+
+// fetched is a bundle request's answer, applied to the org's entry under its lock.
+type fetched struct {
+	status   int // 200, 304 or 404
+	snapshot *snapshot
+	etag     string
+}
+
+func (entry *orgEntry) apply(result fetched, at time.Time) {
+	switch result.status {
+	case http.StatusOK:
+		entry.snapshot, entry.etag = result.snapshot, result.etag
+	case http.StatusNotFound:
+		entry.snapshot, entry.etag = nil, ""
+	}
+	entry.fetched = at
 }
 
 // Authorizer decides requests with the console's policies, without calling the console per request (FR-034).
@@ -86,9 +104,13 @@ type Authorizer struct {
 	mu      sync.Mutex
 	orgs    map[string]*orgEntry
 	stop    chan struct{}
+	stopped sync.Once
 	done    chan struct{}
 	now     func() time.Time
 }
+
+// refreshWorkers bounds how many orgs the background loop refreshes at once.
+const refreshWorkers = 8
 
 // NewAuthorizer starts an authorizer. It refuses a Refresh or MaxStale over 60 seconds.
 func NewAuthorizer(ctx context.Context, opts Options) (*Authorizer, error) {
@@ -132,49 +154,68 @@ func NewAuthorizer(ctx context.Context, opts Options) (*Authorizer, error) {
 	return a, nil
 }
 
-func (a *Authorizer) fetch(ctx context.Context, orgID string, entry *orgEntry) error {
+// fetch asks the console for the org's bundle. It takes the entry's state rather than the entry, so no lock is held
+// while it waits on the network.
+func (a *Authorizer) fetch(ctx context.Context, orgID, etag string, current *snapshot, now time.Time) (fetched, error) {
 	url := strings.TrimRight(a.options.BaseURL, "/") + "/api/core-platform/v1/authz/bundles/" + orgID
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return err
+		return fetched{}, err
 	}
 	request.Header.Set("Authorization", "Bearer "+a.options.Credential)
 	// A bundle whose licensing terms change by time (feature 009) is fetched whole once that time passes: the
 	// version, and so the ETag, doesn't change then.
-	stale := entry.snapshot != nil && !entry.snapshot.licensingRefreshAt.IsZero() && !a.now().Before(entry.snapshot.licensingRefreshAt)
-	if entry.etag != "" && !stale {
-		request.Header.Set("If-None-Match", entry.etag)
+	stale := current != nil && !current.licensingRefreshAt.IsZero() && !now.Before(current.licensingRefreshAt)
+	if etag != "" && !stale {
+		request.Header.Set("If-None-Match", etag)
 	}
 	response, err := a.client.Do(request)
 	if err != nil {
-		return err
+		return fetched{}, err
 	}
 	defer response.Body.Close()
 	switch response.StatusCode {
-	case http.StatusNotModified:
-		entry.fetched = a.now()
-		return nil
+	case http.StatusNotModified, http.StatusNotFound:
+		return fetched{status: response.StatusCode}, nil
 	case http.StatusOK:
 		var bundle Bundle
 		if err := json.NewDecoder(io.LimitReader(response.Body, 64<<20)).Decode(&bundle); err != nil {
-			return err
+			return fetched{}, err
 		}
 		snap, err := newSnapshot(&bundle)
 		if err != nil {
-			return err
+			return fetched{}, err
 		}
-		entry.snapshot = snap
-		entry.etag = response.Header.Get("ETag")
-		entry.fetched = a.now()
-		return nil
-	case http.StatusNotFound:
-		entry.snapshot = nil
-		entry.etag = ""
-		entry.fetched = a.now()
-		return nil
+		return fetched{status: http.StatusOK, snapshot: snap, etag: response.Header.Get("ETag")}, nil
 	default:
-		return fmt.Errorf("authz: bundle for org %s: %s", orgID, response.Status)
+		return fetched{}, fmt.Errorf("authz: bundle for org %s: %s", orgID, response.Status)
 	}
+}
+
+// refresh starts fetching the org's bundle unless a fetch is already running, and returns a channel that's closed
+// when it ends. Callers hold entry.mu; the fetch runs without it, so checks never queue behind the network.
+func (a *Authorizer) refresh(orgID string, entry *orgEntry) <-chan struct{} {
+	if entry.inflight != nil {
+		return entry.inflight
+	}
+	done := make(chan struct{})
+	entry.inflight = done
+	etag, current, clock := entry.etag, entry.snapshot, a.now
+	go func() {
+		defer close(done)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		result, err := a.fetch(ctx, orgID, etag, current, clock())
+		entry.mu.Lock()
+		defer entry.mu.Unlock()
+		entry.inflight = nil
+		if err != nil {
+			a.logger.Printf("authz: refreshing org %s failed: %v", orgID, err)
+			return
+		}
+		entry.apply(result, clock())
+	}()
+	return done
 }
 
 func (a *Authorizer) entry(orgID string) *orgEntry {
@@ -189,16 +230,29 @@ func (a *Authorizer) entry(orgID string) *orgEntry {
 	return entry
 }
 
-// snapshotFor returns a fresh-enough bundle for the org, fetching it on first use (R15).
+// snapshotFor returns a fresh-enough bundle for the org (R15). A bundle that's due for a refresh but within MaxStale
+// is used while it refreshes in the background. With none, or one too old, the check waits for a fetch, one shared by
+// every check for the org, until ctx ends.
 func (a *Authorizer) snapshotFor(ctx context.Context, orgID string) (*snapshot, error) {
 	entry := a.entry(orgID)
 	entry.mu.Lock()
-	defer entry.mu.Unlock()
-	if entry.fetched.IsZero() || a.now().Sub(entry.fetched) > a.options.Refresh {
-		if err := a.fetch(ctx, orgID, entry); err != nil {
-			a.logger.Printf("authz: refreshing org %s failed: %v", orgID, err)
+	unusable := func() bool { return entry.fetched.IsZero() || a.now().Sub(entry.fetched) > a.options.MaxStale }
+	// A fetch this check joined may have started before the bundle was too old; then it starts one of its own, once.
+	for joined := true; joined && unusable(); {
+		joined = entry.inflight != nil
+		wait := a.refresh(orgID, entry)
+		entry.mu.Unlock()
+		select {
+		case <-wait:
+		case <-ctx.Done():
+			return nil, fmt.Errorf("%w: org %s's bundle couldn't be loaded in time: %v", ErrDenied, orgID, ctx.Err())
 		}
+		entry.mu.Lock()
 	}
+	if !unusable() && a.now().Sub(entry.fetched) > a.options.Refresh {
+		a.refresh(orgID, entry)
+	}
+	defer entry.mu.Unlock()
 	if entry.fetched.IsZero() {
 		return nil, fmt.Errorf("%w: no bundle for org %s yet", ErrDenied, orgID)
 	}
@@ -232,15 +286,28 @@ func (a *Authorizer) refreshLoop() {
 			orgs[id] = entry
 		}
 		a.mu.Unlock()
+		// A few at a time, so many orgs don't flood the console, and a slow one doesn't hold up the rest.
+		slots := make(chan struct{}, refreshWorkers)
+		var wg sync.WaitGroup
 		for id, entry := range orgs {
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			entry.mu.Lock()
-			if err := a.fetch(ctx, id, entry); err != nil {
-				a.logger.Printf("authz: refreshing org %s failed: %v", id, err)
+			select {
+			case slots <- struct{}{}:
+			case <-a.stop:
+				wg.Wait()
+				return
 			}
+			entry.mu.Lock()
+			wait := a.refresh(id, entry)
 			entry.mu.Unlock()
-			cancel()
+			wg.Go(func() {
+				defer func() { <-slots }()
+				select {
+				case <-wait:
+				case <-a.stop:
+				}
+			})
 		}
+		wg.Wait()
 	}
 }
 
@@ -342,17 +409,19 @@ func (a *Authorizer) Filter(ctx context.Context, caller *auth.Claims, action str
 	}
 	for start := 0; start < len(rs); start += 200 {
 		end := min(start+200, len(rs))
-		id, err := newRecordID()
-		if err != nil {
-			return make([]bool, len(rs)), fmt.Errorf("%w: %v", ErrDenied, err)
-		}
-		record := DecisionRecord{ID: id, OrgID: caller.Org, At: a.now(), PrincipalType: caller.SubjectType, PrincipalID: caller.Subject, Action: action, Allowed: true}
-		seen := map[string]bool{}
+		// A batch record holds one resource type (contracts/http.md), so mixed types get one record each.
+		var records []*DecisionRecord
+		byType := map[string]*DecisionRecord{}
+		seen := map[*DecisionRecord]map[string]bool{}
 		chunk := make([]bool, end-start)
 		for i, r := range rs[start:end] {
 			r = resourceIn(s, r)
-			if record.Resource.Type == "" {
-				record.Resource = Resource{Type: r.Type}
+			record := byType[r.Type]
+			if record == nil {
+				record = &DecisionRecord{OrgID: caller.Org, At: a.now(), PrincipalType: caller.SubjectType, PrincipalID: caller.Subject, Action: action, Resource: Resource{Type: r.Type}, Allowed: true}
+				byType[r.Type] = record
+				seen[record] = map[string]bool{}
+				records = append(records, record)
 			}
 			result := s.decide(a.input(caller, action, r))
 			ok := result.Decision == "allow"
@@ -360,14 +429,21 @@ func (a *Authorizer) Filter(ctx context.Context, caller *auth.Claims, action str
 			record.Allowed = record.Allowed && ok
 			record.Items = append(record.Items, DecisionItem{Resource: Resource{Type: r.Type, ID: r.ID}, Allowed: ok, Policies: result.Policies, Error: result.errorText()})
 			for _, policy := range result.Policies {
-				if !seen[policy] {
-					seen[policy] = true
+				if !seen[record][policy] {
+					seen[record][policy] = true
 					record.Policies = append(record.Policies, policy)
 				}
 			}
 		}
-		if err := a.sink.Record(ctx, record); err != nil {
-			return make([]bool, len(rs)), fmt.Errorf("%w: the decisions couldn't be recorded: %v", ErrDenied, err)
+		for _, record := range records {
+			id, err := newRecordID()
+			if err != nil {
+				return make([]bool, len(rs)), fmt.Errorf("%w: %v", ErrDenied, err)
+			}
+			record.ID = id
+			if err := a.sink.Record(ctx, *record); err != nil {
+				return make([]bool, len(rs)), fmt.Errorf("%w: the decisions couldn't be recorded: %v", ErrDenied, err)
+			}
 		}
 		copy(allowed[start:end], chunk)
 	}
@@ -384,7 +460,7 @@ func NotFound(w http.ResponseWriter) {
 }
 
 // LicenseKeys returns the license keys covering the org, from its bundle's licenseKeys (feature 009), for a paid
-// module's own license.Verify. It fetches the bundle as Authorize does.
+// module's own licensing.Verify. It fetches the bundle as Authorize does.
 func (a *Authorizer) LicenseKeys(ctx context.Context, orgID string) ([]string, error) {
 	s, err := a.snapshotFor(ctx, orgID)
 	if err != nil {
@@ -395,11 +471,7 @@ func (a *Authorizer) LicenseKeys(ctx context.Context, orgID string) ([]string, e
 
 // Close sends spooled decision records and stops refreshing.
 func (a *Authorizer) Close(ctx context.Context) error {
-	select {
-	case <-a.stop:
-	default:
-		close(a.stop)
-	}
+	a.stopped.Do(func() { close(a.stop) })
 	<-a.done
 	return a.sink.Close(ctx)
 }

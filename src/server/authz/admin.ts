@@ -19,7 +19,7 @@ import { CorePlatformAdminError } from "../auth/admin";
 import { type Access, accessContext, actorOf, decideOne, ensureReady } from "./access";
 import { type AuditActor, recordAdminChange } from "./audit";
 import type { ResourceRef } from "./declarations";
-import { lockOrg, lockoutProblem, missingGrants } from "./grants";
+import { heldDenies, lockOrg, lockoutProblem, missingGrants } from "./grants";
 import type { AuthzInternals } from "./internals";
 import { type PermissionRule, ruleSchema } from "./rules";
 import { type AuthzBundle, indexBundle, loadBundle, readVersions } from "./snapshot";
@@ -119,8 +119,9 @@ export async function checkGrants(
   grants: { rules: PermissionRule[]; scope: string | null }[],
 ) {
   if (actor.kind === "operator" || (await canGrantAnything(actor))) return;
-  const missing = missingGrants(actor.internals, indexBundle(bundle), actor.access.identity, grants);
-  void tx;
+  const snapshot = indexBundle(bundle);
+  const identity = actor.access.identity;
+  const missing = missingGrants(actor.internals, snapshot, identity, grants, await heldDenies(tx, snapshot, identity));
   if (missing.length > 0) {
     throw new CorePlatformAdminError(
       "escalation",

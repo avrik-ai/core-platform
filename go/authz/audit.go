@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -99,6 +100,55 @@ func optional(value string) *string {
 	return &value
 }
 
+var (
+	uuidPattern         = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	actionPattern       = regexp.MustCompile(`^[a-z][a-z0-9-]*:[a-z0-9:*-]+$`)
+	resourceTypePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*::[A-Z][A-Za-z0-9]*$`)
+)
+
+// maxErrorText is the longest error the console stores; longer ones are cut, not refused.
+const maxErrorText = 2000
+
+// problem says why the console would refuse the record (specs/004-authorization/contracts/http.md, "Decision
+// records"), or "". A record it refuses can never be stored, so the decision denies rather than going unaudited.
+func (r DecisionRecord) problem() string {
+	idOK := func(id string) bool { return id != "" && len(id) <= 200 }
+	switch {
+	case !uuidPattern.MatchString(r.OrgID):
+		return "the org id isn't a UUID"
+	case r.AppID != "" && !uuidPattern.MatchString(r.AppID):
+		return "the App id isn't a UUID"
+	case r.PrincipalType != "user" && r.PrincipalType != "service_account":
+		return "the principal must be a user or a service account"
+	case !uuidPattern.MatchString(r.PrincipalID):
+		return "the principal id isn't a UUID"
+	case len(r.Action) > 200 || !actionPattern.MatchString(r.Action):
+		return fmt.Sprintf("%q isn't an action id", r.Action)
+	case !resourceTypePattern.MatchString(r.Resource.Type):
+		return fmt.Sprintf("%q isn't a resource type", r.Resource.Type)
+	case len(r.Items) == 0 && !idOK(r.Resource.ID):
+		return "the resource id must be 1 to 200 characters"
+	case len(r.Items) > 200:
+		return "a batch has at most 200 items"
+	}
+	for _, item := range r.Items {
+		if item.Resource.Type != r.Resource.Type {
+			return "every item in a batch must have the batch's resource type"
+		}
+		if !idOK(item.Resource.ID) {
+			return "each item's resource id must be 1 to 200 characters"
+		}
+	}
+	return ""
+}
+
+func errorText(text string) *string {
+	if len(text) > maxErrorText {
+		text = text[:maxErrorText]
+	}
+	return optional(text)
+}
+
 func (r DecisionRecord) wire() wireRecord {
 	policies := r.Policies
 	if policies == nil {
@@ -114,7 +164,7 @@ func (r DecisionRecord) wire() wireRecord {
 		Resource:  wireResource{Type: r.Resource.Type},
 		Decision:  decisionWord(r.Allowed),
 		Policies:  policies,
-		Error:     optional(r.Error),
+		Error:     errorText(r.Error),
 	}
 	if len(r.Items) == 0 {
 		out.Resource.ID = r.Resource.ID
@@ -129,7 +179,7 @@ func (r DecisionRecord) wire() wireRecord {
 			Resource: wireResource{Type: item.Resource.Type, ID: item.Resource.ID},
 			Decision: decisionWord(item.Allowed),
 			Policies: itemPolicies,
-			Error:    optional(item.Error),
+			Error:    errorText(item.Error),
 		})
 	}
 	return out
@@ -219,6 +269,9 @@ func newSpoolSink(dir string, max int64, every time.Duration, send func(context.
 func (s *spoolSink) Record(ctx context.Context, r DecisionRecord) error {
 	if s.failed != nil {
 		return s.failed
+	}
+	if problem := r.problem(); problem != "" {
+		return fmt.Errorf("authz: the decision record isn't valid: %s", problem)
 	}
 	line, err := json.Marshal(r.wire())
 	if err != nil {
@@ -311,24 +364,34 @@ func readLines(file *os.File, offset int64) ([][]byte, int64, error) {
 	return lines, end, nil
 }
 
-// flush sends what's in this process's spool, 500 records at a time, and empties the file once all are accepted.
+// flush sends what's in this process's spool, 500 records at a time, and empties the file once all are accepted. It
+// holds the lock only to read and to record progress, so writing records never waits on the network.
 func (s *spoolSink) flush(ctx context.Context) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.file == nil || s.sent >= s.size {
+		s.mu.Unlock()
 		return nil
 	}
-	lines, end, err := readLines(s.file, s.sent)
+	offset := s.sent
+	lines, _, err := readLines(s.file, offset)
+	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
 	for start := 0; start < len(lines); start += 500 {
-		stop := min(start+500, len(lines))
-		if err := s.send(ctx, lines[start:stop]); err != nil {
+		chunk := lines[start:min(start+500, len(lines))]
+		if err := s.deliver(ctx, s.path, chunk); err != nil {
 			return err
 		}
+		for _, line := range chunk {
+			offset += int64(len(line)) + 1
+		}
+		s.mu.Lock()
+		s.sent = offset
+		s.mu.Unlock()
 	}
-	s.sent = end
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.sent == s.size {
 		if err := s.file.Truncate(0); err != nil {
 			return err
@@ -336,6 +399,89 @@ func (s *spoolSink) flush(ctx context.Context) error {
 		s.size, s.sent = 0, 0
 	}
 	return nil
+}
+
+// refusedError is the console refusing records as invalid: resending them can never succeed.
+type refusedError struct {
+	status   string
+	problems []refusal
+}
+
+type refusal struct {
+	Index  int    `json:"index"`
+	Reason string `json:"reason"`
+}
+
+func (e *refusedError) Error() string {
+	return fmt.Sprintf("authz: the console refused decision records: %s %v", e.status, e.problems)
+}
+
+// deliver sends records, setting aside any the console refuses as invalid and sending the rest, so one bad record
+// can't hold up every record after it until the spool fills and every check denies. Records set aside are kept in
+// "<spool file>.rejected" for an operator, never sent again.
+func (s *spoolSink) deliver(ctx context.Context, spoolPath string, lines [][]byte) error {
+	for len(lines) > 0 {
+		err := s.send(ctx, lines)
+		var refused *refusedError
+		if !errors.As(err, &refused) {
+			return err
+		}
+		bad := map[int]string{}
+		for _, problem := range refused.problems {
+			if problem.Index >= 0 && problem.Index < len(lines) {
+				bad[problem.Index] = problem.Reason
+			}
+		}
+		if len(bad) == 0 {
+			// The request as a whole was refused: none of these can be sent.
+			for i := range lines {
+				bad[i] = fmt.Sprint(refused.problems)
+			}
+		}
+		var rejected, rest [][]byte
+		for i, line := range lines {
+			if _, ok := bad[i]; ok {
+				rejected = append(rejected, line)
+			} else {
+				rest = append(rest, line)
+			}
+		}
+		if err := setAside(spoolPath+".rejected", rejected); err != nil {
+			return err
+		}
+		s.logger.Printf("authz: the console refused %d decision records as invalid; they're kept in %s.rejected (first reason: %s)", len(rejected), spoolPath, firstReason(bad))
+		lines = rest
+	}
+	return nil
+}
+
+func firstReason(reasons map[int]string) string {
+	first := -1
+	for index := range reasons {
+		if first == -1 || index < first {
+			first = index
+		}
+	}
+	return reasons[first]
+}
+
+// setAside appends records to a file and fsyncs it.
+func setAside(path string, lines [][]byte) error {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	for _, line := range lines {
+		if _, err := file.Write(append(append([]byte(nil), line...), '\n')); err != nil {
+			_ = file.Close()
+			return err
+		}
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
 }
 
 // adopt sends and deletes spool files that other, exited processes left behind.
@@ -356,7 +502,7 @@ func (s *spoolSink) adopt(ctx context.Context) {
 		lines, _, err := readLines(file, 0)
 		sentAll := err == nil
 		for start := 0; sentAll && start < len(lines); start += 500 {
-			if s.send(ctx, lines[start:min(start+500, len(lines))]) != nil {
+			if s.deliver(ctx, path, lines[start:min(start+500, len(lines))]) != nil {
 				sentAll = false
 			}
 		}
@@ -435,10 +581,22 @@ func postDecisions(client *http.Client, baseURL, credential string) func(context
 			return err
 		}
 		defer response.Body.Close()
-		if response.StatusCode != http.StatusAccepted {
-			detail, _ := io.ReadAll(io.LimitReader(response.Body, 2048))
-			return fmt.Errorf("authz: the console refused decision records: %s %s", response.Status, detail)
+		if response.StatusCode == http.StatusAccepted {
+			return nil
 		}
-		return nil
+		detail, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+		if response.StatusCode == http.StatusUnprocessableEntity || response.StatusCode == http.StatusBadRequest {
+			var answer struct {
+				Error    string    `json:"error"`
+				Problems []refusal `json:"problems"`
+			}
+			if json.Unmarshal(detail, &answer) == nil && answer.Error == "invalid" {
+				return &refusedError{status: response.Status, problems: answer.Problems}
+			}
+		}
+		if len(detail) > 2048 {
+			detail = detail[:2048]
+		}
+		return fmt.Errorf("authz: the console couldn't take decision records: %s %s", response.Status, detail)
 	}
 }

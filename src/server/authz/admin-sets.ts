@@ -30,7 +30,7 @@ import {
 import { recordAdminChange } from "./audit";
 import { CompileError, compileRule } from "./compiler";
 import { validatePolicies } from "./engine";
-import { lockOrg, lockoutProblem, missingGrants } from "./grants";
+import { heldDenies, lockOrg, lockoutProblem, missingGrants } from "./grants";
 import { type GuardrailSettings, guardrailSchema, type PermissionRule, ruleSchema, rulesSchema } from "./rules";
 import { type AuthzBundle, indexBundle } from "./snapshot";
 import { type Change, diffRules, type Marker, markersFor, problemsFor, summarizeSet, warningsFor } from "./summaries";
@@ -744,11 +744,14 @@ async function grantProblems(
   ) {
     return { problems: [], missing: [] };
   }
+  const snapshot = indexBundle(prepared.bundle);
+  const identity = actor.access.identity;
   const missing = missingGrants(
     actor.internals,
-    indexBundle(prepared.bundle),
-    actor.access.identity,
+    snapshot,
+    identity,
     prepared.scopes.map((scope) => ({ rules: prepared.draft.rules, scope })),
+    await heldDenies(actor.internals.db, snapshot, identity),
   );
   return {
     missing,

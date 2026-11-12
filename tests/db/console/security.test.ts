@@ -206,6 +206,12 @@ describe("security server functions", () => {
 
   it("creates a SCIM token shown once, lists it with its last use, and revokes it", async () => {
     const { org: o, access } = await org("platform:security-admin");
+    // SCIM manages only people in the org's verified domains, so a token needs one first.
+    await expect(createScimConnection(access, { name: "Okta" })).rejects.toMatchObject({ code: "invalid" });
+    await database().query(
+      "insert into core_platform.org_domains (id, org_id, domain, verification_token, verified_at) values (gen_random_uuid(), $1, $2, 'token-security-scim', now())",
+      [o.id, `scim-${String(o.id).slice(-12)}.example.com`],
+    );
     const created = await createScimConnection(access, { name: "Okta" });
     expect(created.token).toMatch(/^scim_/);
     expect(created.baseUrl).toMatch(/\/api\/core-platform\/v1\/scim\/v2$/);

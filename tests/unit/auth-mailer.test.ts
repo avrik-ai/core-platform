@@ -32,6 +32,25 @@ describe("consoleMailer", () => {
   });
 });
 
+describe("consoleMailer in production", () => {
+  it("refuses to send, unless a test or demo allows it", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const message = { to: "a@example.com", subject: "Reset", text: "https://c.example.com/reset?t=1", html: "" };
+    try {
+      await expect(consoleMailer().send(message)).rejects.toThrow(/CORE_PLATFORM_ALLOW_CONSOLE_MAILER/);
+      expect(log).not.toHaveBeenCalled();
+      await expect(consoleMailer({ allowInProduction: true }).send(message)).resolves.toBeUndefined();
+      vi.stubEnv("CORE_PLATFORM_ALLOW_CONSOLE_MAILER", "1");
+      await expect(consoleMailer().send(message)).resolves.toBeUndefined();
+      expect(log).toHaveBeenCalledTimes(2);
+    } finally {
+      log.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe("authentication emails", () => {
   const brand = { name: "Insights", logoUrl: "https://example.com/logo.png", primaryColor: "#2563eb" };
 

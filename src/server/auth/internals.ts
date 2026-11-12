@@ -79,6 +79,8 @@ export type AuthParts = {
   databaseHooks: {
     userCreateBefore: ((user: Record<string, unknown>, context: unknown) => Promise<Record<string, unknown> | false>)[];
     userCreateAfter: ((user: Record<string, unknown>, context: unknown) => Promise<void>)[];
+    /** Runs before any change to a user's row, with the changed fields only. Throw to refuse the change. */
+    userUpdateBefore: ((data: Record<string, unknown>, context: unknown) => Promise<void>)[];
     sessionCreateBefore: ((
       session: Record<string, unknown>,
       context: unknown,

@@ -77,6 +77,34 @@ describe("keys, personal tokens and short-lived tokens", () => {
       });
     });
 
+    it("using a key records its last use and no other credential's", async () => {
+      const setup = createTestAuth(database());
+      const { key, personalId } = await world(setup);
+      const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+      await database().query("update core_platform.api_keys set last_used_at = $1 where id = $2", [
+        hourAgo,
+        personalId,
+      ]);
+      const unused = await make.serviceAccount((await make.org()).id);
+      const { id: unusedId } = await createServiceAccountKey(admin(setup), {
+        serviceAccountId: String(unused.id),
+        name: "Unused",
+      });
+
+      expect(await authenticateRequest(setup.auth, bearer(key))).not.toBeNull();
+
+      const lastUsed = async (where: string, value: string) =>
+        (
+          await database().query<{ last_used_at: Date | null }>(
+            `select last_used_at from core_platform.api_keys where ${where} = $1`,
+            [value],
+          )
+        )[0]?.last_used_at;
+      expect(await lastUsed("key_prefix", key.split("_").slice(0, 2).join("_"))).not.toBeNull();
+      expect(await lastUsed("id", unusedId)).toBeNull();
+      expect(await lastUsed("id", personalId)).toEqual(hourAgo);
+    });
+
     it("a missing Authorization header falls back to the session cookie, and a bad one doesn't", async () => {
       const setup = createTestAuth(database());
       expect(await authenticateRequest(setup.auth, new Request(`${BASE_URL}/x`))).toBeNull();

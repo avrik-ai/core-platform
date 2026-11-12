@@ -10,8 +10,8 @@ const testKey = { kty: "OKP", crv: "Ed25519", x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapi
 const json = (keys: object[]) => JSON.stringify({ keys });
 
 describe("license keys", () => {
-  it("carries the same Avrik keys as go/license/keys.json", () => {
-    const go = JSON.parse(readFileSync(new URL("../../../go/license/keys.json", import.meta.url), "utf8")) as {
+  it("carries the same Avrik keys as go/licensing/keys.json", () => {
+    const go = JSON.parse(readFileSync(new URL("../../../go/licensing/keys.json", import.meta.url), "utf8")) as {
       keys: object[];
     };
     expect(avrikKeys()).toEqual(go.keys);

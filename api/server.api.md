@@ -648,6 +648,7 @@ export type ConsoleContext = {
 // @public
 export function consoleMailer(options?: {
     file?: string;
+    allowInProduction?: boolean;
 }): Mailer;
 
 // @public (undocumented)

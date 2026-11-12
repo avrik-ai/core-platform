@@ -53,6 +53,8 @@ type console struct {
 	bundle    Bundle
 	etag      string
 	fail      atomic.Bool
+	delay     atomic.Int64 // milliseconds every answer waits, as a slow console's do
+	refuse    func(record map[string]any) string
 	fetches   atomic.Int32
 	notModded atomic.Int32
 	records   map[string]json.RawMessage
@@ -69,6 +71,7 @@ func newConsole(t *testing.T) *console {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
+		time.Sleep(time.Duration(c.delay.Load()) * time.Millisecond)
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		switch {
@@ -85,6 +88,31 @@ func newConsole(t *testing.T) *console {
 			var body struct{ Records []json.RawMessage }
 			raw, _ := io.ReadAll(r.Body)
 			_ = json.Unmarshal(raw, &body)
+			// All or nothing, naming each invalid record by its index, as the console does.
+			var problems []map[string]any
+			for i, record := range body.Records {
+				var fields map[string]any
+				_ = json.Unmarshal(record, &fields)
+				reason := ""
+				resource, _ := fields["resource"].(map[string]any)
+				items, _ := fields["items"].([]any)
+				for _, item := range items {
+					if item.(map[string]any)["resource"].(map[string]any)["type"] != resource["type"] {
+						reason = "every item must have the record's resource type"
+					}
+				}
+				if reason == "" && c.refuse != nil {
+					reason = c.refuse(fields)
+				}
+				if reason != "" {
+					problems = append(problems, map[string]any{"index": i, "reason": reason})
+				}
+			}
+			if len(problems) > 0 {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid", "message": "Some records aren't valid.", "problems": problems})
+				return
+			}
 			for _, record := range body.Records {
 				var head struct{ ID string }
 				_ = json.Unmarshal(record, &head)
@@ -128,6 +156,17 @@ func newTestAuthorizer(t *testing.T, c *console, dir string, change func(*Option
 	return a
 }
 
+// settled waits for the org's background refresh, if one is running, to finish.
+func settled(a *Authorizer, org string) {
+	entry := a.entry(org)
+	entry.mu.Lock()
+	wait := entry.inflight
+	entry.mu.Unlock()
+	if wait != nil {
+		<-wait
+	}
+}
+
 var caller = &auth.Claims{Subject: userID, SubjectType: "user", Org: orgID}
 var project = Resource{Type: "demo::Project", ID: "p1", AppID: appID}
 
@@ -142,11 +181,12 @@ func TestAuthorizeAndRefresh(t *testing.T) {
 	if len(decision.Reasons) != 1 || decision.Reasons[0].Role != "Reader" || decision.Reasons[0].PermissionSet != "Readers" {
 		t.Fatalf("reasons: %+v", decision.Reasons)
 	}
-	// An unchanged bundle revalidates with a 304 and isn't reloaded.
+	// An unchanged bundle revalidates with a 304 and isn't reloaded. The check that finds it due uses it meanwhile.
 	a.now = func() time.Time { return time.Now().Add(2 * time.Second) }
 	if _, err := a.Authorize(context.Background(), caller, "demo:project:read", project); err != nil {
 		t.Fatal(err)
 	}
+	settled(a, orgID)
 	if c.notModded.Load() == 0 {
 		t.Fatal("expected a 304 revalidation")
 	}
@@ -155,6 +195,10 @@ func TestAuthorizeAndRefresh(t *testing.T) {
 	removed.Assignments = nil
 	c.set(removed, `"2.1"`)
 	a.now = func() time.Time { return time.Now().Add(4 * time.Second) }
+	if _, err := a.Authorize(context.Background(), caller, "demo:project:read", project); err != nil {
+		t.Fatal(err)
+	}
+	settled(a, orgID)
 	decision, err = a.Authorize(context.Background(), caller, "demo:project:read", project)
 	if err != nil || decision.Allowed {
 		t.Fatalf("expected the change to apply: %+v %v", decision, err)
@@ -343,4 +387,104 @@ func TestNotFound(t *testing.T) {
 	if recorder.Code != http.StatusNotFound || recorder.Body.String() != `{"error":"not_found","message":"Not found."}` {
 		t.Fatalf("got %d %q", recorder.Code, recorder.Body.String())
 	}
+}
+
+// A record the console refuses is set aside, and the records with it and after it are still delivered, so one bad
+// record can't fill the spool and deny every check.
+func TestRefusedRecordsAreSetAside(t *testing.T) {
+	c := newConsole(t)
+	c.refuse = func(record map[string]any) string {
+		if resource, _ := record["resource"].(map[string]any); resource["id"] == "refused" {
+			return "unknown org"
+		}
+		return ""
+	}
+	dir := t.TempDir()
+	c.fail.Store(true) // spool all three before anything is sent
+	a := newTestAuthorizer(t, c, dir, nil)
+	entry := a.entry(orgID)
+	snap, _ := newSnapshot(&c.bundle)
+	entry.snapshot, entry.fetched = snap, time.Now()
+	for _, id := range []string{"p1", "refused", "p3"} {
+		if _, err := a.Authorize(context.Background(), caller, "demo:project:read", Resource{Type: "demo::Project", ID: id, AppID: appID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.fail.Store(false)
+	if err := a.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if c.recordCount() != 2 {
+		t.Fatalf("expected the two valid records delivered, got %d", c.recordCount())
+	}
+	if files := spoolFiles(dir); len(files) != 0 {
+		t.Fatalf("the spool should be empty, got %v", files)
+	}
+	rejected, _ := filepath.Glob(filepath.Join(dir, spoolPrefix+"*.spool.rejected"))
+	if len(rejected) != 1 {
+		t.Fatalf("expected one file of set-aside records, got %v", rejected)
+	}
+	content, _ := os.ReadFile(rejected[0])
+	if lines := strings.Count(string(content), "\n"); lines != 1 || !strings.Contains(string(content), `"id":"refused"`) {
+		t.Fatalf("expected only the refused record set aside: %q", content)
+	}
+}
+
+// A decision whose record the console would refuse denies, rather than going unaudited.
+func TestInvalidRecordDenies(t *testing.T) {
+	c := newConsole(t)
+	a := newTestAuthorizer(t, c, t.TempDir(), nil)
+	defer a.Close(context.Background())
+	long := Resource{Type: "demo::Project", ID: strings.Repeat("x", 201), AppID: appID}
+	if _, err := a.Authorize(context.Background(), caller, "demo:project:read", long); !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), "isn't valid") {
+		t.Fatalf("expected a deny for a record the console would refuse, got %v", err)
+	}
+	badCaller := &auth.Claims{Subject: "not-a-uuid", SubjectType: "user", Org: orgID}
+	if _, err := a.Authorize(context.Background(), badCaller, "demo:project:read", project); !errors.Is(err, ErrDenied) {
+		t.Fatalf("expected a deny for a principal id that isn't a UUID, got %v", err)
+	}
+}
+
+// A batch of several resource types writes one record per type, each of which the console takes.
+func TestFilterSplitsResourceTypes(t *testing.T) {
+	c := newConsole(t)
+	a := newTestAuthorizer(t, c, t.TempDir(), nil)
+	resources := []Resource{project, {Type: "platform::App", ID: appID}, {Type: "demo::Project", ID: "p2", AppID: appID}}
+	if _, err := a.Filter(context.Background(), caller, "demo:project:read", resources); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if c.recordCount() != 2 {
+		t.Fatalf("expected one record per resource type, got %d", c.recordCount())
+	}
+}
+
+// A slow console doesn't slow checks: a bundle due for a refresh is used while it refreshes, and recording a decision
+// doesn't wait for records being sent.
+func TestChecksDontWaitOnASlowConsole(t *testing.T) {
+	c := newConsole(t)
+	a := newTestAuthorizer(t, c, t.TempDir(), nil)
+	defer a.Close(context.Background())
+	if _, err := a.Authorize(context.Background(), caller, "demo:project:read", project); err != nil {
+		t.Fatal(err)
+	}
+	c.delay.Store(3000)
+	a.now = func() time.Time { return time.Now().Add(2 * time.Second) } // due for a refresh, well within MaxStale
+	sink := a.sink.(*spoolSink)
+	flushed := make(chan error, 1)
+	go func() { flushed <- sink.flush(context.Background()) }() // sending, slowly, while checks run
+	time.Sleep(50 * time.Millisecond)
+	for range 20 {
+		started := time.Now()
+		if _, err := a.Authorize(context.Background(), caller, "demo:project:read", project); err != nil {
+			t.Fatal(err)
+		}
+		if elapsed := time.Since(started); elapsed > 500*time.Millisecond {
+			t.Fatalf("a check waited %s on the console", elapsed)
+		}
+	}
+	c.delay.Store(0)
+	<-flushed
 }
