@@ -30,7 +30,7 @@ type Bundle struct {
 	Entitlements map[string]*string `json:"entitlements,omitempty"`
 	// Licensing holds each entitled module's terms (feature 009). Absent from older producers: 007's rule applies.
 	Licensing map[string]BundleLicensing `json:"licensing,omitempty"`
-	// LicenseKeys are the license keys covering the org, for a paid module's own license.Verify (feature 009).
+	// LicenseKeys are the license keys covering the org, for a paid module's own licensing.Verify (feature 009).
 	LicenseKeys []string `json:"licenseKeys,omitempty"`
 	// LicensingRefreshAt is when a license source locks, which can change the seats and Apps above; fetch the
 	// bundle again after it (feature 009). Absent when no change is due.

@@ -61,6 +61,8 @@ export default defineConfig({
       ALLOW_ORG_CREATION: "1",
       // The simulated cloud provider in this production build, for the cloud account tests (006 research R16).
       CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1",
+      // Emails go to the mail file the tests read links from, in this production build.
+      CORE_PLATFORM_ALLOW_CONSOLE_MAILER: "1",
       NEXT_TELEMETRY_DISABLED: "1",
     },
   },

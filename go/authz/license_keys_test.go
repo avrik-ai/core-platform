@@ -70,6 +70,7 @@ func TestLicensingRefreshAt(t *testing.T) {
 	if _, err := a.Authorize(context.Background(), caller, "demo:project:read", project); err != nil {
 		t.Fatal(err)
 	}
+	settled(a, orgID)
 	if c.notModded.Load() == 0 {
 		t.Fatal("before the refresh time, the bundle should revalidate with a 304")
 	}

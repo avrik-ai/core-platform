@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * The shared license fixtures (feature 009 task T011, research R14): `go/license/testdata/fixtures.json`, which Go's
+ * The shared license fixtures (feature 009 task T011, research R14): `go/licensing/testdata/fixtures.json`, which Go's
  * `license/parity_test.go` checks too, so both runtimes give the same answer for every key (FR-041, SC-002).
  *
  * `UPDATE_LICENSE_FIXTURES=1 pnpm test tests/unit/license/fixtures.test.ts` signs every case with a fresh in-memory
@@ -13,7 +13,7 @@ import { type LicenseCheck, verifyLicense } from "../../../src/server/license/ve
 import { claims, createTestSigner, tamper } from "../../support/license-signer.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 
-const FILE = new URL("../../../go/license/testdata/fixtures.json", import.meta.url);
+const FILE = new URL("../../../go/licensing/testdata/fixtures.json", import.meta.url);
 const DAY = 86_400;
 const NOW = new Date("2027-01-01T00:00:00.000Z");
 const S = NOW.getTime() / 1000;

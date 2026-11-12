@@ -20,7 +20,11 @@ RUN pnpm install --frozen-lockfile
 
 FROM deps AS build
 COPY . .
-RUN CORE_PLATFORM_STANDALONE=1 pnpm console:build \
+# Placeholders for the build only: the console refuses to start without real values (examples/console/settings.ts).
+RUN DATABASE_URL=postgres://build@127.0.0.1:9/none \
+    CORE_PLATFORM_BASE_URL=http://localhost:3000 \
+    CORE_PLATFORM_AUTH_SECRET=build-time-placeholder-never-used-to-serve \
+    CORE_PLATFORM_STANDALONE=1 pnpm console:build \
   && node scripts/build-cli.ts \
   && rm -rf examples/console/.next/standalone/node_modules/.pnpm/sharp* \
             examples/console/.next/standalone/node_modules/.pnpm/@img+* \
@@ -29,7 +33,10 @@ RUN CORE_PLATFORM_STANDALONE=1 pnpm console:build \
 
 FROM deps AS dev
 COPY . .
-RUN pnpm build && pnpm console:build
+RUN DATABASE_URL=postgres://build@127.0.0.1:9/none \
+    CORE_PLATFORM_BASE_URL=http://localhost:3000 \
+    CORE_PLATFORM_AUTH_SECRET=build-time-placeholder-never-used-to-serve \
+    sh -c "pnpm build && pnpm console:build"
 EXPOSE 3000
 CMD ["pnpm", "start"]
 

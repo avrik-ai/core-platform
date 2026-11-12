@@ -189,6 +189,110 @@ describe("granting and lockout", () => {
     ).toBe("escalation");
   });
 
+  it("counts the admin's own Deny rules as access they don't hold", async () => {
+    const { org, appA, appB, member } = await orgWithOwner();
+    const production = { kind: "attribute" as const, name: "environment", values: ["production"] };
+    const readExceptProduction = await storeSet(database, setup.authz, org.id, {
+      rules: [demoRule(), demoRule({ effect: "deny", conditions: [production] })],
+    });
+    const admin = await member();
+    await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: admin.id });
+    await assign({ org: org.id, role: readExceptProduction.roleId as string, user: admin.id });
+    const read = await storeSet(database, setup.authz, org.id, { rules: [demoRule()] });
+    const readDev = await storeSet(database, setup.authz, org.id, {
+      rules: [demoRule({ conditions: [{ kind: "attribute", name: "environment", values: ["dev"] }] })],
+    });
+    const access = asUser(setup.authz, admin, org.id);
+    const target = user((await member()).id);
+    const grant = (roleId: string | null, appId: unknown = null) =>
+      outcome(
+        assignRole(access, {
+          roleId: roleId as string,
+          principal: target,
+          appId: appId === null ? null : String(appId),
+        }),
+      );
+
+    // Reading every project would include the production ones the admin is denied.
+    expect(await grant(read.roleId)).toBe("escalation");
+    expect(await grant(read.roleId, appA.id)).toBe("escalation");
+    // Within the conditions the Deny doesn't reach, and with the same Deny, it's what the admin holds.
+    expect(await grant(readDev.roleId)).toBe("ok");
+    expect(await grant(readExceptProduction.roleId, appA.id)).toBe("ok");
+
+    // A Deny limited to one App: granting for the whole org reaches that App, granting for another App doesn't.
+    const appLimited = await storeSet(database, setup.authz, org.id, {
+      rules: [demoRule(), demoRule({ effect: "deny", scope: { kind: "apps", appIds: [String(appB.id)] } })],
+    });
+    const admin2 = await member();
+    await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: admin2.id });
+    await assign({ org: org.id, role: appLimited.roleId as string, user: admin2.id });
+    const access2 = asUser(setup.authz, admin2, org.id);
+    const grant2 = (appId: string | null) =>
+      outcome(assignRole(access2, { roleId: read.roleId as string, principal: target, appId }));
+    expect(await grant2(null)).toBe("escalation");
+    expect(await grant2(String(appB.id))).toBe("escalation");
+    expect(await grant2(String(appA.id))).toBe("ok");
+
+    // A Deny on one project.
+    const oneProject = await storeSet(database, setup.authz, org.id, {
+      rules: [demoRule(), demoRule({ effect: "deny", scope: { kind: "resources", resourceIds: ["secret-project"] } })],
+    });
+    const admin3 = await member();
+    await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: admin3.id });
+    await assign({ org: org.id, role: oneProject.roleId as string, user: admin3.id });
+    expect(
+      await outcome(
+        assignRole(asUser(setup.authz, admin3, org.id), {
+          roleId: read.roleId as string,
+          principal: target,
+          appId: String(appA.id),
+        }),
+      ),
+    ).toBe("escalation");
+  });
+
+  it("checks what a grant's own Deny leaves through `except`, groups included", async () => {
+    const { org, appA, member } = await orgWithOwner();
+    const admin = await member();
+    await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: admin.id });
+    // Denied everything but reading, by group: the grantee can read projects, which this admin can't.
+    const readOnly = await storeSet(database, setup.authz, org.id, {
+      rules: [
+        demoRule({ actions: "all" }),
+        { ...demoRule({ effect: "deny", actions: "all" }), module: "*", resourceType: "*", except: ["demo:read-all"] },
+      ],
+    });
+    const access = asUser(setup.authz, admin, org.id);
+    const target = user((await member()).id);
+    expect(
+      await outcome(
+        assignRole(access, { roleId: readOnly.roleId as string, principal: target, appId: String(appA.id) }),
+      ),
+    ).toBe("escalation");
+  });
+
+  it("counts a Deny on particular Apps when granting for the whole org", async () => {
+    const { org, appA, appB, member } = await orgWithOwner();
+    const appRead = { module: "platform", resourceType: "App", actions: ["platform:app:read"] };
+    const allButB = await storeSet(database, setup.authz, org.id, {
+      rules: [
+        demoRule(appRead),
+        demoRule({ ...appRead, effect: "deny", scope: { kind: "resources", resourceIds: [String(appB.id)] } }),
+      ],
+    });
+    const everyApp = await storeSet(database, setup.authz, org.id, { rules: [demoRule(appRead)] });
+    const admin = await member();
+    await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: admin.id });
+    await assign({ org: org.id, role: allButB.roleId as string, user: admin.id });
+    const access = asUser(setup.authz, admin, org.id);
+    const target = user((await member()).id);
+    const grant = (appId: string | null) =>
+      outcome(assignRole(access, { roleId: everyApp.roleId as string, principal: target, appId }));
+    expect(await grant(null)).toBe("escalation");
+    expect(await grant(String(appA.id))).toBe("ok");
+  });
+
   it("lets Org Owners grant anything, and not Org Admins", async () => {
     const { org, user: owner, member } = await orgWithOwner();
     const orgAdmin = await member();

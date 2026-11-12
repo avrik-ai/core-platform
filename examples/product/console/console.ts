@@ -20,7 +20,8 @@ export const cp = createConsole({
   auth: {
     baseURL: setting("CORE_PLATFORM_BASE_URL"),
     secret: setting("CORE_PLATFORM_AUTH_SECRET"),
-    // Sign-in links are printed to the console's log. Use sesMailer() in production (docs/directory.md).
+    // Sign-in links are printed to the console's log, which a production build allows only with
+    // CORE_PLATFORM_ALLOW_CONSOLE_MAILER=1, as compose.yaml sets for local use. Use sesMailer() in production.
     mailer: consoleMailer(),
   },
   // Top-level folders in public/.

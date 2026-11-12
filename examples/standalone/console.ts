@@ -9,20 +9,17 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
 import { exampleBrand } from "../console/brand";
+import { setting } from "../console/settings";
 import { notesModule } from "../modules/notes";
 
 export const cp = createConsole({
   brand: exampleBrand,
   landing: () => import("../console/landing"),
   modules: [notesModule],
-  database: drizzle(
-    new pg.Pool({
-      connectionString: process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/core_platform",
-    }),
-  ),
+  database: drizzle(new pg.Pool({ connectionString: setting("DATABASE_URL") })),
   auth: {
-    baseURL: process.env.CORE_PLATFORM_BASE_URL ?? "http://localhost:3200",
-    secret: process.env.CORE_PLATFORM_AUTH_SECRET ?? "reference-console-secret-at-least-32-bytes",
+    baseURL: setting("CORE_PLATFORM_BASE_URL"),
+    secret: setting("CORE_PLATFORM_AUTH_SECRET"),
     mailer: consoleMailer({ file: process.env.CORE_PLATFORM_MAIL_FILE }),
     trustedOrigins: process.env.CORE_PLATFORM_TRUSTED_ORIGINS?.split(",").filter(Boolean) ?? [],
   },

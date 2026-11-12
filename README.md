@@ -182,7 +182,7 @@ Paid modules run with a license: an Avrik license key the Org Owner adds on Admi
 modules, an installation key from `core-platform license install`, or a billing grant from `cp.licensing.grant()`.
 Keys are verified offline, so air-gapped installs work. Expiring licenses warn Org Owners, then get a grace period, then
 become read-only and finally locked, and no data is ever deleted. Seat and App limits apply to paid modules only. Paid
-modules can check their license themselves with `verifyLicense()` or Go's `license.Verify()`.
+modules can check their license themselves with `verifyLicense()` or Go's `licensing.Verify()`.
 [docs/licensing.md](docs/licensing.md) covers keys, stages, seats, billing grants, notices and module authors' use.
 
 ## Brand setup

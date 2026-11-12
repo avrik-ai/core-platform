@@ -82,6 +82,8 @@ services:
       CORE_PLATFORM_AUTH_SECRET: compose-console-secret-for-development-only
       # Cloud accounts with the simulated provider, which never calls AWS (docs/cloud.md).
       CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1"
+      # Sign-in and invitation links in the console's log, for local use only (docs/auth.md).
+      CORE_PLATFORM_ALLOW_CONSOLE_MAILER: "1"
     ports:
       - "3000:3000"
     depends_on:

@@ -1,7 +1,7 @@
 /**
  * The public keys license keys are verified with (feature 009, research R2).
  *
- * - **Avrik's keys**: the same JWK set as `go/license/keys.json`, which Go embeds; a unit test fails if they differ.
+ * - **Avrik's keys**: the same JWK set as `go/licensing/keys.json`, which Go embeds; a unit test fails if they differ.
  *   Keys are only added, so keys signed earlier stay valid. Until a maintainer adds Avrik's first public key from
  *   `platform-ops`, the set is empty and no production key verifies (`scripts/check-license-keys.ts` blocks a release).
  * - **Test keys**: `CORE_PLATFORM_LICENSE_TEST_KEYS`, a JWK set as JSON, read only outside production or with
@@ -22,7 +22,7 @@ export type LicensePublicKey = {
 
 export type LicenseKeySet = { keys: LicensePublicKey[] };
 
-/** Avrik's license public keys. Keep identical to `go/license/keys.json`. */
+/** Avrik's license public keys. Keep identical to `go/licensing/keys.json`. */
 const AVRIK_LICENSE_KEYS: LicenseKeySet = { keys: [] };
 
 export const TEST_KEYS_VARIABLE = "CORE_PLATFORM_LICENSE_TEST_KEYS";

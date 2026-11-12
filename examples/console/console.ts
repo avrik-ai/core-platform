@@ -11,8 +11,7 @@ import pg from "pg";
 import { exampleBrand } from "./brand";
 import { secondBrand } from "./brand/second";
 import { exampleModules } from "./modules";
-
-const databaseUrl = process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/core_platform";
+import { setting } from "./settings";
 
 /**
  * Cloud accounts (feature 006) with the simulated provider, which needs no AWS account. It refuses production builds
@@ -26,10 +25,12 @@ export const cp = createConsole({
   brand: process.env.CONSOLE_BRAND === "second" ? secondBrand : exampleBrand,
   landing: () => import("./landing"),
   modules: exampleModules,
-  database: drizzle(new pg.Pool({ connectionString: databaseUrl })),
+  database: drizzle(new pg.Pool({ connectionString: setting("DATABASE_URL") })),
   auth: {
-    baseURL: process.env.CORE_PLATFORM_BASE_URL ?? "http://localhost:3200",
-    secret: process.env.CORE_PLATFORM_AUTH_SECRET ?? "reference-console-secret-at-least-32-bytes",
+    baseURL: setting("CORE_PLATFORM_BASE_URL"),
+    secret: setting("CORE_PLATFORM_AUTH_SECRET"),
+    // Logs sign-in links, so a production build sends only with CORE_PLATFORM_ALLOW_CONSOLE_MAILER=1, as the tests and
+    // `docker compose` set. A real product passes sesMailer() (docs/directory.md).
     mailer: consoleMailer({ file: process.env.CORE_PLATFORM_MAIL_FILE }),
     selfSignUp: process.env.CORE_PLATFORM_SELF_SIGN_UP === "true",
     trustedOrigins: process.env.CORE_PLATFORM_TRUSTED_ORIGINS?.split(",").filter(Boolean) ?? [],

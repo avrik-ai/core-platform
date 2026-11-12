@@ -654,6 +654,17 @@ export async function createScimToken(
     .from(orgs)
     .where(and(eq(orgs.id, data.orgId), isNull(orgs.removedAt)));
   if (!org) throw notFound();
+  // Its identity provider may manage only people in the org's verified domains (FR-019), so it needs one first.
+  const [domain] = await context.db
+    .select({ id: orgDomains.id })
+    .from(orgDomains)
+    .where(and(eq(orgDomains.orgId, data.orgId), isNotNull(orgDomains.verifiedAt)));
+  if (!domain) {
+    throw new CorePlatformAdminError(
+      "invalid",
+      "Verify one of the org's email domains first. SCIM provisions only people in the org's verified domains.",
+    );
+  }
   const { key, prefix, hash } = generateKey("scim");
   const id = newId();
   await context.db

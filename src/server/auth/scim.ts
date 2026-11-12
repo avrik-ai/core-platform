@@ -7,7 +7,7 @@
 import "server-only";
 
 import { scim } from "@better-auth/scim";
-import { isAPIError } from "better-auth/api";
+import { APIError, isAPIError } from "better-auth/api";
 import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -152,6 +152,34 @@ export async function verifyScimToken(db: CorePlatformDatabase, token: string) {
   if (!row || !hashesMatch(row.tokenHash, hashKey(token)) || row.revokedAt) return null;
   return { id: row.id, orgId: row.orgId };
 }
+
+/** A SCIM error (RFC 7644 section 3.12), so identity providers show the reason. */
+function scimRefusal(detail: string) {
+  return new APIError("BAD_REQUEST", {
+    schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"],
+    status: "400",
+    scimType: "invalidValue",
+    detail,
+  });
+}
+
+/** Whether an email is in one of the org's verified domains: the only people its identity provider may manage. */
+async function inVerifiedDomain(db: CorePlatformDatabase, orgId: string, email: string) {
+  const [domain] = await db
+    .select({ id: orgDomains.id })
+    .from(orgDomains)
+    .where(
+      and(
+        eq(orgDomains.orgId, orgId),
+        eq(orgDomains.domain, emailDomain(email)),
+        sql`${orgDomains.verifiedAt} is not null`,
+      ),
+    );
+  return domain !== undefined;
+}
+
+const outsideDomains = (email: string) =>
+  scimRefusal(`${email} isn't in one of the org's verified domains, so this connection can't manage it.`);
 
 type Change = { action: string; details: Record<string, unknown> };
 
@@ -305,27 +333,16 @@ export function scimParts(environment: AuthEnvironment, parts: AuthParts) {
           },
         },
         identity: {
-          // An existing person is linked only when their email is in one of the org's verified domains, so one org's
-          // identity provider can't take over another org's people. Anyone else is created, which fails for an
-          // email someone outside those domains already has.
+          // An org's identity provider manages only people in the org's verified domains, so it can't create, link or
+          // later take over anyone else's account. Someone with an email in those domains is linked if they exist.
           resolveUser: async ({ provisioningDomainId, resource }) => {
             const email = resource.primaryEmail.trim().toLowerCase();
+            if (!(await inVerifiedDomain(db, provisioningDomainId, email))) throw outsideDomains(email);
             const [existing] = await db
               .select({ id: users.id })
               .from(users)
               .where(and(sql`lower(${users.email}) = ${email}`, isNull(users.removedAt)));
-            if (!existing) return { action: "create" as const };
-            const [domain] = await db
-              .select({ id: orgDomains.id })
-              .from(orgDomains)
-              .where(
-                and(
-                  eq(orgDomains.orgId, provisioningDomainId),
-                  eq(orgDomains.domain, emailDomain(email)),
-                  sql`${orgDomains.verifiedAt} is not null`,
-                ),
-              );
-            return domain
+            return existing
               ? { action: "link" as const, userId: existing.id, profile: "manage" as const }
               : { action: "create" as const };
           },
@@ -352,6 +369,21 @@ export function scimParts(environment: AuthEnvironment, parts: AuthParts) {
         details: { ...change.details, scimTokenId: connection.id },
       });
     }
+  });
+
+  // A SCIM change can't move an account's email out of the org's verified domains either, which would let the
+  // org's identity provider take the account over with a password reset. An email that's already someone's is left to
+  // the plugin: it's this person's, unchanged, or the plugin refuses it as taken.
+  parts.databaseHooks.userUpdateBefore.push(async (data, context) => {
+    if (typeof data.email !== "string") return;
+    const endpoint = context as { path?: string; headers?: Headers } | null;
+    if (!endpoint?.path?.startsWith("/scim/v2/")) return;
+    const email = data.email.trim().toLowerCase();
+    const [taken] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email}`);
+    if (taken) return;
+    const token = /^Bearer\s+(\S+)$/i.exec(endpoint.headers?.get("authorization") ?? "")?.[1];
+    const connection = token ? await verifyScimToken(db, token) : null;
+    if (!connection || !(await inVerifiedDomain(db, connection.orgId, email))) throw outsideDomains(email);
   });
 
   // The versioned API forwards SCIM to the plugin (contracts/http.md).

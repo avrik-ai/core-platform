@@ -109,7 +109,13 @@ function buildParts(environment: AuthEnvironment): AuthParts {
     before: [],
     after: [],
     options: [],
-    databaseHooks: { userCreateBefore: [], userCreateAfter: [], sessionCreateBefore: [], sessionCreateAfter: [] },
+    databaseHooks: {
+      userCreateBefore: [],
+      userCreateAfter: [],
+      userUpdateBefore: [],
+      sessionCreateBefore: [],
+      sessionCreateAfter: [],
+    },
     apiRoutes: [],
     signUpChecks: [],
     orgEntryChecks: [],
@@ -287,6 +293,11 @@ export function betterAuthOptions(environment: AuthEnvironment, parts: AuthParts
           },
           after: async (user: Record<string, unknown>, context: unknown) => {
             for (const hook of parts.databaseHooks.userCreateAfter) await hook(user, context);
+          },
+        },
+        update: {
+          before: async (data: Record<string, unknown>, context: unknown) => {
+            for (const hook of parts.databaseHooks.userUpdateBefore) await hook(data, context);
           },
         },
       },
