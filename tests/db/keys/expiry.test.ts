@@ -69,6 +69,27 @@ describe("checkExpiringKeys", () => {
     ]);
   });
 
+  it("sends a warning a stopped check claimed, once its claim is 30 minutes old (code review P1 #15)", async () => {
+    const { org, owner, ownerAccess } = await worlds.org();
+    const account = await makeServiceAccount(ownerAccess, { name: `Stopped bot ${org.id}` });
+    const key = await createKey(ownerAccess, account.id, { name: "Soon", days: 30 });
+    await expiresIn(key.summary.id, 3);
+    const claimedAgo = (minutes: number) =>
+      database().query(
+        "update core_platform.api_keys set expiry_warning_claimed_at = now() - make_interval(mins => $2::int) where id = $1",
+        [key.summary.id, minutes],
+      );
+    const mine = () => sentTo(new RegExp(`for Stopped bot ${org.id}`));
+    await claimedAgo(5);
+    await checkExpiringKeys(setup.keys);
+    expect(mine()).toEqual([]);
+    await claimedAgo(31);
+    await checkExpiringKeys(setup.keys);
+    expect(mine()).toEqual([String(owner.email)]);
+    await checkExpiringKeys(setup.keys);
+    expect(mine()).toEqual([String(owner.email)]);
+  });
+
   it("records a failed send, and doesn't send it again", async () => {
     const { org, ownerAccess } = await worlds.org();
     const account = await makeServiceAccount(ownerAccess, { name: `Failing bot ${org.id}` });

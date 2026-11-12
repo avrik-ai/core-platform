@@ -2439,7 +2439,13 @@ export interface components {
                 parents: string[];
                 /** @enum {string} */
                 level?: "read" | "write" | "admin" | "owner";
+                /** @description The action's resource types, as Cedar types. Groups have none. */
+                appliesTo?: string[];
             }[];
+            /** @description Each module resource type's scope. A backend refuses an unlisted type, an `app` resource without its App, and an action on a type it doesn't apply to. */
+            resourceTypes?: {
+                [key: string]: "app" | "org-or-app";
+            };
             labels: {
                 policies: {
                     [key: string]: {

@@ -8,6 +8,7 @@ import { and, eq, isNull } from "drizzle-orm";
 
 import { sessions } from "../../db/schema/auth";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
+import { sameOriginPath } from "../../platform/auth/safe-path";
 import { errorResponse } from "../api/errors";
 import type { CorePlatformAuth } from "./create-auth";
 import { type AuthInternals, internalsOf } from "./internals";
@@ -126,8 +127,7 @@ async function hasAnyOrg(internals: AuthInternals, userId: string): Promise<bool
 
 /** Only same-origin paths, so a crafted link can't send people to another site after signing in. */
 export function safeReturnPath(path: string | undefined | null): string | undefined {
-  if (!path?.startsWith("/") || path.startsWith("//") || path.startsWith("/\\")) return undefined;
-  return path;
+  return sameOriginPath(path);
 }
 
 /**

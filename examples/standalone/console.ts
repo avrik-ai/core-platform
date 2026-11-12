@@ -4,6 +4,7 @@
  */
 import "server-only";
 
+import { corePlatformPoolOptions, watchPool } from "@avrik/core-platform/db";
 import { consoleMailer, createConsole } from "@avrik/core-platform/server";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -16,7 +17,7 @@ export const cp = createConsole({
   brand: exampleBrand,
   landing: () => import("../console/landing"),
   modules: [notesModule],
-  database: drizzle(new pg.Pool({ connectionString: setting("DATABASE_URL") })),
+  database: drizzle(watchPool(new pg.Pool(corePlatformPoolOptions(setting("DATABASE_URL"))))),
   auth: {
     baseURL: setting("CORE_PLATFORM_BASE_URL"),
     secret: setting("CORE_PLATFORM_AUTH_SECRET"),

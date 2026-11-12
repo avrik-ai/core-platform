@@ -110,3 +110,30 @@ export const query = (values: Record<string, string | number | null | undefined>
 
 export const formatDate = (value: string | null | undefined) =>
   value ? new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "Never";
+
+export type DirectoryApi = ReturnType<typeof useDirectoryApi>;
+
+/** The most rows a list screen loads. Beyond it, the screen says it shows only the first ones. */
+export const LIST_CAP = 1000;
+
+/**
+ * Every page of a list endpoint, following `next`, up to `cap` items. The screens' tables sort and filter in the
+ * browser, so they need the whole list rather than its first page (code review 2026-11-11, P1 #17). The first page's
+ * other fields are kept; `truncated` says the list went on past the cap.
+ */
+export async function allPages<Page extends { items: unknown[]; next: string | null }>(
+  api: DirectoryApi,
+  path: string,
+  cap = LIST_CAP,
+): Promise<Page & { truncated: boolean }> {
+  const separator = path.includes("?") ? "&" : "?";
+  const first = await api<Page>(`${path}${separator}limit=100`);
+  const items = [...first.items];
+  let next = first.next;
+  while (next && items.length < cap) {
+    const page = await api<Page>(`${path}${separator}limit=100&cursor=${encodeURIComponent(next)}`);
+    items.push(...page.items);
+    next = page.next;
+  }
+  return { ...first, items: items.slice(0, cap), next: null, truncated: next !== null || items.length > cap };
+}

@@ -6,8 +6,9 @@
  */
 import "server-only";
 
-import { and, eq, gt, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 
+import type { CorePlatformDatabase } from "../../db/migrate";
 import { apiKeys, serviceAccounts } from "../../db/schema/access";
 import { KEY_EXPIRY_WARNING_DAYS } from "../../db/schema/constants";
 import { orgs } from "../../db/schema/identity";
@@ -20,6 +21,8 @@ import { keysInternalsOf } from "./internals";
 import { cleanKeyRates } from "./rate";
 
 export const RECIPIENT_LIMIT = 50;
+/** How long a claimed warning waits for its check to send it, before another check may. */
+export const CLAIM_LEASE_MINUTES = 30;
 const SYSTEM = { type: "system" as const, label: "key expiry check" };
 
 export async function checkExpiringKeys(
@@ -29,6 +32,11 @@ export async function checkExpiringKeys(
   const internals = keysInternalsOf(keys);
   const { db, environment } = internals;
   const max = Math.min(Math.max(Math.floor(options.limit ?? 500), 1), 5000);
+  // Not claimed, or claimed by a check that stopped before sending (CLAIM_LEASE_MINUTES ago).
+  const unclaimed = or(
+    isNull(apiKeys.expiryWarningClaimedAt),
+    lt(apiKeys.expiryWarningClaimedAt, sql`now() - make_interval(mins => ${CLAIM_LEASE_MINUTES})`),
+  );
   const due = await db
     .select({
       id: apiKeys.id,
@@ -51,6 +59,7 @@ export async function checkExpiringKeys(
         // A rotated key's end is expected: its replacement is already in use.
         isNull(apiKeys.replacedById),
         isNull(apiKeys.expiryWarnedAt),
+        unclaimed,
         isNotNull(apiKeys.expiresAt),
         gt(apiKeys.expiresAt, sql`now()`),
         lte(apiKeys.expiresAt, sql`now() + make_interval(days => ${KEY_EXPIRY_WARNING_DAYS})`),
@@ -64,11 +73,12 @@ export async function checkExpiringKeys(
   let warned = 0;
   let failed = 0;
   for (const key of due) {
-    // Claimed first, so two checks at once send one email (feature 006's conditional update).
+    // Claimed first, so two checks at once send one email (feature 006's conditional update). It's marked sent with
+    // its audit record, after sending; a check that stops in between leaves a claim another takes after the lease.
     const claimed = await db
       .update(apiKeys)
-      .set({ expiryWarnedAt: sql`now()` as unknown as Date })
-      .where(and(eq(apiKeys.id, key.id), isNull(apiKeys.expiryWarnedAt)))
+      .set({ expiryWarningClaimedAt: sql`now()` as unknown as Date })
+      .where(and(eq(apiKeys.id, key.id), isNull(apiKeys.expiryWarnedAt), unclaimed))
       .returning({ id: apiKeys.id });
     if (claimed.length === 0) continue;
     const recipients = await recipientsAllowed({ db, authz: internals.authz }, key.orgId, {
@@ -107,14 +117,21 @@ export async function checkExpiringKeys(
       expiresAt: key.expiresAt?.toISOString() ?? null,
       recipients: recipients.length,
     };
-    await recordChange(db, {
-      action: "platform:auth:api-key-expiry-warned",
-      orgId: key.orgId,
-      appId: key.ownerApp,
-      actor: SYSTEM,
-      resourceType: "ApiKey",
-      resourceId: key.id,
-      details,
+    await db.transaction(async (tx) => {
+      const t = tx as unknown as CorePlatformDatabase;
+      await t
+        .update(apiKeys)
+        .set({ expiryWarnedAt: sql`now()` as unknown as Date })
+        .where(eq(apiKeys.id, key.id));
+      await recordChange(t, {
+        action: "platform:auth:api-key-expiry-warned",
+        orgId: key.orgId,
+        appId: key.ownerApp,
+        actor: SYSTEM,
+        resourceType: "ApiKey",
+        resourceId: key.id,
+        details,
+      });
     });
     if (failures > 0) {
       failed++;

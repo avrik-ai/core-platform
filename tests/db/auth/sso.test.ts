@@ -50,6 +50,7 @@ describe("SSO", () => {
     baseURL: BASE_URL,
     source: "cli",
     resolveTxt: async (name) => (dns.get(name) ?? []).map((value) => [value]),
+    trustedOrigins: [new URL(String(idp.issuer.url)).origin],
   });
 
   let counter = 0;
@@ -267,6 +268,19 @@ describe("SSO", () => {
         redirectTo: "/reset-password",
       });
       expect(await reset.json()).toMatchObject({ code: "SSO_REQUIRED" });
+    });
+
+    it("don't count password attempts toward the account lockout, so nobody can lock SSO users out", async () => {
+      const setup = ssoAuth();
+      const { domain } = await ssoOrg(setup, { required: true });
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const response = await browser(setup.auth).post("/sign-in/email", {
+          email: `locked-out@${domain}`,
+          password: "wrong password!!",
+        });
+        // Not 429: the 11th would be refused as too many attempts if refused sign-ins were counted.
+        expect(response.status).toBe(403);
+      }
     });
 
     it("refuse a session after email verification, for someone who signed up before SSO was required", async () => {

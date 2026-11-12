@@ -18,6 +18,7 @@ import { scimTokens } from "../../db/schema/scim";
 import { orgDomains, ssoProviders } from "../../db/schema/sso";
 import { recordAuthEvent } from "./audit";
 import { generateKey, orgRequiresSso } from "./credentials";
+import { fetchOutboundJson, outboundAddressProblem } from "./outbound";
 import { randomBytes } from "node:crypto";
 
 export type AdminContext = {
@@ -32,6 +33,11 @@ export type AdminContext = {
     | undefined;
   /** For tests: looks up DNS TXT records. Defaults to node:dns. */
   resolveTxt?: ((name: string) => Promise<string[][]>) | undefined;
+  /**
+   * Origins an admin's identity provider may be at although they aren't public https addresses, such as an internal
+   * provider: the auth options' `trustedOrigins` (code review 2026-11-11, P1 #10).
+   */
+  trustedOrigins?: readonly string[] | undefined;
 };
 
 /**
@@ -460,31 +466,37 @@ const providerInput = z.object({
   domains: z.array(domainInput.shape.domain).min(1),
 });
 
-/** The endpoints from an OIDC discovery document, checked against the issuer it claims. */
-async function discoverOidc(discoveryEndpoint: string, issuer: string) {
+/**
+ * The endpoints from an OIDC discovery document, checked against the issuer it claims. The ones the console calls
+ * itself must be public https addresses, like the document's, unless their origin is trusted.
+ */
+async function discoverOidc(discoveryEndpoint: string, issuer: string, trustedOrigins: readonly string[] = []) {
   let document: Record<string, unknown>;
   try {
-    const response = await fetch(discoveryEndpoint, { headers: { accept: "application/json" }, redirect: "error" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    document = (await response.json()) as Record<string, unknown>;
+    document = await fetchOutboundJson(discoveryEndpoint, trustedOrigins);
   } catch (error) {
     throw new CorePlatformAdminError("invalid", `Couldn't read ${discoveryEndpoint}: ${(error as Error).message}`);
   }
   if (String(document.issuer ?? "").replace(/\/$/, "") !== issuer) {
     throw new CorePlatformAdminError("invalid", `The discovery document's issuer isn't ${issuer}.`);
   }
-  const endpoint = (name: string) => {
+  // The token, key set and user info endpoints are called from the server at sign-in, by Better Auth, so their names
+  // are resolved and checked now. A name that changes its answers later needs the egress rules docs/auth.md describes.
+  const endpoint = async (name: string, calledFromTheServer: boolean) => {
     const value = document[name];
     if (typeof value !== "string" || !value) {
       throw new CorePlatformAdminError("invalid", `The discovery document has no ${name}.`);
     }
+    const problem = calledFromTheServer ? await outboundAddressProblem(value, trustedOrigins) : null;
+    if (problem) throw new CorePlatformAdminError("invalid", `The discovery document's ${name}: ${problem}`);
     return value;
   };
+  const userInfo = typeof document.userinfo_endpoint === "string" ? await endpoint("userinfo_endpoint", true) : null;
   return {
-    authorizationEndpoint: endpoint("authorization_endpoint"),
-    tokenEndpoint: endpoint("token_endpoint"),
-    jwksEndpoint: endpoint("jwks_uri"),
-    ...(typeof document.userinfo_endpoint === "string" ? { userInfoEndpoint: document.userinfo_endpoint } : {}),
+    authorizationEndpoint: await endpoint("authorization_endpoint", false),
+    tokenEndpoint: await endpoint("token_endpoint", true),
+    jwksEndpoint: await endpoint("jwks_uri", true),
+    ...(userInfo ? { userInfoEndpoint: userInfo } : {}),
   };
 }
 
@@ -562,7 +574,7 @@ export async function providerValues(
     const discoveryEndpoint = oidc.discoveryEndpoint ?? `${issuer}/.well-known/openid-configuration`;
     // The endpoints are read now, as the plugin's own registration does, and stored. Otherwise Better Auth would
     // discover them at sign-in, which requires the identity provider to be a trusted origin for every request.
-    const discovered = await discoverOidc(discoveryEndpoint, issuer);
+    const discovered = await discoverOidc(discoveryEndpoint, issuer, context.trustedOrigins);
     oidcConfig = JSON.stringify({
       issuer,
       clientId: oidc.clientId,

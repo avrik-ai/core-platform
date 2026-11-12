@@ -6,7 +6,7 @@
  * Never call it on application startup (FR-027). Inside a bundled app, pass `migrationsFolder` (research R7).
  */
 import { DrizzleQueryError } from "drizzle-orm/errors";
-import type { NodePgClient, NodePgDatabase } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgClient, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 
 import { CORE_PLATFORM_MIGRATIONS_TABLE, CORE_PLATFORM_SCHEMA } from "./schema/constants";
@@ -22,6 +22,13 @@ export type MigrateCorePlatformOptions = {
   migrationsFolder?: string;
   /** How long to wait for another run's lock. Default 60 seconds. */
   lockTimeoutMs?: number;
+  /**
+   * How long a migration statement waits for a table lock, such as one held by a long query, before the run fails and
+   * nothing changes. Default 10 seconds; 0 waits as long as it takes. A statement waiting for a lock holds up every
+   * query on that table behind it, so a short wait keeps an upgrade from stalling the console (code review
+   * 2026-11-11, P1 #13). Run it again when the database is quieter, or raise this.
+   */
+  ddlLockTimeoutMs?: number;
 };
 
 export type MigrateCorePlatformResult = { status: "up-to-date" } | { status: "migrated"; applied: string[] };
@@ -70,6 +77,7 @@ function readJournal(folder: string): JournalEntry[] {
 type Queryable = {
   query<Row>(text: string, values?: unknown[]): Promise<{ rows: Row[] }>;
 };
+type Released = Queryable & { release(destroy?: boolean | Error): void };
 type PoolLike = Queryable & {
   totalCount: number;
   options: { max?: number };
@@ -123,6 +131,32 @@ async function withClient<T>(db: CorePlatformDatabase, action: (client: Queryabl
   return action(client);
 }
 
+/**
+ * Runs Drizzle's migrator on one connection with `lock_timeout` set: a second connection from a pool, or the single
+ * client the lock already uses. The setting is reset afterwards, since the connection goes back to its owner.
+ */
+async function withMigrationClient<T>(
+  db: CorePlatformDatabase,
+  lockClient: Queryable,
+  timeoutMs: number,
+  action: (db: CorePlatformDatabase) => Promise<T>,
+): Promise<T> {
+  const pool = db.$client as unknown as PoolLike | Queryable;
+  const owned: Released | null = "totalCount" in pool ? await pool.connect() : null;
+  const connection: Queryable = owned ?? lockClient;
+  let broken = false;
+  try {
+    await connection.query(`set lock_timeout = ${Math.max(0, Math.floor(timeoutMs))}`);
+    return await action(drizzle(connection as unknown as NodePgClient) as unknown as CorePlatformDatabase);
+  } finally {
+    await connection.query("reset lock_timeout").catch(() => {
+      broken = true;
+    });
+    // A connection that can't even reset is discarded rather than handed back to the pool.
+    owned?.release(broken);
+  }
+}
+
 async function acquireLock(client: Queryable, timeoutMs: number) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -170,11 +204,13 @@ export async function migrateCorePlatform(
       if (status.pending.length === 0) return { status: "up-to-date" };
 
       try {
-        await migrate(db, {
-          migrationsFolder: folder,
-          migrationsSchema: CORE_PLATFORM_SCHEMA,
-          migrationsTable: CORE_PLATFORM_MIGRATIONS_TABLE,
-        });
+        await withMigrationClient(db, lockClient, options.ddlLockTimeoutMs ?? 10_000, (migrationDb) =>
+          migrate(migrationDb, {
+            migrationsFolder: folder,
+            migrationsSchema: CORE_PLATFORM_SCHEMA,
+            migrationsTable: CORE_PLATFORM_MIGRATIONS_TABLE,
+          }),
+        );
       } catch (error) {
         const migration = failedMigration(folder, journal, error);
         const reason = error instanceof DrizzleQueryError && error.cause ? error.cause.message : String(error);

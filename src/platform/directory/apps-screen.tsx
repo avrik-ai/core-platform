@@ -37,7 +37,8 @@ import {
 } from "../../ui/index";
 import { useAccess } from "../authz/access-provider";
 import { useLoad } from "../authz/api";
-import { type DirectoryScreenProps, messagesOf, useDirectoryApi } from "./api";
+import { allPages, type DirectoryScreenProps, messagesOf, useDirectoryApi } from "./api";
+import { ListCapNote } from "./list-cap-note";
 import { LoadError, Loading, Nothing, Problems } from "./parts";
 
 export type AppRow = {
@@ -185,7 +186,7 @@ function CreateAppDialog(props: {
 export function AppsScreen(props: DirectoryScreenProps = {}) {
   const api = useDirectoryApi(props.apiBase);
   const { can } = useAccess();
-  const apps = useLoad(() => api<{ items: AppRow[]; next: string | null }>("/apps?limit=100"), []);
+  const apps = useLoad(() => allPages<{ items: AppRow[]; next: string | null }>(api, "/apps"), []);
   const modules = useLoad(
     () =>
       can("platform:app:create")
@@ -262,6 +263,7 @@ export function AppsScreen(props: DirectoryScreenProps = {}) {
             emptyMessage="No Apps match."
           />
         ) : null}
+        <ListCapNote truncated={apps.data?.truncated} what="Apps" />
       </CardContent>
       {creating && modules.data ? (
         <CreateAppDialog

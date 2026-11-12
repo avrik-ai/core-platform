@@ -6,8 +6,8 @@
 
 import { Column } from 'drizzle-orm';
 import { ColumnBuilderExtraConfig } from 'drizzle-orm';
-import type { NodePgClient } from 'drizzle-orm/node-postgres';
-import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { NodePgClient } from 'drizzle-orm/node-postgres';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { PgColumn } from 'drizzle-orm/pg-core';
 import { PgColumnBuilder } from 'drizzle-orm/pg-core';
 import { PgSchema } from 'drizzle-orm/pg-core';
@@ -245,6 +245,23 @@ generated: undefined;
 }, {}, {}>;
 expiryWarnedAt: PgColumn<    {
 name: "expiry_warned_at";
+tableName: "api_keys";
+dataType: "date";
+columnType: "PgTimestamp";
+data: Date;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: undefined;
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+expiryWarningClaimedAt: PgColumn<    {
+name: "expiry_warning_claimed_at";
 tableName: "api_keys";
 dataType: "date";
 columnType: "PgTimestamp";
@@ -1328,6 +1345,19 @@ export class CorePlatformMigrationError extends Error {
     readonly migration?: string;
 }
 
+// @public
+export type CorePlatformPoolOptions = {
+    connectionString: string;
+    max: number;
+    connectionTimeoutMillis: number;
+    idleTimeoutMillis: number;
+    statement_timeout: number;
+    idle_in_transaction_session_timeout: number;
+};
+
+// @public (undocumented)
+export function corePlatformPoolOptions(connectionString: string, overrides?: Partial<Omit<CorePlatformPoolOptions, "connectionString">>): CorePlatformPoolOptions;
+
 // @public (undocumented)
 export type Entitlement = typeof entitlements.$inferSelect;
 
@@ -1502,12 +1532,18 @@ dialect: "pg";
 }>;
 
 // @public
+export type ErrorEmitter = {
+    on(event: "error", listener: (error: Error) => void): unknown;
+};
+
+// @public
 export function migrateCorePlatform(db: CorePlatformDatabase, options?: MigrateCorePlatformOptions): Promise<MigrateCorePlatformResult>;
 
 // @public (undocumented)
 export type MigrateCorePlatformOptions = {
     migrationsFolder?: string;
     lockTimeoutMs?: number;
+    ddlLockTimeoutMs?: number;
 };
 
 // @public (undocumented)
@@ -3362,6 +3398,9 @@ generated: undefined;
 };
 dialect: "pg";
 }>;
+
+// @public
+export function watchPool<Pool extends ErrorEmitter>(pool: Pool, log?: (message: string) => void): Pool;
 
 // (No @packageDocumentation comment for this package)
 

@@ -10,7 +10,7 @@
  */
 import "server-only";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, lt } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import type { LICENSE_NOTICE_KINDS } from "../../db/schema/constants";
@@ -123,7 +123,7 @@ export async function sendNotices(
           if (claimed) await recordStage(t, org.id, module.id, item);
         });
       }
-      const claimed = await claim(db, org.id, module.id, latest.kind, terms.endsAt, now);
+      const claimed = await claim(db, org.id, module.id, latest.kind, terms.endsAt, now, { reclaim: true });
       if (!claimed) continue;
       const outcome = await deliver(internals, { org, module, kind: latest.kind, terms });
       // Sent to anyone: the notice stays claimed, so nobody who got it gets it again. Sent to no one: the claim is
@@ -173,6 +173,14 @@ async function noticeFailed(
   });
 }
 
+/** How long a claimed notice waits for its run to send it, before another run may. */
+export const CLAIM_LEASE_MINUTES = 30;
+
+/**
+ * Claims a notice, so two runs at once send it once. With `reclaim`, a claim left unsent for CLAIM_LEASE_MINUTES is
+ * taken again, since its run stopped before sending (code review 2026-11-11, P1 #15). Earlier kinds a run skips are
+ * claimed without it: they stay unsent on purpose, and a later run never makes them the latest again.
+ */
 async function claim(
   db: CorePlatformDatabase,
   orgId: string,
@@ -180,13 +188,31 @@ async function claim(
   kind: Kind,
   endsAt: Date,
   now: Date,
+  options: { reclaim?: boolean } = {},
 ): Promise<string | null> {
   const rows = await db
     .insert(licenseNotices)
     .values({ orgId, moduleId, kind, endsAt, claimedAt: now })
     .onConflictDoNothing()
     .returning({ id: licenseNotices.id });
-  return rows[0]?.id ?? null;
+  if (rows[0]) return rows[0].id;
+  if (!options.reclaim) return null;
+  const stale = new Date(now.getTime() - CLAIM_LEASE_MINUTES * 60_000);
+  const reclaimed = await db
+    .update(licenseNotices)
+    .set({ claimedAt: now })
+    .where(
+      and(
+        eq(licenseNotices.orgId, orgId),
+        eq(licenseNotices.moduleId, moduleId),
+        eq(licenseNotices.kind, kind),
+        eq(licenseNotices.endsAt, endsAt),
+        isNull(licenseNotices.sentAt),
+        lt(licenseNotices.claimedAt, stale),
+      ),
+    )
+    .returning({ id: licenseNotices.id });
+  return reclaimed[0]?.id ?? null;
 }
 
 async function recordStage(db: CorePlatformDatabase, orgId: string, moduleId: string, item: { kind: Kind; at: Date }) {

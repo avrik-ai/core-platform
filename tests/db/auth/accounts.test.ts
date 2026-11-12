@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { resolveSessionIdentity } from "../../../src/server/auth/identity.ts";
 import { factories } from "../factories.ts";
 import { migratedDatabase } from "../helpers.ts";
-import { browser, createTestAuth, type TestAuth, withClock } from "./helpers.ts";
+import { BASE_URL, browser, createTestAuth, type TestAuth, withClock } from "./helpers.ts";
 
 const PASSWORD = "correct horse battery staple";
 
@@ -91,6 +91,22 @@ describe("accounts", () => {
       expect(second).not.toBe(first);
       expect((await browser(setup.auth).get(first)).headers.get("location")).toContain("error=INVALID_TOKEN");
       expect((await browser(setup.auth).get(second)).headers.get("location")).not.toContain("error=");
+    });
+
+    it("send a refused link only to a path on this site, whatever its callbackURL", async () => {
+      const setup = createTestAuth(database());
+      const location = async (path: string, callbackURL: string) =>
+        (await browser(setup.auth).get(`${path}&callbackURL=${encodeURIComponent(callbackURL)}`)).headers.get(
+          "location",
+        );
+      for (const path of ["/verify-email?token=not-a-link", "/reset-password/not-a-link?x=1"]) {
+        expect(await location(path, "https://evil.example/phish")).toBe("/?error=INVALID_TOKEN");
+        expect(await location(path, "/\t/evil.example")).toBe("/?error=INVALID_TOKEN");
+        expect(await location(path, "/.//evil.example")).toBe("/?error=INVALID_TOKEN");
+        expect(await location(path, "/a/..//evil.example")).toBe("/?error=INVALID_TOKEN");
+        expect(await location(path, "/settings?tab=email")).toBe("/settings?tab=email&error=INVALID_TOKEN");
+        expect(await location(path, `${BASE_URL}/settings`)).toBe("/settings?error=INVALID_TOKEN");
+      }
     });
 
     it("expire after an hour", async () => {

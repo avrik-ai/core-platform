@@ -12,6 +12,8 @@ import { describe, expect, it } from "vitest";
 import { createDatabase, dropDatabase, objectsOutsideCorePlatform, schemaFingerprint } from "./helpers.ts";
 
 const FAILING = new URL("./fixtures/migrations/failing", import.meta.url).pathname;
+const LOCKING_FIRST = new URL("./fixtures/migrations/locking-first", import.meta.url).pathname;
+const LOCKING = new URL("./fixtures/migrations/locking", import.meta.url).pathname;
 
 async function withDatabase(action: (database: Awaited<ReturnType<typeof createDatabase>>) => Promise<void>) {
   const database = await createDatabase();
@@ -46,6 +48,38 @@ describe("a failed migration", () => {
       );
       expect(tables).toEqual([]);
       expect(await database.query(`select * from core_platform.${CORE_PLATFORM_MIGRATIONS_TABLE}`)).toEqual([]);
+    });
+  });
+});
+
+describe("a migration that needs a table another session is using", () => {
+  it("gives up after the DDL lock timeout, rather than holding up that table's queries, and changes nothing", async () => {
+    await withDatabase(async (database) => {
+      await migrateCorePlatform(database.db, { migrationsFolder: LOCKING_FIRST });
+      const reader = await database.pool.connect();
+      try {
+        // A long transaction that read the table: the ALTER waits for it, and every later query would wait behind.
+        await reader.query("begin; select * from core_platform.fixture_busy");
+        const started = Date.now();
+        const error = await migrationError(
+          migrateCorePlatform(database.db, { migrationsFolder: LOCKING, ddlLockTimeoutMs: 300 }),
+        );
+        expect(Date.now() - started).toBeLessThan(5_000);
+        expect(error.code).toBe("MIGRATION_FAILED");
+        expect(error.message).toMatch(/lock timeout/);
+        expect(error.migration).toBe("0001_alters_it");
+      } finally {
+        await reader.query("rollback");
+        reader.release();
+      }
+      const columns = await database.query(
+        "select column_name from information_schema.columns where table_name = 'fixture_busy' order by 1",
+      );
+      expect(columns).toEqual([{ column_name: "id" }]);
+      // Once the table is free, the same run goes through.
+      expect(await migrateCorePlatform(database.db, { migrationsFolder: LOCKING })).toMatchObject({
+        status: "migrated",
+      });
     });
   });
 });

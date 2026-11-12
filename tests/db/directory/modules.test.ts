@@ -74,6 +74,26 @@ describe("modules in Apps", () => {
     expect((await setModuleEnabled(owner, { id: appA, moduleId: "paid", enabled: true })).enabled).toBe(true);
   });
 
+  it("keeps both of two changes made at once to an App's modules (code review P1 #12)", async () => {
+    const { org, owner, appA } = await setupOrg();
+    await make.entitlement(org.id, { module_id: "paid", expires_at: null });
+    const enabled = async () =>
+      (
+        await database().query<{ enabled_modules: string[] }>(
+          "select enabled_modules from core_platform.apps where id = $1",
+          [appA],
+        )
+      )[0]?.enabled_modules;
+    for (let round = 0; round < 5; round++) {
+      const on = round % 2 === 0;
+      await Promise.all([
+        setModuleEnabled(owner, { id: appA, moduleId: "demo", enabled: !on }),
+        setModuleEnabled(owner, { id: appA, moduleId: "paid", enabled: on }),
+      ]);
+      expect(await enabled()).toEqual(on ? ["paid"] : ["demo"]);
+    }
+  });
+
   it("turning a module off makes its resources not found next, in checks and the bundle, and keeps its settings", async () => {
     const { org, owner, appA } = await setupOrg();
     const viewer = await make.user();

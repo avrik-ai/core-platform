@@ -16,7 +16,7 @@ export const EXIT_CODES = {
 } as const;
 
 export const DB_USAGE = [
-  "core-platform migrate [--database-url <url>] [--lock-timeout <seconds>]",
+  "core-platform migrate [--database-url <url>] [--lock-timeout <seconds>] [--ddl-lock-timeout <seconds>]",
   "core-platform migrate status [--database-url <url>]",
   "core-platform seed [--database-url <url>]",
   "The connection string defaults to DATABASE_URL.",

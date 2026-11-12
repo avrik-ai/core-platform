@@ -109,6 +109,24 @@ describe("license notices", () => {
     expect(mailTo(owner.email)).toHaveLength(1);
   });
 
+  it("sends a notice a stopped run claimed, once its claim is 30 minutes old (code review P1 #15)", async () => {
+    const { org, owner } = await orgWithGrant();
+    // A run claimed expiring-7 at day -6 and stopped before sending it.
+    await database().query(
+      "insert into core_platform.license_notices (id, org_id, module_id, kind, ends_at, claimed_at) values (gen_random_uuid(), $1, 'reports', 'expiring-7', $2, $3)",
+      [org.id, END, at(-6)],
+    );
+    await world().setup.cp.licensing.sendNotices({ now: new Date(at(-6).getTime() + 10 * 60_000) });
+    expect(mailTo(owner.email)).toHaveLength(0);
+    await world().setup.cp.licensing.sendNotices({ now: new Date(at(-6).getTime() + 31 * 60_000) });
+    expect(mailTo(owner.email).map((mail) => mail.subject)).toEqual([expect.stringMatching(/ends in 7 days/)]);
+    // The earlier kind it skips is claimed unsent, as always.
+    expect(await notices(org.id)).toEqual([
+      { kind: "expiring-30", sent_at: null },
+      { kind: "expiring-7", sent_at: expect.any(Date) },
+    ]);
+  });
+
   it("keeps a notice that reached some owners, so they don't get it again (review of PR #9)", async () => {
     const { org, owner } = await orgWithGrant();
     const second = await make.user();

@@ -17204,6 +17204,13 @@
                     "admin",
                     "owner"
                   ]
+                },
+                "appliesTo": {
+                  "description": "The action's resource types, as Cedar types. Groups have none.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "required": [
@@ -17211,6 +17218,20 @@
                 "parents"
               ],
               "additionalProperties": false
+            }
+          },
+          "resourceTypes": {
+            "description": "Each module resource type's scope. A backend refuses an unlisted type, an `app` resource without its App, and an action on a type it doesn't apply to.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "app",
+                "org-or-app"
+              ]
             }
           },
           "labels": {
