@@ -11,6 +11,7 @@ import { and, eq, like } from "drizzle-orm";
 
 import { newId } from "../../db/ids";
 import { verifications } from "../../db/schema/auth";
+import { sameOriginPath } from "../../platform/auth/safe-path";
 import type { AuthEnvironment, AuthHookContext, AuthParts } from "./internals";
 import { createHash } from "node:crypto";
 
@@ -48,13 +49,28 @@ async function checkLink(environment: AuthEnvironment, token: string, consume: b
   return Boolean(row && row.expiresAt.getTime() > Date.now());
 }
 
+/**
+ * Where a refused link's callbackURL may send someone: a path on this site, given as a path or as an absolute URL on
+ * the console's own origin. Anything else goes to "/", since this runs before Better Auth's own origin check.
+ */
+function refusedLinkTarget(callbackURL: string, baseURL: string): string {
+  let path = sameOriginPath(callbackURL);
+  if (!path) {
+    try {
+      const url = new URL(callbackURL);
+      if (url.origin === new URL(baseURL).origin) path = sameOriginPath(`${url.pathname}${url.search}`);
+    } catch {
+      // Not a URL: the default below.
+    }
+  }
+  const target = new URL(path ?? "/", "http://same-origin.invalid");
+  target.searchParams.set("error", "INVALID_TOKEN");
+  return `${target.pathname}${target.search}`;
+}
+
 function refuse(ctx: AuthHookContext): never {
   const callbackURL = typeof ctx.query?.callbackURL === "string" ? ctx.query.callbackURL : undefined;
-  if (ctx.method === "GET" && callbackURL) {
-    const target = new URL(callbackURL, ctx.context.baseURL);
-    target.searchParams.set("error", "INVALID_TOKEN");
-    throw ctx.redirect(callbackURL.startsWith("/") ? `${target.pathname}${target.search}` : target.toString());
-  }
+  if (ctx.method === "GET" && callbackURL) throw ctx.redirect(refusedLinkTarget(callbackURL, ctx.context.baseURL));
   throw new APIError("BAD_REQUEST", { code: "INVALID_TOKEN", message: "This link has expired or was already used." });
 }
 

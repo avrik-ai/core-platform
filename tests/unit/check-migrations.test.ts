@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  blockingIndexBuilds,
   changedShippedMigrations,
   destructiveStatements,
   firstMigrationProblem,
@@ -11,6 +12,31 @@ import {
 } from "../../scripts/check-migrations.ts";
 
 const migration = (tag: string, sql: string) => ({ tag, sql });
+
+describe("blockingIndexBuilds", () => {
+  const earlier = [migration("0000_init", 'CREATE TABLE "core_platform"."audit_log" ("id" uuid);')];
+
+  it("flags an index built on a table an earlier migration created", () => {
+    const sql = 'CREATE INDEX "audit_x" ON "core_platform"."audit_log" ("id");';
+    expect(blockingIndexBuilds(earlier, [migration("0001_index", sql)])).toEqual([
+      {
+        tag: "0001_index",
+        statement: sql,
+        reason: 'builds an index on "core_platform"."audit_log", blocking its writes until the run commits',
+      },
+    ]);
+  });
+
+  it("allows one marked with a reason, and indexes on tables the same change creates", () => {
+    const marked =
+      '-- locks: built first by docs/database.md\nCREATE INDEX "audit_x" ON "core_platform"."audit_log" ("id");';
+    const fresh =
+      'CREATE TABLE "core_platform"."notes" ("id" uuid);\n--> statement-breakpoint\nCREATE INDEX "notes_x" ON "core_platform"."notes" ("id");';
+    expect(blockingIndexBuilds(earlier, [migration("0001_marked", marked), migration("0002_fresh", fresh)])).toEqual(
+      [],
+    );
+  });
+});
 
 describe("destructiveStatements", () => {
   it.each([

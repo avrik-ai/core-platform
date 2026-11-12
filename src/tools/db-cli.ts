@@ -20,6 +20,7 @@ export type DbCommand = {
   command: "migrate" | "migrate-status" | "seed";
   databaseUrl: string;
   lockTimeoutMs: number;
+  ddlLockTimeoutMs: number;
 };
 
 export function parseDbArgs(args: string[], env: Record<string, string | undefined>): DbCommand | { error: string } {
@@ -35,6 +36,7 @@ export function parseDbArgs(args: string[], env: Record<string, string | undefin
 
   let databaseUrl = env.DATABASE_URL;
   let lockTimeoutMs = 60_000;
+  let ddlLockTimeoutMs = 10_000;
   for (let index = 0; index < options.length; index++) {
     const option = options[index];
     const value = options[index + 1];
@@ -48,12 +50,18 @@ export function parseDbArgs(args: string[], env: Record<string, string | undefin
         return { error: "--lock-timeout needs a number of seconds" };
       lockTimeoutMs = seconds * 1000;
       index++;
+    } else if (option === "--ddl-lock-timeout") {
+      const seconds = Number(value);
+      if (!value || !Number.isFinite(seconds) || seconds < 0)
+        return { error: "--ddl-lock-timeout needs a number of seconds" };
+      ddlLockTimeoutMs = seconds * 1000;
+      index++;
     } else {
       return { error: `Unknown option or argument: ${option}` };
     }
   }
   if (!databaseUrl) return { error: "No database: pass --database-url or set DATABASE_URL" };
-  return { command, databaseUrl, lockTimeoutMs };
+  return { command, databaseUrl, lockTimeoutMs, ddlLockTimeoutMs };
 }
 
 export function exitCodeForError(error: unknown): number {
@@ -75,6 +83,7 @@ async function migrateCommand(db: ReturnType<typeof drizzle>, command: DbCommand
   const result = await migrateCorePlatform(db, {
     migrationsFolder: context.migrationsFolder,
     lockTimeoutMs: command.lockTimeoutMs,
+    ddlLockTimeoutMs: command.ddlLockTimeoutMs,
   });
   if (result.status === "migrated") {
     context.log(`Applied ${result.applied.length} migrations: ${result.applied.join(", ")}`);

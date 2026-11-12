@@ -55,6 +55,7 @@ import {
 import { useAccess } from "../authz/access-provider";
 import { useLoad } from "../authz/api";
 import {
+  allPages,
   DirectoryError,
   type DirectoryScreenProps,
   type FieldProblem,
@@ -63,6 +64,7 @@ import {
   useDirectoryApi,
 } from "./api";
 import type { AppRow } from "./apps-screen";
+import { ListCapNote } from "./list-cap-note";
 import { InviteDialog } from "./members-screen";
 import { LoadError, Loading, Nothing, PersonCell, Problems, type RoleOption } from "./parts";
 import { settingsFields } from "./settings-fields";
@@ -341,7 +343,7 @@ function MembersTab(props: { app: AppRow; apiBase?: string }) {
   const { can } = useAccess();
   const manage = can("platform:member:manage") && can("platform:role:assign");
   const members = useLoad(
-    () => api<{ items: AppMember[]; next: string | null }>(`/apps/${props.app.id}/members?limit=100`),
+    () => allPages<{ items: AppMember[]; next: string | null }>(api, `/apps/${props.app.id}/members`),
     [props.app.id],
   );
   const roles = useLoad(
@@ -407,6 +409,7 @@ function MembersTab(props: { app: AppRow; apiBase?: string }) {
       <Problems title="That couldn't be done" items={problems} />
       {members.status === "loading" && !members.data ? <Loading label="Loading members" /> : null}
       {members.status === "error" ? <LoadError message={members.error ?? ""} onRetry={members.reload} /> : null}
+      <ListCapNote truncated={members.data?.truncated} what="members" />
       {members.data ? (
         <DataTable
           caption="App members"

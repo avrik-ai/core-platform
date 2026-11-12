@@ -560,3 +560,44 @@ func TestRefusedRecordsCountTowardTheLimit(t *testing.T) {
 		t.Fatalf("expected checks to deny once refused records fill the limit, got %v", err)
 	}
 }
+
+// With the console's declarations in the bundle, the authorizer refuses what the console refuses before deciding: an
+// App-scoped resource without its App, an undeclared action, and an action on a type it doesn't apply to.
+func TestRefusesWhatTheConsoleRefuses(t *testing.T) {
+	c := newConsole(t)
+	bundle := testBundle()
+	for i, action := range bundle.Actions {
+		if action.ID == "demo:project:read" {
+			bundle.Actions[i].AppliesTo = []string{"demo::Project"}
+		}
+	}
+	bundle.ResourceTypes = map[string]string{"demo::Project": "app"}
+	c.set(bundle, `"7.1"`)
+	a := newTestAuthorizer(t, c, t.TempDir(), nil)
+	defer a.Close(context.Background())
+	check := func(action string, r Resource) bool {
+		t.Helper()
+		d, err := a.Authorize(context.Background(), caller, action, r)
+		if err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+		return d.Allowed
+	}
+	if !check("demo:project:read", project) {
+		t.Fatal("expected the declared action on its App's project to be allowed")
+	}
+	orgLevel := project
+	orgLevel.AppID = ""
+	if check("demo:project:read", orgLevel) {
+		t.Fatal("an App-scoped resource without its App must be denied, as the console denies it")
+	}
+	if check("demo:project:raed", project) {
+		t.Fatal("an undeclared action must be denied")
+	}
+	if check("demo:project:read", Resource{Type: "demo::Unknown", ID: "u1", AppID: appID}) {
+		t.Fatal("an undeclared resource type must be denied")
+	}
+	if check("demo:project:read", Resource{Type: "platform::App", ID: appID}) {
+		t.Fatal("an action on a type it doesn't apply to must be denied")
+	}
+}

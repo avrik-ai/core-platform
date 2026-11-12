@@ -5,6 +5,7 @@
 import "server-only";
 
 import { readSamlMetadata } from "../auth/admin";
+import { fetchOutboundJson } from "../auth/outbound";
 import { X509Certificate } from "node:crypto";
 
 export type ConnectionCheck = { name: string; ok: boolean; message: string };
@@ -13,17 +14,11 @@ export type ConnectionSettings =
   | { protocol: "oidc"; issuer: string; discoveryEndpoint: string }
   | { protocol: "saml"; metadata: string };
 
-async function fetchJson(url: string): Promise<Record<string, unknown>> {
-  const response = await fetch(url, {
-    headers: { accept: "application/json" },
-    redirect: "error",
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return (await response.json()) as Record<string, unknown>;
-}
-
-async function checkOidc(settings: { issuer: string; discoveryEndpoint: string }): Promise<ConnectionCheck[]> {
+async function checkOidc(
+  settings: { issuer: string; discoveryEndpoint: string },
+  trustedOrigins: readonly string[],
+): Promise<ConnectionCheck[]> {
+  const fetchJson = (url: string) => fetchOutboundJson(url, trustedOrigins);
   const checks: ConnectionCheck[] = [];
   let document: Record<string, unknown>;
   try {
@@ -105,9 +100,11 @@ function checkSaml(metadata: string, now: Date): ConnectionCheck[] {
   return checks;
 }
 
+/** `trustedOrigins` are the auth options' (see ../auth/outbound.ts): everything else must be a public https address. */
 export async function testConnectionSettings(
   settings: ConnectionSettings,
   now = new Date(),
+  trustedOrigins: readonly string[] = [],
 ): Promise<ConnectionCheck[]> {
-  return settings.protocol === "oidc" ? checkOidc(settings) : checkSaml(settings.metadata, now);
+  return settings.protocol === "oidc" ? checkOidc(settings, trustedOrigins) : checkSaml(settings.metadata, now);
 }

@@ -4,6 +4,8 @@
  */
 import "server-only";
 
+import { after } from "next/server";
+
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { CorePlatformAdminError } from "../auth/admin";
 import type { AuthEnvironment } from "../auth/internals";
@@ -71,12 +73,25 @@ export function cloudOfAccess(access: Access): CloudInternals {
   return internals;
 }
 
-/** Runs work after the response, keeping a handle so tests can wait for it. Failures are logged, never thrown. */
+/**
+ * Runs work after the response, keeping a handle so tests can wait for it. Failures are logged, never thrown. In a
+ * request, Next's after() runs it, which keeps a serverless function running until it ends rather than freezing it
+ * mid-check (code review 2026-11-11, P1 #16). Outside one, such as a scheduled job or a test, it starts now.
+ */
 export function inBackground(internals: CloudInternals, work: () => Promise<unknown>) {
-  const pending = work()
-    .catch((error) => console.error("[core-platform] background cloud account check failed", error))
-    .finally(() => internals.background.delete(pending));
-  internals.background.add(pending);
+  const run = () => {
+    const pending = work()
+      .catch((error) => console.error("[core-platform] background cloud account check failed", error))
+      .finally(() => internals.background.delete(pending));
+    internals.background.add(pending);
+    return pending;
+  };
+  try {
+    after(run);
+  } catch {
+    // after() throws outside a request scope.
+    void run();
+  }
 }
 
 /** Waits for background checks. For tests. */

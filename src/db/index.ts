@@ -13,6 +13,7 @@ export {
   type MigrationErrorCode,
   migrateCorePlatform,
 } from "./migrate";
+export { type CorePlatformPoolOptions, corePlatformPoolOptions, type ErrorEmitter, watchPool } from "./pool";
 export { notRemoved, type RemovableTable } from "./removal";
 export {
   AUDIT_ACTOR_TYPES,

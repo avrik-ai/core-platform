@@ -345,6 +345,8 @@ export async function runAuthCommand(command: AuthCommand, context: AuthCliConte
     baseURL: (command.baseUrl ?? "").replace(/\/$/, ""),
     source: "cli",
     actor: { type: "system", label: "core-platform CLI" },
+    // As the console's: an internal identity provider's origin, which isn't a public https address.
+    trustedOrigins: process.env.CORE_PLATFORM_TRUSTED_ORIGINS?.split(",").filter(Boolean) ?? [],
   };
   try {
     return await run(command, admin, context);

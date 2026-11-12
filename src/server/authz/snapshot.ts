@@ -104,8 +104,17 @@ export type AuthzBundle = {
   /** Feature 009: stored keys that fail verification now, with their reason. They contribute nothing. */
   invalidLicenseKeys?: { scope: "org" | "installation"; reason: LicenseRefusal }[];
   disabled: { users: string[]; apps: string[]; teams: string[]; serviceAccounts: string[] };
-  /** The action hierarchy. `level` is the action's declared level (feature 009); groups have none. */
-  actions: { id: string; parents: string[]; level?: ActionLevel }[];
+  /**
+   * The action hierarchy. `level` is the action's declared level (feature 009); groups have none. `appliesTo` is an
+   * action's resource types, as Cedar types; groups have none (code review 2026-11-11, P1 #11).
+   */
+  actions: { id: string; parents: string[]; level?: ActionLevel; appliesTo?: string[] }[];
+  /**
+   * Each module resource type's scope, by Cedar type: "app" ones are always in an App. A backend refuses a type that
+   * isn't listed, an "app" resource without its App, and an action on a type it doesn't apply to, as the console does.
+   * Absent from older producers.
+   */
+  resourceTypes?: Record<string, "app" | "org-or-app">;
   labels: {
     policies: Record<string, PolicyLabel>;
     roles: Record<string, string>;
@@ -210,10 +219,23 @@ export function bundleActions(definition: AuthzDefinition): AuthzBundle["actions
       id: action.id,
       parents: action.parents,
       level: action.level,
+      appliesTo: action.resourceTypes
+        .map((name) => definition.modules.get(action.module)?.resourceTypes.get(name)?.cedarType)
+        .filter((type): type is string => type !== undefined)
+        .sort(),
     })),
     ...[...definition.groups.values()].map((group) => ({ id: group.id, parents: group.parents })),
   ];
   return all.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Each module resource type's scope, by Cedar type. Platform::Org and platform::App aren't listed. */
+export function bundleResourceTypes(definition: AuthzDefinition): NonNullable<AuthzBundle["resourceTypes"]> {
+  const types: NonNullable<AuthzBundle["resourceTypes"]> = {};
+  for (const [cedarType, type] of [...definition.resourceTypesByCedar].sort(([a], [b]) => a.localeCompare(b))) {
+    if (type.module !== "platform") types[cedarType] = type.scope;
+  }
+  return types;
 }
 
 export type Versions = { org: number; builtins: number; key: string };
@@ -375,6 +397,7 @@ export async function loadBundle(
       serviceAccounts: disabledAccounts.map((row) => row.id).sort(),
     },
     actions: bundleActions(definition),
+    resourceTypes: bundleResourceTypes(definition),
     labels: { policies: {}, roles: {}, permissionSets: {}, teams: {}, apps: {} },
   };
   for (const row of system) {

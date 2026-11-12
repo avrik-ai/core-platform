@@ -37,7 +37,10 @@ type Bundle struct {
 	LicensingRefreshAt *string        `json:"licensingRefreshAt,omitempty"`
 	Disabled           BundleDisabled `json:"disabled"`
 	Actions            []BundleAction `json:"actions"`
-	Labels             BundleLabels   `json:"labels"`
+	// ResourceTypes is each module resource type's scope, "app" or "org-or-app", by Cedar type. Absent from older
+	// consoles, which then don't have these checks made.
+	ResourceTypes map[string]string `json:"resourceTypes,omitempty"`
+	Labels        BundleLabels      `json:"labels"`
 }
 
 // BundleGuardrail is one guardrail policy and the Apps it covers: ["all"] or App ids, decoded from "all" or a list.
@@ -95,6 +98,8 @@ type BundleAction struct {
 	Parents []string `json:"parents"`
 	// Level is the action's declared level: read, write, admin or owner (feature 009). Empty counts as not reading.
 	Level string `json:"level,omitempty"`
+	// AppliesTo is an action's resource types, as Cedar types. Groups have none, and older consoles send none.
+	AppliesTo []string `json:"appliesTo,omitempty"`
 }
 
 // BundleLicensing is a paid module's licensing terms (specs/009-licensing-paid-modules/contracts/authz-bundle.md).
@@ -138,6 +143,8 @@ type snapshot struct {
 	licensingRefreshAt time.Time
 	actionParents      map[string][]string
 	actionLevels       map[string]string
+	// actionTypes is each declared action's resource types; empty for a bundle from before they were sent.
+	actionTypes map[string]map[string]bool
 }
 
 // licensingTerms is a module's indexed licensing; zero times mean no end, and nil seats mean no seat limit.
@@ -184,6 +191,7 @@ func newSnapshot(bundle *Bundle) (*snapshot, error) {
 		appModules:    make(map[string]map[string]bool, len(bundle.AppModules)),
 		actionParents: map[string][]string{},
 		actionLevels:  map[string]string{},
+		actionTypes:   map[string]map[string]bool{},
 		licensing:     make(map[string]licensingTerms, len(bundle.Licensing)),
 	}
 	refreshAt, err := parseTime(bundle.LicensingRefreshAt, "licensingRefreshAt")
@@ -241,6 +249,34 @@ func newSnapshot(bundle *Bundle) (*snapshot, error) {
 		if action.Level != "" {
 			s.actionLevels[action.ID] = action.Level
 		}
+		if len(action.AppliesTo) > 0 {
+			s.actionTypes[action.ID] = set(action.AppliesTo)
+		}
 	}
 	return s, nil
+}
+
+// inputProblem is what the console refuses before deciding (src/server/authz/access.ts), or "": an action no module
+// declares, a resource type none declares, an App-scoped resource without its App, or an action on a type it doesn't
+// apply to. Each is denied as not found. A bundle from an older console has no declarations to check against.
+func (s *snapshot) inputProblem(action string, r Resource) string {
+	if len(s.actionTypes) > 0 {
+		types, declared := s.actionTypes[action]
+		if !declared {
+			return "unknown-action"
+		}
+		if !types[r.Type] {
+			return "action-not-for-type"
+		}
+	}
+	if len(s.bundle.ResourceTypes) > 0 && r.Type != "platform::Org" && r.Type != "platform::App" {
+		scope, declared := s.bundle.ResourceTypes[r.Type]
+		if !declared {
+			return "unknown-resource-type"
+		}
+		if scope == "app" && r.AppID == "" {
+			return "app-required"
+		}
+	}
+	return ""
 }

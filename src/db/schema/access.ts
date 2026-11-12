@@ -306,8 +306,13 @@ export const apiKeys = corePlatform.table(
      * lives in migration 0017, because the old key names the new one before the new one is inserted.
      */
     replacedById: uuid("replaced_by_id"),
-    /** When the 7-day expiry warning was claimed (FR-011). */
+    /** When the 7-day expiry warning was sent (FR-011). Until feature 008's code was fixed, when it was claimed. */
     expiryWarnedAt: timestamp("expiry_warned_at", { withTimezone: true }),
+    /**
+     * When a check claimed the expiry warning, so two checks at once send one. A claim older than 30 minutes with no
+     * warning sent is taken again, since its check stopped before sending (code review 2026-11-11, P1 #15).
+     */
+    expiryWarningClaimedAt: timestamp("expiry_warning_claimed_at", { withTimezone: true }),
     /** Who created the key, for the list (FR-006). NULL for keys made before feature 008. */
     createdByType: text("created_by_type", { enum: AUDIT_ACTOR_TYPES }),
     createdById: uuid("created_by_id"),

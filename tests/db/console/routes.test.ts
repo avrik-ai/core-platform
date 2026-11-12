@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createPersonalToken } from "../../../src/server/auth/admin.ts";
 import { internalsOf } from "../../../src/server/auth/internals.ts";
+import { resolveOutboundHostsWith } from "../../../src/server/auth/outbound.ts";
 import { directoryInternalsOf } from "../../../src/server/directory/internals.ts";
 import { apiCall } from "../api/call.ts";
 import { BASE_URL, browser } from "../auth/helpers.ts";
@@ -62,10 +63,15 @@ describe("console routes (contracts/http.md)", () => {
 
   beforeAll(async () => {
     server.listen();
+    // The mocked identity provider's name: a public address, as outbound requests require.
+    resolveOutboundHostsWith(async () => ["93.184.216.34"]);
     setup = createTestDirectory(database());
     await setup.authz.syncBuiltIns();
   });
-  afterAll(() => server.close());
+  afterAll(() => {
+    server.close();
+    resolveOutboundHostsWith(null);
+  });
 
   const tokenFor = async (userId: unknown, orgId: unknown) =>
     (

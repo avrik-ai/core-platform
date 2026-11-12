@@ -97,7 +97,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -110,7 +113,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -118,7 +124,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -131,7 +140,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -139,14 +151,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -164,7 +182,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -177,21 +199,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -199,14 +230,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -214,7 +252,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -222,28 +264,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -256,28 +311,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -285,70 +352,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -598,7 +696,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -611,7 +712,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -619,7 +723,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -632,7 +739,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -640,14 +750,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -665,7 +781,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -678,21 +798,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -700,14 +829,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -715,7 +851,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -723,28 +863,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -757,28 +910,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -786,70 +951,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -1115,7 +1311,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -1128,7 +1327,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -1136,7 +1338,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -1149,7 +1354,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -1157,14 +1365,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -1182,7 +1396,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -1195,21 +1413,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -1217,14 +1444,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -1232,7 +1466,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -1240,28 +1478,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -1274,28 +1525,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -1303,70 +1566,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -1711,7 +2005,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -1724,7 +2021,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -1732,7 +2032,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -1745,7 +2048,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -1753,14 +2059,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -1778,7 +2090,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -1791,21 +2107,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -1813,14 +2138,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -1828,7 +2160,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -1836,28 +2172,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -1870,28 +2219,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -1899,70 +2260,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -2326,7 +2718,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -2339,7 +2734,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -2347,7 +2745,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -2360,7 +2761,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -2368,14 +2772,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -2393,7 +2803,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -2406,21 +2820,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -2428,14 +2851,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -2443,7 +2873,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -2451,28 +2885,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -2485,28 +2932,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -2514,70 +2973,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -2776,7 +3266,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -2789,7 +3282,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -2797,7 +3293,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -2810,7 +3309,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -2818,14 +3320,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -2843,7 +3351,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -2856,21 +3368,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -2878,14 +3399,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -2893,7 +3421,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -2901,28 +3433,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -2935,28 +3480,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -2964,70 +3521,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -3205,7 +3793,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -3218,7 +3809,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -3226,7 +3820,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -3239,7 +3836,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -3247,14 +3847,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -3272,7 +3878,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -3285,21 +3895,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -3307,14 +3926,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -3322,7 +3948,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -3330,28 +3960,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -3364,28 +4007,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -3393,70 +4048,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -3634,7 +4320,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -3647,7 +4336,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -3655,7 +4347,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -3668,7 +4363,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -3676,14 +4374,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -3701,7 +4405,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -3714,21 +4422,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -3736,14 +4453,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -3751,7 +4475,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -3759,28 +4487,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -3793,28 +4534,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -3822,70 +4575,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -4065,7 +4849,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -4078,7 +4865,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -4086,7 +4876,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -4099,7 +4892,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -4107,14 +4903,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -4132,7 +4934,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -4145,21 +4951,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -4167,14 +4982,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -4182,7 +5004,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -4190,28 +5016,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -4224,28 +5063,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -4253,70 +5104,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -4490,7 +5372,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -4503,7 +5388,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -4511,7 +5399,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -4524,7 +5415,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -4532,14 +5426,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -4557,7 +5457,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -4570,21 +5474,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -4592,14 +5505,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -4607,7 +5527,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -4615,28 +5539,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -4649,28 +5586,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -4678,70 +5627,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -5002,7 +5982,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -5015,7 +5998,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -5035,7 +6021,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -5043,14 +6032,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -5068,7 +6063,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -5081,21 +6080,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -5103,14 +6111,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -5118,7 +6133,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -5126,28 +6145,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -5160,28 +6192,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -5189,70 +6233,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -5476,7 +6551,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -5489,7 +6567,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -5497,7 +6578,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -5510,7 +6594,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -5518,14 +6605,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -5543,7 +6636,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -5556,21 +6653,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -5578,14 +6684,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -5593,7 +6706,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -5601,28 +6718,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -5635,28 +6765,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -5664,70 +6806,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -5913,7 +7086,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -5926,7 +7102,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -5934,7 +7113,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -5947,7 +7129,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -5955,14 +7140,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -5980,7 +7171,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -5993,21 +7188,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -6015,14 +7219,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -6030,7 +7241,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -6038,28 +7253,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -6072,28 +7300,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -6101,70 +7341,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {
@@ -6352,7 +7623,10 @@
             "parents": [
               "demo:cloudaccount:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::CloudAccount"
+            ]
           },
           {
             "id": "demo:document:*",
@@ -6365,7 +7639,10 @@
             "parents": [
               "demo:document:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:document:read",
@@ -6373,7 +7650,10 @@
               "demo:document:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Document"
+            ]
           },
           {
             "id": "demo:project:*",
@@ -6386,7 +7666,10 @@
             "parents": [
               "demo:project:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:read",
@@ -6394,14 +7677,20 @@
               "demo:project:*",
               "demo:read-all"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:project:update",
             "parents": [
               "demo:project:*"
             ],
-            "level": "write"
+            "level": "write",
+            "appliesTo": [
+              "demo::Project"
+            ]
           },
           {
             "id": "demo:read-all",
@@ -6419,7 +7708,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:*",
@@ -6432,21 +7725,30 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:app:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:app:read",
             "parents": [
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:audit:read",
@@ -6454,14 +7756,21 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:auth:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:manage",
@@ -6469,7 +7778,11 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:cloudaccount:read",
@@ -6477,28 +7790,41 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:guardrail:exempt",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:license:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:member:manage",
             "parents": [
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App"
+            ]
           },
           {
             "id": "platform:org:*",
@@ -6511,28 +7837,40 @@
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:org:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:policy:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:assign",
@@ -6540,70 +7878,101 @@
               "platform:org:*",
               "platform:app:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::App",
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:grant-any",
             "parents": [
               "platform:org:*"
             ],
-            "level": "owner"
+            "level": "owner",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:role:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:settings:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:team:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:manage",
             "parents": [
               "platform:org:*"
             ],
-            "level": "admin"
+            "level": "admin",
+            "appliesTo": [
+              "platform::Org"
+            ]
           },
           {
             "id": "platform:user:read",
             "parents": [
               "platform:org:*"
             ],
-            "level": "read"
+            "level": "read",
+            "appliesTo": [
+              "platform::Org"
+            ]
           }
         ],
         "labels": {

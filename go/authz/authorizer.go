@@ -335,6 +335,14 @@ func (a *Authorizer) input(caller *auth.Claims, action string, r Resource) loadI
 	}
 }
 
+// decide refuses what the console would refuse before deciding (inputProblem), then decides.
+func (a *Authorizer) decide(s *snapshot, caller *auth.Claims, action string, r Resource) outcome {
+	if problem := s.inputProblem(action, r); problem != "" {
+		return outcome{Decision: "not-found", Reason: problem}
+	}
+	return s.decide(a.input(caller, action, r))
+}
+
 func reasons(s *snapshot, policies []string, holdings []holding) []Reason {
 	out := make([]Reason, 0, len(policies))
 	for _, id := range policies {
@@ -375,7 +383,7 @@ func (a *Authorizer) Authorize(ctx context.Context, caller *auth.Claims, action 
 		return Decision{}, err
 	}
 	r = resourceIn(s, r)
-	result := s.decide(a.input(caller, action, r))
+	result := a.decide(s, caller, action, r)
 	decision := Decision{Allowed: result.Decision == "allow", Policies: result.Policies, Reasons: reasons(s, result.Policies, result.holdings)}
 	id, err := newRecordID()
 	if err != nil {
@@ -430,7 +438,7 @@ func (a *Authorizer) Filter(ctx context.Context, caller *auth.Claims, action str
 				seen[record] = map[string]bool{}
 				records = append(records, record)
 			}
-			result := s.decide(a.input(caller, action, r))
+			result := a.decide(s, caller, action, r)
 			ok := result.Decision == "allow"
 			chunk[i] = ok
 			record.Allowed = record.Allowed && ok

@@ -36,6 +36,7 @@ export async function authorizedContext(
         principal.type === "user"
           ? { type: "user", id: principal.userId, label: principal.email }
           : { type: "system", label: principal.name },
+      trustedOrigins: environment.trustedOrigins,
       ...(options.resolveTxt ? { resolveTxt: options.resolveTxt } : {}),
     },
   };

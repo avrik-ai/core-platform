@@ -352,8 +352,18 @@ export const bundleSchema = z
         id: z.string(),
         parents: z.array(z.string()),
         level: z.enum(["read", "write", "admin", "owner"]).optional(),
+        appliesTo: z
+          .array(z.string())
+          .optional()
+          .meta({ description: "The action's resource types, as Cedar types. Groups have none." }),
       }),
     ),
+    resourceTypes: stringRecord(z.enum(["app", "org-or-app"]))
+      .optional()
+      .meta({
+        description:
+          "Each module resource type's scope. A backend refuses an unlisted type, an `app` resource without its App, and an action on a type it doesn't apply to.",
+      }),
     labels: z.strictObject({
       policies: stringRecord(
         z.strictObject({

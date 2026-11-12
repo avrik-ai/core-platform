@@ -2,6 +2,8 @@
 
 import { createAuthClient } from "better-auth/react";
 
+import { sameOriginPath } from "./safe-path";
+
 /** The social providers SignInScreen can offer. Pass what getEnabledProviders(auth) returns. */
 export type SocialProvider = "google" | "github" | "microsoft";
 
@@ -59,8 +61,7 @@ export function screenPaths(props: AuthScreenProps): AuthScreenPaths {
 
 /** Only same-origin paths, so a crafted link can't send people to another site after signing in. */
 export function safePath(path: string | null | undefined, fallback: string): string {
-  if (!path?.startsWith("/") || path.startsWith("//") || path.startsWith("/\\")) return fallback;
-  return path;
+  return sameOriginPath(path) ?? fallback;
 }
 
 export function searchParam(name: string): string | null {

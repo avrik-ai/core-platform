@@ -69,6 +69,41 @@ describe("limits", () => {
     ).toBe(200);
   });
 
+  it("holds the account limit against attempts sent in parallel (code review P1 #9)", async () => {
+    const setup = createTestAuth(database());
+    await verified(setup, "parallel@example.com");
+    const statuses = await Promise.all(
+      Array.from(
+        { length: 16 },
+        async () =>
+          (
+            await browser(setup.auth).post("/sign-in/email", {
+              email: "parallel@example.com",
+              password: "wrong password!!",
+            })
+          ).status,
+      ),
+    );
+    expect(statuses.filter((status) => status === 401).length).toBeLessThanOrEqual(10);
+    expect(statuses.filter((status) => status === 429).length).toBeGreaterThanOrEqual(6);
+    expect(
+      (await browser(setup.auth).post("/sign-in/email", { email: "parallel@example.com", password: PASSWORD })).status,
+    ).toBe(429);
+  });
+
+  it("doesn't count an attempt that ends some other way than a wrong password", async () => {
+    const setup = createTestAuth(database());
+    await verified(setup, "counted@example.com");
+    for (let attempt = 0; attempt < 9; attempt++) {
+      await browser(setup.auth).post("/sign-in/email", { email: "counted@example.com", password: "wrong password!!" });
+    }
+    // Refused before the password is checked: the body is invalid. It gives its count back.
+    await browser(setup.auth).post("/sign-in/email", { email: "counted@example.com", password: 12 });
+    expect(
+      (await browser(setup.auth).post("/sign-in/email", { email: "counted@example.com", password: PASSWORD })).status,
+    ).toBe(200);
+  });
+
   it("counts failures only within 10 minutes", async () => {
     const setup = createTestAuth(database());
     await verified(setup, "slow@example.com");

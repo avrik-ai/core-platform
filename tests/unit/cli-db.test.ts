@@ -11,6 +11,7 @@ describe("parseDbArgs", () => {
       command: "migrate",
       databaseUrl: "postgres://env",
       lockTimeoutMs: 60_000,
+      ddlLockTimeoutMs: 10_000,
     });
   });
 
@@ -24,9 +25,12 @@ describe("parseDbArgs", () => {
     expect(parseDbArgs(["seed"], { DATABASE_URL: "x" })).toMatchObject({ command: "seed" });
   });
 
-  it("converts --lock-timeout from seconds", () => {
+  it("converts --lock-timeout and --ddl-lock-timeout from seconds", () => {
     expect(parseDbArgs(["migrate", "--lock-timeout", "5"], { DATABASE_URL: "x" })).toMatchObject({
       lockTimeoutMs: 5000,
+    });
+    expect(parseDbArgs(["migrate", "--ddl-lock-timeout", "0"], { DATABASE_URL: "x" })).toMatchObject({
+      ddlLockTimeoutMs: 0,
     });
   });
 
@@ -34,6 +38,7 @@ describe("parseDbArgs", () => {
     [["migrate"], {}, /DATABASE_URL/],
     [["migrate", "--database-url"], {}, /--database-url/],
     [["migrate", "--lock-timeout", "soon"], { DATABASE_URL: "x" }, /--lock-timeout/],
+    [["migrate", "--ddl-lock-timeout", "-1"], { DATABASE_URL: "x" }, /--ddl-lock-timeout/],
     [["migrate", "sideways"], { DATABASE_URL: "x" }, /sideways/],
     [["migrate", "--force"], { DATABASE_URL: "x" }, /--force/],
   ])("rejects %j", (args, env, message) => {

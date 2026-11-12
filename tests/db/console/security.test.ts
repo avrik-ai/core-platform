@@ -8,6 +8,7 @@ import { setupServer } from "msw/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { CorePlatformAdminError } from "../../../src/server/auth/admin.ts";
+import { resolveOutboundHostsWith } from "../../../src/server/auth/outbound.ts";
 import { verifyScimToken } from "../../../src/server/auth/scim.ts";
 import { createAccess } from "../../../src/server/authz/access.ts";
 import { authzInternalsOf } from "../../../src/server/authz/internals.ts";
@@ -66,10 +67,15 @@ describe("security server functions", () => {
 
   beforeAll(async () => {
     server.listen();
+    // The mocked identity provider's name: a public address, as outbound requests require.
+    resolveOutboundHostsWith(async () => ["93.184.216.34"]);
     setup = createTestDirectory(database());
     await setup.authz.syncBuiltIns();
   });
-  afterAll(() => server.close());
+  afterAll(() => {
+    server.close();
+    resolveOutboundHostsWith(null);
+  });
 
   async function org(role = "platform:org-admin") {
     const { org, user } = await world();

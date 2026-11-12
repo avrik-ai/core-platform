@@ -86,12 +86,14 @@ export type AppModuleState = {
   hasSettings: boolean;
 };
 
-async function appRow(db: CorePlatformDatabase, orgId: string, id: string) {
+/** The App, if it's the org's and not removed. With `lock`, its row is locked until the transaction ends. */
+async function appRow(db: CorePlatformDatabase, orgId: string, id: string, options: { lock?: boolean } = {}) {
   if (!z.uuid().safeParse(id).success) return undefined;
-  const [row] = await db
+  const query = db
     .select()
     .from(apps)
     .where(and(eq(apps.id, id), eq(apps.orgId, orgId), isNull(apps.removedAt)));
+  const [row] = options.lock ? await query.for("update") : await query;
   return row;
 }
 
@@ -155,7 +157,9 @@ export async function setModuleEnabled(
   const module = internals.modules.get(input.moduleId);
   await internals.db.transaction(async (tx) => {
     const db = tx as unknown as CorePlatformDatabase;
-    const app = await appRow(db, orgId, input.id);
+    // Locked, since the whole module list and settings are written back: two changes at once can't undo each other,
+    // or a settings save made meanwhile (code review 2026-11-11, P1 #12).
+    const app = await appRow(db, orgId, input.id, { lock: true });
     if (!app) throw notFound();
     const on = new Set(app.enabledModules);
     if (input.enabled) {

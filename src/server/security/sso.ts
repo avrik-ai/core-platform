@@ -187,7 +187,7 @@ export async function testSsoConnection(
     .from(ssoProviders)
     .where(and(eq(ssoProviders.organizationId, orgId), eq(ssoProviders.providerId, input.id)));
   if (!row) throw notFound();
-  const checks = await testConnectionSettings(settingsOf(row));
+  const checks = await testConnectionSettings(settingsOf(row), new Date(), context.trustedOrigins);
   return { ok: checks.every((check) => check.ok), checks };
 }
 
@@ -231,7 +231,11 @@ export async function setDomainSsoRequired(
     }
     const failed: ConnectionCheck[] = [];
     for (const row of rows)
-      failed.push(...(await testConnectionSettings(settingsOf(row))).filter((check) => !check.ok));
+      failed.push(
+        ...(await testConnectionSettings(settingsOf(row), new Date(), context.trustedOrigins)).filter(
+          (check) => !check.ok,
+        ),
+      );
     if (failed.length > 0) {
       throw new CorePlatformAdminError(
         "invalid",

@@ -50,6 +50,7 @@ describe("SSO", () => {
     baseURL: BASE_URL,
     source: "cli",
     resolveTxt: async (name) => (dns.get(name) ?? []).map((value) => [value]),
+    trustedOrigins: [new URL(String(idp.issuer.url)).origin],
   });
 
   let counter = 0;

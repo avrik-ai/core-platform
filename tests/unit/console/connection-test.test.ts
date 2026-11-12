@@ -7,6 +7,7 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { resolveOutboundHostsWith } from "../../../src/server/auth/outbound";
 import { testConnectionSettings } from "../../../src/server/security/connection-test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -29,6 +30,8 @@ const server = setupServer(
 let certificate = "";
 beforeAll(() => {
   server.listen();
+  // The mocked identity providers' names: public addresses, as outbound requests require.
+  resolveOutboundHostsWith(async () => ["93.184.216.34"]);
   const folder = mkdtempSync(join(tmpdir(), "sso-test-"));
   execFileSync("openssl", [
     "req",
@@ -48,7 +51,10 @@ beforeAll(() => {
   certificate = readFileSync(join(folder, "cert.pem"), "utf8").replace(/-----[^-]+-----|\s/g, "");
   rmSync(folder, { recursive: true, force: true });
 });
-afterAll(() => server.close());
+afterAll(() => {
+  server.close();
+  resolveOutboundHostsWith(null);
+});
 
 const metadata = (
   cert: string,

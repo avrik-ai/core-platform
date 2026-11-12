@@ -134,6 +134,13 @@
       "when": 1794428631962,
       "tag": "0018_licensing",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794447407013,
+      "tag": "0019_key-expiry-claims",
+      "breakpoints": true
     }
   ]
 }

@@ -46,7 +46,8 @@ import {
 } from "../../ui/index";
 import { useAccess } from "../authz/access-provider";
 import { useLoad } from "../authz/api";
-import { type DirectoryScreenProps, messagesOf, query, useDirectoryApi } from "./api";
+import { allPages, type DirectoryScreenProps, messagesOf, query, useDirectoryApi } from "./api";
+import { ListCapNote } from "./list-cap-note";
 import {
   type AppOption,
   LoadError,
@@ -341,7 +342,7 @@ function CreateTeamDialog(props: {
 export function TeamsScreen(props: DirectoryScreenProps = {}) {
   const api = useDirectoryApi(props.apiBase);
   const { can } = useAccess();
-  const teams = useLoad(() => api<{ items: TeamRow[]; next: string | null }>("/org/teams?limit=100"), []);
+  const teams = useLoad(() => allPages<{ items: TeamRow[]; next: string | null }>(api, "/org/teams"), []);
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
@@ -397,6 +398,7 @@ export function TeamsScreen(props: DirectoryScreenProps = {}) {
         {teams.data && teams.data.items.length === 0 ? (
           <Nothing title="No teams yet">Create a team to give roles to many people at once.</Nothing>
         ) : null}
+        <ListCapNote truncated={teams.data?.truncated} what="teams" />
         {teams.data && teams.data.items.length > 0 ? (
           <DataTable
             caption="Teams"

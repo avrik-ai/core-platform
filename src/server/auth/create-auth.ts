@@ -317,8 +317,17 @@ export function betterAuthOptions(environment: AuthEnvironment, parts: AuthParts
   return mergeOptions(base, parts.options);
 }
 
+let warnedAboutAddresses = false;
+
 export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePlatformAuth {
   validate(options);
+  if (process.env.NODE_ENV === "production" && !options.ipAddress && !warnedAboutAddresses) {
+    // Per-source limits then trust X-Forwarded-For, which a client can set itself unless a proxy replaces it.
+    warnedAboutAddresses = true;
+    console.warn(
+      "[core-platform] auth: no `ipAddress` option, so per-source sign-in limits trust X-Forwarded-For. Behind a proxy, set `ipAddress.headers` or `ipAddress.trustedProxies` (docs/auth.md). Per-account limits apply either way.",
+    );
+  }
   const environment: AuthEnvironment = {
     db: options.db,
     baseURL: options.baseURL.replace(/\/$/, ""),

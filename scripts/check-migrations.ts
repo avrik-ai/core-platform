@@ -7,6 +7,10 @@
  *    only looks destructive, such as replacing a check constraint to allow a new value, can be marked with a
  *    `-- additive: <reason>` comment line directly above it.
  * 4. The first migration lost its `CREATE SCHEMA IF NOT EXISTS` (research R6).
+ * 5. A new migration builds an index on a table an earlier migration created. Migrations run in one transaction, so
+ *    the build blocks writes to the table until the whole run commits, and on audit_log every request waits (code
+ *    review 2026-11-11, P1 #13). Mark one that's known to be small or quiet with a `-- locks: <reason>` comment line
+ *    directly above it, and say in docs/database.md how large installs build it first.
  *
  * History comes from CORE_PLATFORM_GIT_DIR when it's set, because `pnpm ci:local` checks a copy with no history.
  *
@@ -76,6 +80,31 @@ export function destructiveStatements(newMigrations: Migration[]): Finding[] {
       }
       if (/\bADD\s+COLUMN\b[^;]*\bNOT\s+NULL\b/i.test(code) && !/\bDEFAULT\b/i.test(code)) {
         findings.push({ tag: migration.tag, statement: code.trim(), reason: "adds a required column with no default" });
+      }
+    }
+  }
+  return findings;
+}
+
+/**
+ * Index builds on tables created before these migrations, without a `-- locks:` reason (rule 5). `earlier` are the
+ * migrations already shipped.
+ */
+export function blockingIndexBuilds(earlier: Migration[], newMigrations: Migration[]): Finding[] {
+  const existing = tablesCreated(earlier);
+  const findings: Finding[] = [];
+  for (const migration of newMigrations) {
+    for (const statement of statements(migration.sql)) {
+      if (/^--\s*locks:\s*\S/m.test(statement)) continue;
+      const code = statement.replace(/^--.*$/gm, "");
+      if (!/\bCREATE\s+(UNIQUE\s+)?INDEX\b/i.test(code)) continue;
+      const table = targetTable(code);
+      if (table && existing.has(table)) {
+        findings.push({
+          tag: migration.tag,
+          statement: code.trim().split("\n")[0] ?? "",
+          reason: `builds an index on ${table}, blocking its writes until the run commits`,
+        });
       }
     }
   }
@@ -209,6 +238,14 @@ function main() {
   const newMigrations = current.journal.entries
     .filter((entry) => !shipped.has(entry.tag))
     .map((entry) => ({ tag: entry.tag, sql: current.files.get(entry.tag) ?? "" }));
+  const earlier = base.journal.entries.map((entry) => ({ tag: entry.tag, sql: current.files.get(entry.tag) ?? "" }));
+  const blocking = blockingIndexBuilds(earlier, newMigrations);
+  if (blocking.length > 0) {
+    problems.push(
+      "These index builds block writes to an existing table; mark each with `-- locks: <reason>` and document a way to build it first:",
+      ...blocking.map((finding) => `  ${finding.tag}: ${finding.reason}: ${finding.statement}`),
+    );
+  }
   const destructive = destructiveStatements(newMigrations);
   if (destructive.length > 0 && pendingBump() !== "major") {
     problems.push(

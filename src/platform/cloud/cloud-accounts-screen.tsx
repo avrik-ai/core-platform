@@ -22,7 +22,8 @@ import {
   type DataTableColumn,
 } from "../../ui/index";
 import { useLoad } from "../authz/api";
-import { DirectoryError, messagesOf, useDirectoryApi } from "../directory/api";
+import { allPages, DirectoryError, messagesOf, useDirectoryApi } from "../directory/api";
+import { ListCapNote } from "../directory/list-cap-note";
 import { LoadError, Loading, Nothing, Problems } from "../directory/parts";
 import { AccountSheet } from "./account-sheet";
 import { ConnectSheet, type ConnectStart } from "./connect-sheet";
@@ -52,7 +53,7 @@ export function CloudAccountsScreen(props: CloudAccountsScreenProps = {}) {
   const api = useDirectoryApi(props.apiBase);
   const list = useLoad(
     () =>
-      api<CloudAccountList>("/cloud/accounts?limit=100").catch((error: unknown) => {
+      allPages<CloudAccountList>(api, "/cloud/accounts").catch((error: unknown) => {
         // A 404 is "no access here", the same as a missing page (constitution Principle II); it's shown as such.
         if (error instanceof DirectoryError && error.body.status === 404) throw new Error(NOT_AVAILABLE);
         throw error;
@@ -63,7 +64,7 @@ export function CloudAccountsScreen(props: CloudAccountsScreenProps = {}) {
   const apps = useLoad(
     () =>
       canManage
-        ? api<{ items: AppOption[] }>("/apps?limit=100").then((body) => body.items)
+        ? allPages<{ items: AppOption[]; next: string | null }>(api, "/apps").then((body) => body.items)
         : Promise.resolve([] as AppOption[]),
     [canManage],
   );
@@ -265,6 +266,7 @@ export function CloudAccountsScreen(props: CloudAccountsScreenProps = {}) {
             emptyMessage="No cloud accounts match."
           />
         ) : null}
+        <ListCapNote truncated={list.data?.truncated} what="cloud accounts" />
       </CardContent>
       {connecting ? (
         <ConnectSheet
