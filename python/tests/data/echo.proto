@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package echo;
+
+// A test service for python/tests/test_grpc.py: unary and server-streaming methods.
+service Echo {
+  rpc Say (Message) returns (Message);
+  rpc Repeat (Message) returns (stream Message);
+}
+
+message Message {
+  string text = 1;
+}

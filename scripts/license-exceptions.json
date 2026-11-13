@@ -19,6 +19,11 @@
       "name": "geist",
       "license": "SIL OPEN FONT LICENSE",
       "reason": "The Geist fonts (OFL-1.1), shipped unmodified as fonts"
+    },
+    {
+      "name": "cedarpy",
+      "license": "UNKNOWN",
+      "reason": "Cedar's Python bindings publish no license metadata; the project (github.com/k9securityio/cedar-py) is Apache-2.0"
     }
   ]
 }

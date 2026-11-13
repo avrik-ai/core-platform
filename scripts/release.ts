@@ -1,18 +1,23 @@
 /**
- * `pnpm release`: releases the package, the Go module, the image and the API description with one version, from the
- * maintainer's machine (feature 008, FR-030 to FR-034, research R17, contracts/release.md). There's no hosted CI.
+ * `pnpm release`: releases the package, the Go module, the Python package, the image and the API description with one
+ * version, from the maintainer's machine (feature 008, FR-030 to FR-034, research R17, contracts/release.md; feature
+ * 010, research R19). There's no hosted CI.
  *
  * Preflight refuses, publishing nothing, with every reason it finds. Then each step checks whether it's already done,
  * so running the command again after a failure finishes only what's missing:
  *
  * 1. `pnpm ci:local` (not in a rehearsal, and not when resuming).
- * 2. `changeset version`, the starter's pins (examples/product), the commit `chore: release vX.Y.Z` with your git
- *    identity, and the tags `vX.Y.Z` and `go/vX.Y.Z`.
- * 3. `changeset publish --no-git-tag`.
- * 4. The image for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `X.Y` and `latest`. `X.Y.Z` is never overwritten.
- * 5. `git push` of `main` and both tags. A rehearsal writes a file GOPROXY instead (scripts/goproxy).
- * 6. `gh release create`, with the changelog's notes, `openapi.json` and the image's SBOMs. A rehearsal writes them
- *    to `--out` instead.
+ * 2. `changeset version`, the starter's pins (examples/product), python/pyproject.toml's version
+ *    (scripts/sync-python-version.ts), the commit `chore: release vX.Y.Z` with your git identity, and the tags
+ *    `vX.Y.Z` and `go/vX.Y.Z`.
+ * 3. Build every artifact before publishing any: the npm tarball, the Python sdist and wheel, and the image. A failure
+ *    stops here, with nothing published.
+ * 4. `changeset publish --no-git-tag`.
+ * 5. `uv publish` of the Python package to PyPI, with UV_PUBLISH_TOKEN (a rehearsal: the local index).
+ * 6. The image for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `X.Y` and `latest`. `X.Y.Z` is never overwritten.
+ * 7. `git push` of `main` and both tags. A rehearsal writes a file GOPROXY instead (scripts/goproxy).
+ * 8. `gh release create`, with the changelog's notes and the PyPI link, `openapi.json` and the image's SBOMs. A
+ *    rehearsal writes them to `--out` instead.
  *
  * `--rehearsal` targets local registries and skips the branch checks, the credential checks, `ci:local`, the push and
  * the GitHub release. `pnpm ci:local --only=release` runs one end to end. In a rehearsal, NPM_TOKEN is the local
@@ -20,9 +25,12 @@
  *
  * GH names the GitHub CLI command, for example `GH="mise exec gh@2.81.0 -- gh"`; it defaults to `gh`.
  *
- * Usage: pnpm release [--rehearsal [--npm-registry <url>] [--image-registry <host:port>] [--goproxy <dir>] [--out <dir>]]
+ * Usage: pnpm release [--rehearsal [--npm-registry <url>] [--image-registry <host:port>] [--python-index <url>]
+ *                      [--goproxy <dir>] [--out <dir>]]
  * Exit codes: 0 released, 1 refused or failed, 2 usage.
  */
+
+import { pythonVersion } from "./sync-python-version.ts";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -38,11 +46,16 @@ export const PLATFORMS = ["linux/amd64", "linux/arm64"] as const;
 export const SYFT_IMAGE = "anchore/syft:v1.55.0";
 export const BINFMT_INSTALL = "docker run --privileged --rm tonistiigi/binfmt --install arm64";
 export const IMAGE_DESCRIPTION = "The core-platform reference console and its migrate and seed commands";
+/** The Python package (feature 010), released with the same version. */
+export const PYTHON_PACKAGE = "avrik-core-platform";
+export const PUBLIC_PYTHON_INDEX = "https://upload.pypi.org/legacy/";
+/** The uv version the release and CI use (feature 010, research R2). */
+export const UV_VERSION = "0.13.0";
 
 export const USAGE = `Usage:
   pnpm release                 a public release: npm, ghcr.io, the go/ tag and a GitHub release
   pnpm release --rehearsal     the same against local registries
-    [--npm-registry <url>] [--image-registry <host:port>] [--goproxy <dir>] [--out <dir>]`;
+    [--npm-registry <url>] [--image-registry <host:port>] [--python-index <url>] [--goproxy <dir>] [--out <dir>]`;
 
 export type ReleaseOptions = {
   rehearsal: boolean;
@@ -50,6 +63,8 @@ export type ReleaseOptions = {
   npmRegistry: string;
   /** The image repository, such as ghcr.io/avrik-ai/core-platform. */
   imageRepository: string;
+  /** Where the Python package is uploaded: PyPI's upload URL, or a rehearsal's local index (pypiserver). */
+  pythonIndex: string;
   /** A rehearsal's file GOPROXY directory. */
   goproxy: string;
   /** Where a rehearsal writes the GitHub release's notes and assets. A public release uses a temporary folder. */
@@ -59,7 +74,7 @@ export type ReleaseOptions = {
 export function parseArgs(args: string[], cwd = process.cwd()): ReleaseOptions | { error: string } {
   const values: Partial<Record<string, string>> = {};
   let rehearsal = false;
-  const valued = ["--npm-registry", "--image-registry", "--goproxy", "--out"];
+  const valued = ["--npm-registry", "--image-registry", "--python-index", "--goproxy", "--out"];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index] as string;
     if (arg === "--rehearsal") {
@@ -81,11 +96,14 @@ export function parseArgs(args: string[], cwd = process.cwd()): ReleaseOptions |
   }
   const npmRegistry = values["--npm-registry"];
   if (npmRegistry && !/^https?:\/\//.test(npmRegistry)) return { error: "--npm-registry takes a URL" };
+  const pythonIndex = values["--python-index"];
+  if (pythonIndex && !/^https?:\/\//.test(pythonIndex)) return { error: "--python-index takes a URL" };
   const out = resolve(cwd, values["--out"] ?? (rehearsal ? join(tmpdir(), "core-platform-rehearsal") : ""));
   return {
     rehearsal,
     npmRegistry: (npmRegistry ?? (rehearsal ? "http://127.0.0.1:4873" : PUBLIC_NPM)).replace(/\/+$/, ""),
     imageRepository: rehearsal ? `${imageRegistry ?? "127.0.0.1:5000"}/${IMAGE_PATH}` : PUBLIC_IMAGE,
+    pythonIndex: (pythonIndex ?? (rehearsal ? "http://127.0.0.1:8090" : PUBLIC_PYTHON_INDEX)).replace(/\/*$/, "/"),
     goproxy: resolve(cwd, values["--goproxy"] ?? join(out, "goproxy")),
     out,
   };
@@ -111,6 +129,14 @@ export type Probes = {
   /** Throws when the registry can't answer. */
   npmPublished(version: string): Promise<boolean>;
   npmLoggedIn(): boolean;
+  /** Whether the Python package's version is on the index. Throws when the index can't answer. */
+  pythonPublished(version: string): Promise<boolean>;
+  /** UV_PUBLISH_TOKEN is set (a public release only). */
+  pypiToken(): boolean;
+  /** `uv --version`, or null when uv isn't installed. */
+  uvVersion(): string | null;
+  /** python/pyproject.toml's version. */
+  pythonPackageVersion(): string | null;
   /** Throws on any error other than "not found". */
   imageExists(reference: string): boolean;
   ghcrLoggedIn(): boolean;
@@ -123,7 +149,7 @@ export type Probes = {
   licenses(): { ok: boolean; message: string };
 };
 
-export const STEPS = ["ci", "version", "npm", "image", "push", "github"] as const;
+export const STEPS = ["ci", "version", "build", "npm", "python", "image", "push", "github"] as const;
 export type Step = (typeof STEPS)[number];
 
 export type Plan = {
@@ -177,7 +203,9 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
   const done: Record<Step, boolean> = {
     ci: options.rehearsal || resume,
     version: resume && probes.tagCommit(tag) === head && probes.tagCommit(goTag) === head,
+    build: false,
     npm: false,
+    python: false,
     image: false,
     push: false,
     github: false,
@@ -188,10 +216,17 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
     refusals.push(`Couldn't check ${options.npmRegistry} for ${PACKAGE}@${version}: ${message(error)}`);
   }
   try {
+    done.python = await probes.pythonPublished(version);
+  } catch (error) {
+    refusals.push(`Couldn't check ${pythonIndexName(options)} for ${PYTHON_PACKAGE} ${version}: ${message(error)}`);
+  }
+  try {
     done.image = probes.imageExists(image);
   } catch (error) {
     refusals.push(`Couldn't check whether ${image} exists: ${message(error)}`);
   }
+  // Everything is built before anything is published, so nothing is left to build once every artifact is out.
+  done.build = done.npm && done.python && done.image;
   done.push = options.rehearsal
     ? probes.goproxyHas(version)
     : probes.remoteTag(tag) && probes.remoteTag(goTag) && originMain === head;
@@ -199,13 +234,16 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
 
   if (!resume) {
     if (done.npm) refusals.push(`${PACKAGE}@${version} is already on ${options.npmRegistry}.`);
+    if (done.python) refusals.push(`${PYTHON_PACKAGE} ${version} is already on ${pythonIndexName(options)}.`);
     if (done.image) refusals.push(`The image ${image} already exists.`);
     const goTagged =
       probes.tagCommit(goTag) !== null || (options.rehearsal ? probes.goproxyHas(version) : probes.remoteTag(goTag));
     if (goTagged) refusals.push(`The Go module tag ${goTag} already exists.`);
     if (probes.tagCommit(tag) !== null) refusals.push(`The tag ${tag} already exists.`);
   } else if (STEPS.every((step) => done[step])) {
-    refusals.push(`v${version} is already released: the package, the image, the Go module and the release all exist.`);
+    refusals.push(
+      `v${version} is already released: the package, the Python package, the image, the Go module and the release all exist.`,
+    );
   }
 
   if (!done.version && !probes.gitIdentity()) {
@@ -219,6 +257,22 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
       );
     }
     if (!done.github && !probes.githubLoggedIn()) refusals.push("The GitHub CLI isn't logged in. Run `gh auth login`.");
+    if (!done.python && !probes.pypiToken()) {
+      refusals.push("UV_PUBLISH_TOKEN isn't set. Set it to a PyPI API token that can upload avrik-core-platform.");
+    }
+  }
+  if (!done.build || !done.python) {
+    const uv = probes.uvVersion();
+    if (uv === null) refusals.push(`uv isn't installed; install uv ${UV_VERSION}.`);
+    else if (!uv.startsWith(`uv ${UV_VERSION}`)) refusals.push(`uv ${UV_VERSION} is required, found "${uv.trim()}".`);
+  }
+  // Before versioning, pnpm check keeps the two equal; afterwards, the version step has written the release's.
+  const expectedPython = pythonVersion(resume ? version : packageVersion);
+  const python = probes.pythonPackageVersion();
+  if (python !== expectedPython) {
+    refusals.push(
+      `python/pyproject.toml's version is ${python ?? "missing"}, not ${expectedPython}. Run: node scripts/sync-python-version.ts`,
+    );
   }
   if (!done.image && !probes.emulation()) {
     refusals.push(`There's no arm64 emulation for the image build. Install it once with: ${BINFMT_INSTALL}`);
@@ -231,6 +285,34 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * fetch, once more on a dropped connection: the registries close idle keep-alive sockets, and a check after a long step
+ * (the builds take minutes) would otherwise reuse a dead one.
+ */
+async function fetchAgain(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    await new Promise((done) => setTimeout(done, 500));
+    return fetch(url, init);
+  }
+}
+
+const pythonIndexName = (options: ReleaseOptions) => (options.rehearsal ? options.pythonIndex : "PyPI");
+
+/** Where a version's release on the index is described: PyPI's JSON API, or the local index's simple page. */
+export function pythonVersionUrl(options: ReleaseOptions, version: string): string {
+  if (!options.rehearsal) return `https://pypi.org/pypi/${PYTHON_PACKAGE}/${pythonVersion(version)}/json`;
+  return `${options.pythonIndex}simple/${PYTHON_PACKAGE}/`;
+}
+
+/** The PyPI page the GitHub release links to. */
+export const pypiPage = (version: string) => `https://pypi.org/project/${PYTHON_PACKAGE}/${pythonVersion(version)}/`;
+
+/** The wheel's file name for a version: what a local index lists once it's published. */
+export const wheelName = (version: string) =>
+  `${PYTHON_PACKAGE.replaceAll("-", "_")}-${pythonVersion(version)}-py3-none-any.whl`;
 
 /** The next version from the pending changesets' bumps for the package, as `changeset version` computes it. */
 export function nextVersion(current: string, bumps: ("major" | "minor" | "patch" | "none")[]): string | null {
@@ -347,7 +429,7 @@ export function realProbes(root: string, options: ReleaseOptions): Probes {
       return nextVersion(current, pendingBumps(root));
     },
     npmPublished: async (version) => {
-      const response = await fetch(`${options.npmRegistry}/${PACKAGE.replace("/", "%2f")}`, {
+      const response = await fetchAgain(`${options.npmRegistry}/${PACKAGE.replace("/", "%2f")}`, {
         headers: { accept: "application/json" },
       });
       if (response.status === 404) return false;
@@ -356,6 +438,23 @@ export function realProbes(root: string, options: ReleaseOptions): Probes {
       return Boolean(body.versions?.[version]);
     },
     npmLoggedIn: () => capture("pnpm", ["whoami", "--registry", options.npmRegistry], root).status === 0,
+    pythonPublished: async (version) => {
+      const response = await fetchAgain(pythonVersionUrl(options, version));
+      if (response.status === 404) return false;
+      if (!response.ok) throw new Error(`the index answered ${response.status}`);
+      if (!options.rehearsal) return true;
+      return (await response.text()).includes(wheelName(version));
+    },
+    pypiToken: () => Boolean(process.env.UV_PUBLISH_TOKEN),
+    uvVersion: () => {
+      const result = capture("uv", ["--version"], root);
+      return result.status === 0 ? result.stdout : null;
+    },
+    pythonPackageVersion: () => {
+      const file = join(root, "python/pyproject.toml");
+      if (!existsSync(file)) return null;
+      return /^\[project\][\s\S]*?^version = "([^"]*)"$/m.exec(readFileSync(file, "utf8"))?.[1] ?? null;
+    },
     imageExists: (reference) => {
       const result = capture("docker", ["buildx", "imagetools", "inspect", reference], root);
       if (result.status === 0) return true;
@@ -431,7 +530,9 @@ type Context = { root: string; options: ReleaseOptions; probes: Probes; plan: Pl
 const STEP_TITLES: Record<Step, string> = {
   ci: "Run every test and check (pnpm ci:local)",
   version: "Version, commit and tag",
+  build: "Build the npm tarball, the Python package and the image, before publishing any",
   npm: "Publish the package",
+  python: "Publish the Python package",
   image: "Build and push the image for linux/amd64 and linux/arm64",
   push: "Release the Go module",
   github: "Publish the release notes, the API description and the SBOMs",
@@ -450,6 +551,7 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
       }
       const pinned = pinStarter(root, version);
       if (pinned.length > 0) console.log(`Pinned the product starter to ${version}: ${pinned.join(", ")}`);
+      run(process.execPath, [join(root, "scripts/sync-python-version.ts")], root);
       run("git", ["add", "--all"], root);
       run("git", ["commit", "--quiet", "--message", releaseSubject(version)], root);
     }
@@ -462,11 +564,32 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
     }
   },
 
+  build: ({ root, options, plan, work }) => {
+    const { version } = plan;
+    mkdirSync(join(work, "pack"), { recursive: true });
+    run("pnpm", ["pack", "--pack-destination", join(work, "pack")], root);
+    buildPython(root);
+    // The image is built into the build cache only; the image step pushes it from there.
+    const [major, minor] = version.split(".");
+    run("docker", imageBuildArgs(root, options, version, major, minor, false), root);
+  },
+
   npm: async ({ root, options, probes, plan, work }) => {
     const env = options.rehearsal ? { npm_config_userconfig: await rehearsalNpmrc(options, work) } : {};
     run(bin(root, "changeset"), ["publish", "--no-git-tag"], root, env);
     if (!(await probes.npmPublished(plan.version))) {
       throw new StepFailed(`${PACKAGE}@${plan.version} isn't on ${options.npmRegistry} after publishing.`);
+    }
+  },
+
+  python: async ({ root, options, probes, plan }) => {
+    const { version } = plan;
+    if (!existsSync(join(root, "python/dist", wheelName(version)))) buildPython(root);
+    const files = readdirSync(join(root, "python/dist")).map((file) => join("dist", file));
+    const credentials = options.rehearsal ? ["--username", "rehearsal", "--password", "rehearsal"] : [];
+    run("uv", ["publish", "--publish-url", options.pythonIndex, ...credentials, ...files], join(root, "python"));
+    if (!(await probes.pythonPublished(version))) {
+      throw new StepFailed(`${PYTHON_PACKAGE} ${version} isn't on ${pythonIndexName(options)} after publishing.`);
     }
   },
 
@@ -478,41 +601,7 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
       throw new StepFailed(`${repository}:${version} appeared while releasing; it's never overwritten.`);
     }
     const [major, minor] = version.split(".");
-    const created = capture("git", ["log", "-1", "--format=%cI"], root).stdout;
-    run(
-      "docker",
-      [
-        "buildx",
-        "build",
-        "--platform",
-        PLATFORMS.join(","),
-        "--target",
-        "runtime",
-        "--push",
-        "--tag",
-        `${repository}:${version}`,
-        "--tag",
-        `${repository}:${major}.${minor}`,
-        "--tag",
-        `${repository}:latest`,
-        "--build-arg",
-        `VERSION=${version}`,
-        "--build-arg",
-        `REVISION=${probes.head()}`,
-        "--build-arg",
-        `CREATED=${created}`,
-        "--annotation",
-        `index:org.opencontainers.image.description=${IMAGE_DESCRIPTION}`,
-        "--annotation",
-        "index:org.opencontainers.image.source=https://github.com/avrik-ai/core-platform",
-        "--annotation",
-        "index:org.opencontainers.image.licenses=Apache-2.0",
-        "--annotation",
-        `index:org.opencontainers.image.version=${version}`,
-        ".",
-      ],
-      root,
-    );
+    run("docker", imageBuildArgs(root, options, version, major, minor, true), root);
   },
 
   push: ({ root, options, plan }) => {
@@ -540,7 +629,11 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
     mkdirSync(assets, { recursive: true });
     const changelog = join(root, "CHANGELOG.md");
     const notes = join(assets, "release-notes.md");
-    writeFileSync(notes, `${releaseNotes(existsSync(changelog) ? readFileSync(changelog, "utf8") : "", version)}\n`);
+    const python = options.rehearsal
+      ? `The Python package: ${PYTHON_PACKAGE} ${pythonVersion(version)} on ${options.pythonIndex}`
+      : `The Python package: [${PYTHON_PACKAGE} ${pythonVersion(version)}](${pypiPage(version)})`;
+    const changes = releaseNotes(existsSync(changelog) ? readFileSync(changelog, "utf8") : "", version);
+    writeFileSync(notes, `${changes}\n\n${python}\n`);
     const files = [notes];
     const openapi = join(root, "src/api/openapi.json");
     if (existsSync(openapi)) {
@@ -577,6 +670,57 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
     );
   },
 };
+
+/** `uv build` of the Python package into python/dist, emptied first, so it holds this version's files only. */
+function buildPython(root: string) {
+  const dist = join(root, "python/dist");
+  if (existsSync(dist)) for (const file of readdirSync(dist)) spawnSync("rm", ["-f", join(dist, file)]);
+  run("uv", ["build", "--out-dir", "dist"], join(root, "python"));
+}
+
+/** The image's buildx arguments; `push` false builds into the cache only, so the build step fails before publishing. */
+function imageBuildArgs(
+  root: string,
+  options: ReleaseOptions,
+  version: string,
+  major: string | undefined,
+  minor: string | undefined,
+  push: boolean,
+): string[] {
+  const repository = options.imageRepository;
+  const created = capture("git", ["log", "-1", "--format=%cI"], root).stdout;
+  const revision = capture("git", ["rev-parse", "HEAD"], root).stdout;
+  return [
+    "buildx",
+    "build",
+    "--platform",
+    PLATFORMS.join(","),
+    "--target",
+    "runtime",
+    ...(push ? ["--push"] : []),
+    "--tag",
+    `${repository}:${version}`,
+    "--tag",
+    `${repository}:${major}.${minor}`,
+    "--tag",
+    `${repository}:latest`,
+    "--build-arg",
+    `VERSION=${version}`,
+    "--build-arg",
+    `REVISION=${revision}`,
+    "--build-arg",
+    `CREATED=${created}`,
+    "--annotation",
+    `index:org.opencontainers.image.description=${IMAGE_DESCRIPTION}`,
+    "--annotation",
+    "index:org.opencontainers.image.source=https://github.com/avrik-ai/core-platform",
+    "--annotation",
+    "index:org.opencontainers.image.licenses=Apache-2.0",
+    "--annotation",
+    `index:org.opencontainers.image.version=${version}`,
+    ".",
+  ];
+}
 
 /** The image's SBOM for one platform, from syft reading the pushed image. */
 function sbom(reference: string, platform: string, local: boolean): string {

@@ -37,7 +37,7 @@
     "console:start": "next start examples/console -p 3000",
     "build": "node scripts/check-tokens.ts && next build",
     "start": "next start",
-    "check": "biome check . && tsc --noEmit && node scripts/check-licenses.ts && tsx --conditions=react-server scripts/generate-openapi.ts --check && node scripts/check-tokens.ts && node scripts/check-playground.ts && node scripts/check-catalog.ts && node scripts/generate-components-doc.ts --check && node scripts/generate-ui-barrel.ts --check && node scripts/check-public-api.ts && node scripts/check-migrations.ts",
+    "check": "biome check . && tsc --noEmit && node scripts/check-licenses.ts && node scripts/sync-python-version.ts --check && tsx --conditions=react-server scripts/generate-openapi.ts --check && node scripts/check-tokens.ts && node scripts/check-playground.ts && node scripts/check-catalog.ts && node scripts/generate-components-doc.ts --check && node scripts/generate-ui-barrel.ts --check && node scripts/check-public-api.ts && node scripts/check-migrations.ts",
     "check:tokens": "node scripts/check-tokens.ts",
     "check:catalog": "node scripts/check-catalog.ts",
     "check:playground": "node scripts/check-playground.ts",
@@ -64,7 +64,9 @@
     "prepack": "node scripts/prepack.ts",
     "changeset": "changeset",
     "check:migrations": "node scripts/check-migrations.ts",
-    "check:license-keys": "node scripts/check-license-keys.ts"
+    "check:license-keys": "node scripts/check-license-keys.ts",
+    "python:test": "cd python && uv run pytest",
+    "python:lint": "cd python && uv run ruff check && uv run ruff format --check && uv run pyright"
   },
   "peerDependencies": {
     "@aws-sdk/client-iam": "^3.1157.0",

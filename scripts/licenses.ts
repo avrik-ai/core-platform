@@ -1,5 +1,6 @@
 /**
- * The license allow-list (feature 008, FR-037, research R19), shared by check-licenses.ts and image-notices.ts.
+ * The license allow-list (feature 008, FR-037, research R19), shared by check-licenses.ts and image-notices.ts. The
+ * list itself is scripts/license-allow-list.json, which the Python package's license check reads too (feature 010).
  * Expressions are evaluated as SPDX, so "(MIT OR Apache-2.0)" passes and "GPL-3.0" doesn't. Anything else needs an
  * entry in license-exceptions.json with its reason.
  */
@@ -10,25 +11,10 @@ import { resolve } from "node:path";
 const require = createRequire(import.meta.url);
 const satisfies = require("spdx-satisfies") as (expression: string, allowed: string[]) => boolean;
 
-export const ALLOWED = [
-  "MIT",
-  "MIT-0",
-  "Apache-2.0",
-  "BSD-2-Clause",
-  "BSD-3-Clause",
-  "ISC",
-  "0BSD",
-  "BlueOak-1.0.0",
-  "CC0-1.0",
-  "CC-BY-3.0",
-  "CC-BY-4.0",
-  "Python-2.0",
-  "PSF-2.0",
-  "Unlicense",
-  "WTFPL",
-  // File-level copyleft, used unmodified.
-  "MPL-2.0",
-];
+/** The allow-list, shared with the Python check (python/scripts/check_licenses.py) in license-allow-list.json. */
+export const ALLOWED: string[] = (
+  JSON.parse(readFileSync(resolve(import.meta.dirname, "license-allow-list.json"), "utf8")) as { allowed: string[] }
+).allowed;
 
 /** Non-SPDX spellings some packages use, mapped to their SPDX id. */
 const SPELLINGS: Record<string, string> = {

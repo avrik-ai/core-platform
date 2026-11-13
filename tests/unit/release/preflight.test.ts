@@ -27,6 +27,7 @@ const PUBLIC: ReleaseOptions = {
   rehearsal: false,
   npmRegistry: "https://registry.npmjs.org",
   imageRepository: "ghcr.io/avrik-ai/core-platform",
+  pythonIndex: "https://upload.pypi.org/legacy/",
   goproxy: "/unused",
   out: "/unused",
 };
@@ -34,6 +35,7 @@ const REHEARSAL: ReleaseOptions = {
   rehearsal: true,
   npmRegistry: "http://127.0.0.1:4873",
   imageRepository: "127.0.0.1:5000/avrik-ai/core-platform",
+  pythonIndex: "http://127.0.0.1:8090/",
   goproxy: "/tmp/goproxy",
   out: "/tmp/out",
 };
@@ -54,6 +56,10 @@ function probes(overrides: Partial<Probes> = {}): Probes {
     pendingVersion: () => "0.1.0",
     npmPublished: async () => false,
     npmLoggedIn: () => true,
+    pythonPublished: async () => false,
+    pypiToken: () => true,
+    uvVersion: () => "uv 0.13.0 (abc 2026-10-01)",
+    pythonPackageVersion: () => "0.0.0",
     imageExists: () => false,
     ghcrLoggedIn: () => true,
     githubLoggedIn: () => true,
@@ -74,6 +80,7 @@ const released = (overrides: Partial<Probes> = {}) =>
     pendingVersion: () => null,
     originMain: () => PARENT,
     tagCommit: () => HEAD,
+    pythonPackageVersion: () => "0.1.0",
     ...overrides,
   });
 
@@ -220,6 +227,7 @@ describe("a rerun resumes from the first missing step", () => {
         originMain: () => HEAD,
         remoteTag: () => true,
         npmPublished: async () => true,
+        pythonPublished: async () => true,
         imageExists: () => true,
       }),
     );
@@ -228,7 +236,7 @@ describe("a rerun resumes from the first missing step", () => {
 
   it("detects the rehearsal's Go proxy files and written assets", async () => {
     const result = await preflight(REHEARSAL, released({ npmPublished: async () => true, goproxyHas: () => true }));
-    expect(STEPS.filter((step) => !result.plan?.done[step])).toEqual(["image", "github"]);
+    expect(STEPS.filter((step) => !result.plan?.done[step])).toEqual(["build", "python", "image", "github"]);
   });
 
   it("doesn't ask for credentials or emulation that the remaining steps don't need", async () => {
@@ -236,8 +244,11 @@ describe("a rerun resumes from the first missing step", () => {
       PUBLIC,
       released({
         npmPublished: async () => true,
+        pythonPublished: async () => true,
         imageExists: () => true,
         npmLoggedIn: () => false,
+        pypiToken: () => false,
+        uvVersion: () => null,
         ghcrLoggedIn: () => false,
         emulation: () => false,
         gitIdentity: () => false,
@@ -247,9 +258,14 @@ describe("a rerun resumes from the first missing step", () => {
   });
 
   it("refuses when every step is already done", async () => {
-    const everything = { npmPublished: async () => true, imageExists: () => true, goproxyHas: () => true };
+    const everything = {
+      npmPublished: async () => true,
+      pythonPublished: async () => true,
+      imageExists: () => true,
+      goproxyHas: () => true,
+    };
     expect(await refusals(REHEARSAL, released({ ...everything, assetsWritten: () => true }))).toEqual([
-      "v0.1.0 is already released: the package, the image, the Go module and the release all exist.",
+      "v0.1.0 is already released: the package, the Python package, the image, the Go module and the release all exist.",
     ]);
     expect(
       await refusals(
@@ -344,5 +360,64 @@ describe("versions, notes and the starter's pins", () => {
       "github.com/avrik-ai/core-platform/go v0.1.0",
     );
     expect(pinStarter(root, "0.1.0")).toEqual([]);
+  });
+});
+
+describe("the Python package (feature 010, task T052)", () => {
+  it("refuses when the version is already on PyPI, or on the rehearsal's index", async () => {
+    expect(await refusals(PUBLIC, probes({ pythonPublished: async () => true }))).toEqual([
+      "avrik-core-platform 0.1.0 is already on PyPI.",
+    ]);
+    expect(await refusals(REHEARSAL, probes({ pythonPublished: async () => true }))).toEqual([
+      "avrik-core-platform 0.1.0 is already on http://127.0.0.1:8090/.",
+    ]);
+  });
+
+  it("refuses without UV_PUBLISH_TOKEN, except in a rehearsal", async () => {
+    expect(await refusals(PUBLIC, probes({ pypiToken: () => false }))).toEqual([
+      expect.stringMatching(/UV_PUBLISH_TOKEN isn't set/),
+    ]);
+    expect(await refusals(REHEARSAL, probes({ pypiToken: () => false }))).toEqual([]);
+  });
+
+  it("refuses without uv 0.13.0", async () => {
+    expect(await refusals(PUBLIC, probes({ uvVersion: () => null }))).toEqual([
+      "uv isn't installed; install uv 0.13.0.",
+    ]);
+    expect(await refusals(PUBLIC, probes({ uvVersion: () => "uv 0.12.9" }))).toEqual([
+      'uv 0.13.0 is required, found "uv 0.12.9".',
+    ]);
+  });
+
+  it("refuses when python/pyproject.toml's version isn't the package's", async () => {
+    expect(await refusals(PUBLIC, probes({ pythonPackageVersion: () => "0.0.1" }))).toEqual([
+      expect.stringMatching(/pyproject.toml's version is 0.0.1, not 0.0.0/),
+    ]);
+    expect(
+      await refusals(PUBLIC, released({ npmPublished: async () => true, pythonPackageVersion: () => "0.0.0" })),
+    ).toEqual([expect.stringMatching(/pyproject.toml's version is 0.0.0, not 0.1.0/)]);
+  });
+
+  it("builds every artifact before publishing any", () => {
+    const build = STEPS.indexOf("build");
+    for (const publish of ["npm", "python", "image", "push", "github"] as const) {
+      expect(STEPS.indexOf(publish)).toBeGreaterThan(build);
+    }
+    expect(STEPS.indexOf("build")).toBeGreaterThan(STEPS.indexOf("version"));
+  });
+
+  it("skips publishing the Python package when it's already there, and still builds what's missing", async () => {
+    const result = await preflight(PUBLIC, released({ pythonPublished: async () => true }));
+    expect(result.refusals).toEqual([]);
+    expect(result.plan?.done.python).toBe(true);
+    expect(result.plan?.done.build).toBe(false);
+  });
+
+  it("parses --python-index for rehearsals only", () => {
+    expect(parseArgs(["--rehearsal", "--python-index", "http://127.0.0.1:9999"])).toMatchObject({
+      pythonIndex: "http://127.0.0.1:9999/",
+    });
+    expect(parseArgs([])).toMatchObject({ pythonIndex: "https://upload.pypi.org/legacy/" });
+    expect(parseArgs(["--python-index", "http://x"])).toMatchObject({ error: expect.stringMatching(/only apply/) });
   });
 });

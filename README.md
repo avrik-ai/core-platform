@@ -16,9 +16,10 @@ This project doesn't use hosted CI. Run everything locally, and pass it before m
 pnpm ci:local
 ```
 
-It needs Docker and pnpm, takes about 10 minutes, and tests a copy of what git would commit. Run part of it with
-`--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `db` (database tests on Postgres 16
-and 18), `go` (the Go verifier, which needs Go 1.26 or later), `consumer`, `e2e`, `auth-e2e` (authentication screens
+It needs Docker, pnpm, Go 1.26 or later and uv 0.13.0, takes about 10 minutes, and tests a copy of what git would
+commit. Run part of it with `--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `db`
+(database tests on Postgres 16 and 18), `go` (the Go module), `python` (the Python SDK on Python 3.12 and 3.13),
+`consumer`, `e2e`, `auth-e2e` (authentication screens
 against Postgres), `console-e2e` (the reference console against Postgres), `console-timings` (the console's timing
 targets, run alone), `visual`, `clean-checkout` and `release` (a release rehearsal against local registries, and the
 product starter run from it with one `docker compose up`).
@@ -140,6 +141,7 @@ handlers, the options, SSO and SCIM setup with the CLI, and verifying tokens in 
 | `pnpm auth-app` | The authentication test app on port 3100, against `DATABASE_URL` |
 | `pnpm test:auth-e2e` | The authentication and authorization screens' end-to-end and accessibility tests against the test app |
 | `cd go && go test ./...` | The Go verifier and authorizer, which need Go 1.26 or later |
+| `pnpm python:test`, `pnpm python:lint` | The Python SDK's tests, and ruff and strict pyright, in `python/` with uv 0.13.0 (docs/python.md) |
 | `UPDATE_AUTHZ_FIXTURES=1 pnpm test:db tests/db/authz/fixtures.test.ts` | Regenerate the shared authorization fixtures |
 | `UPDATE_LICENSE_FIXTURES=1 pnpm test tests/unit/license/fixtures.test.ts` | Regenerate the shared license fixtures |
 | `pnpm core-platform authz …` | The authorization operator CLI (docs/authz.md) |
@@ -158,7 +160,9 @@ handlers, the options, SSO and SCIM setup with the CLI, and verifying tokens in 
 server: `requireAccess()`, `authorizeRequest()` and `getAccess()` protect pages, actions and APIs, and every decision is
 audited. Modules declare their actions with `defineModuleAuthorization()`. The Roles, Permission sets, Policy
 simulator and Effective permissions screens are in `@avrik/core-platform/platform`, and the `go/authz` package makes
-the same decisions in Go backends. [docs/authz.md](docs/authz.md) covers setup, the builder, the CLI and backends.
+the same decisions in Go backends. The Python SDK, `avrik-core-platform` on PyPI, does the same for Python backends,
+with FastAPI and gRPC integrations ([docs/python.md](docs/python.md)). [docs/authz.md](docs/authz.md) covers setup,
+the builder, the CLI and backends.
 
 
 ## Orgs, users, teams and Apps
@@ -173,7 +177,7 @@ Settings. The screens and the org and App switchers are in `@avrik/core-platform
 `createCorePlatformCloud()` in `@avrik/core-platform/server` connects customers' AWS accounts through a role each
 customer creates with a generated template, checks them daily, and gives modules short-lived access for actions the
 caller may perform, with no credential stored. The screens and an account picker are in `@avrik/core-platform/platform`,
-and `go/cloudaccess` gets the same access from Go backends. [docs/cloud.md](docs/cloud.md) covers setup, modules,
+and `go/cloudaccess` and the Python SDK get the same access from Go and Python backends. [docs/cloud.md](docs/cloud.md) covers setup, modules,
 scheduled checks and products' use.
 
 ## Licensing
@@ -182,7 +186,8 @@ Paid modules run with a license: an Avrik license key the Org Owner adds on Admi
 modules, an installation key from `core-platform license install`, or a billing grant from `cp.licensing.grant()`.
 Keys are verified offline, so air-gapped installs work. Expiring licenses warn Org Owners, then get a grace period, then
 become read-only and finally locked, and no data is ever deleted. Seat and App limits apply to paid modules only. Paid
-modules can check their license themselves with `verifyLicense()` or Go's `licensing.Verify()`.
+modules can check their license themselves with `verifyLicense()`, Go's `licensing.Verify()` or Python's
+`avrik_core_platform.licensing.verify()`.
 [docs/licensing.md](docs/licensing.md) covers keys, stages, seats, billing grants, notices and module authors' use.
 
 ## Brand setup
@@ -276,18 +281,19 @@ pnpm release
 ```
 
 It refuses, publishing nothing, unless the branch is `main`, clean and equal to `origin/main`, changesets are pending,
-the version isn't published anywhere yet, you're logged in to npm, ghcr.io and the GitHub CLI, arm64 emulation is
-installed and every license is allowed. Then it runs `pnpm ci:local`, versions with Changesets and commits
-`chore: release vX.Y.Z` with your git identity, tags `vX.Y.Z` and `go/vX.Y.Z`, publishes the package, pushes the
-image `ghcr.io/avrik-ai/core-platform` for linux/amd64 and linux/arm64, pushes `main` and the tags, and creates the
-GitHub release with the changelog, `openapi.json` and the image's SBOMs. Every part carries the same version. Each step
+the version isn't published anywhere yet, you're logged in to npm, ghcr.io and the GitHub CLI, `UV_PUBLISH_TOKEN` holds
+a PyPI token, uv 0.13.0 and arm64 emulation are installed and every license is allowed. Then it runs `pnpm ci:local`,
+versions with Changesets (and `python/pyproject.toml`) and commits `chore: release vX.Y.Z` with your git identity, tags
+`vX.Y.Z` and `go/vX.Y.Z`, builds every artifact before publishing any, publishes the package and the Python package
+`avrik-core-platform`, pushes the image `ghcr.io/avrik-ai/core-platform` for linux/amd64 and linux/arm64, pushes
+`main` and the tags, and creates the GitHub release with the changelog, `openapi.json` and the image's SBOMs. Every part carries the same version. Each step
 checks first whether it's done, so after a failure, run it again to finish only what's missing. Published versions are
 never overwritten.
 
 - **Emulation**, once per machine: `docker run --privileged --rm tonistiigi/binfmt --install arm64`.
 - **The GitHub CLI** is `gh`, or the command in `GH`, such as `GH="mise exec gh@2.81.0 -- gh"`.
-- **Rehearsing**: `pnpm release --rehearsal --npm-registry <url> --image-registry <host:port> --goproxy <dir>
-  --out <dir>` does the same against local registries. `pnpm ci:local --only=release` runs one end to end in a
+- **Rehearsing**: `pnpm release --rehearsal --npm-registry <url> --image-registry <host:port> --python-index <url>
+  --goproxy <dir> --out <dir>` does the same against local registries. `pnpm ci:local --only=release` runs one end to end in a
   scratch copy and checks what it published.
 
 Before the first release, confirm control of the `@avrik` npm scope and review the public names in `COMPONENTS.md` and
