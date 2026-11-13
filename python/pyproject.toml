@@ -1,0 +1,101 @@
+[project]
+name = "avrik-core-platform"
+version = "0.0.0"
+description = "Avrik core-platform for Python backends: token verification, local authorization with audited decisions, cloud access, licensing."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.14"
+authors = [{ name = "Avrik" }]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: POSIX",
+  "Typing :: Typed",
+]
+dependencies = [
+  "cedarpy~=4.12.2",
+  "pyjwt[crypto]>=2.10,<3",
+  "cryptography>=44,<51",
+  "httpx>=0.27,<1",
+]
+
+[project.optional-dependencies]
+fastapi = ["fastapi>=0.115,<1"]
+grpc = ["grpcio>=1.70,<2"]
+otel = ["opentelemetry-api>=1.30,<2"]
+
+[project.urls]
+Homepage = "https://github.com/avrik-ai/core-platform"
+Documentation = "https://github.com/avrik-ai/core-platform/blob/main/docs/python.md"
+Issues = "https://github.com/avrik-ai/core-platform/issues"
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2,<10",
+  "pytest-asyncio>=1.2",
+  "ruff>=0.14",
+  "pyright>=1.1.406",
+  "opentelemetry-api>=1.30,<2",
+  "opentelemetry-sdk>=1.30,<2",
+  "fastapi>=0.115,<1",
+  "grpcio>=1.70,<2",
+  "grpcio-tools>=1.70,<2",
+  "uvicorn>=0.30",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/avrik_core_platform"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/avrik_core_platform", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.uv]
+required-version = "==0.13.0"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "ASYNC", "PL", "PT"]
+ignore = [
+  "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004", "PLW0603",
+  "ASYNC109",  # aclose(timeout=…) is the contract
+  "S101",   # asserts in tests
+  "S105", "S106",  # names like "token" aren't passwords
+  "RUF001", "RUF002", "RUF003",  # typographic punctuation in docs
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PLC0415", "B017", "PT011"]
+"scripts/**" = ["S"]
+
+[tool.pyright]
+include = ["src", "tests", "scripts"]
+exclude = ["tests/data/_generated"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+reportMissingTypeStubs = false
+reportUnknownMemberType = false
+reportUnknownVariableType = false
+reportUnknownArgumentType = false
+reportPrivateUsage = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["performance: timing tests, run alone in CI"]
+addopts = "-ra --strict-markers"
+filterwarnings = [
+  "error::pytest.PytestUnraisableExceptionWarning",
+  # Forking a process with threads is what the fork-safety tests do on purpose.
+  "ignore:This process .* is multi-threaded, use of fork\\(\\) may lead to deadlocks:DeprecationWarning",
+]

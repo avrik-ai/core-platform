@@ -5,12 +5,13 @@
  * It tests a copy of what git would commit, so a file git doesn't know about, or a generated file that wasn't
  * regenerated, still fails. Browser tests run in the pinned Playwright container for consistent rendering.
  *
- * Requires Docker and pnpm (`corepack enable`).
+ * Requires Docker and pnpm (`corepack enable`), plus Go for the go job and uv 0.13.0 for the python and db jobs, which
+ * the preflight checks before any job starts.
  *
  * The snapshot has no git history, so jobs get CORE_PLATFORM_GIT_DIR pointing at this repository's .git, for checks
  * that compare with main or with released tags.
  *
- * Usage: node scripts/ci-local.ts [--only=check,changeset,db,go,consumer,e2e,auth-e2e,console-e2e,console-timings,visual,clean-checkout,release]
+ * Usage: node scripts/ci-local.ts [--only=check,changeset,db,go,python,consumer,e2e,auth-e2e,console-e2e,console-timings,visual,clean-checkout,release]
  */
 
 import { runReleaseJob } from "./ci-release.ts";
@@ -36,6 +37,8 @@ export const JOB_NAMES = [
   "changeset",
   "db",
   "go",
+  // The Python package in python:3.12-slim and python:3.13-slim (feature 010, contracts/ci-release.md).
+  "python",
   "consumer",
   "e2e",
   "auth-e2e",
@@ -47,6 +50,11 @@ export const JOB_NAMES = [
   // A release rehearsal against local registries, and the product starter run from it (feature 008, scripts/ci-release.ts).
   "release",
 ] as const;
+
+/** The Python versions the package supports, each a job run (feature 010, research R2). */
+export const PYTHON_IMAGES = ["python:3.12-slim", "python:3.13-slim"] as const;
+/** The uv version the product repos pin, and the one CI and releases use (feature 010, research R2). */
+export const UV_VERSION = "0.13.0";
 
 /** The db job runs every database test on the oldest and newest supported Postgres (research R2). */
 export const POSTGRES_IMAGES = ["postgres:16-alpine", "postgres:18-alpine"] as const;
@@ -186,15 +194,95 @@ function runChangesetJob(logPath: string) {
   return status === 0 ? { passed: true } : { passed: false, note: "add one with: pnpm changeset" };
 }
 
+/** The tools a set of jobs needs on this machine, beyond Docker and pnpm: Go for go, uv for python's lock and db's tests. */
+export function requiredTools(jobs: readonly JobName[]): ("go" | "uv")[] {
+  const tools: ("go" | "uv")[] = [];
+  if (jobs.includes("go")) tools.push("go");
+  if (jobs.includes("python") || jobs.includes("db") || jobs.includes("release")) tools.push("uv");
+  return tools;
+}
+
+/** Why the machine can't run these jobs, from `go version` and `uv --version` output (null when the tool is missing). */
+export function preflightProblems(
+  jobs: readonly JobName[],
+  versions: { go: string | null; uv: string | null },
+): string[] {
+  const problems: string[] = [];
+  for (const tool of requiredTools(jobs)) {
+    if (tool === "go" && versions.go === null) problems.push("Go isn't installed; install Go 1.26 or later");
+    if (tool === "uv") {
+      if (versions.uv === null) problems.push(`uv isn't installed; install uv ${UV_VERSION}`);
+      else if (!versions.uv.startsWith(`uv ${UV_VERSION}`)) {
+        problems.push(`uv ${UV_VERSION} is required, found "${versions.uv.trim()}"`);
+      }
+    }
+  }
+  return problems;
+}
+
+function toolVersion(command: string, args: string[]): string | null {
+  const result = spawnSync(command, args, { encoding: "utf8" });
+  return result.status === 0 ? result.stdout : null;
+}
+
 /**
- * The Go module on this machine, and the documented Python examples in python:3.12-slim: token verification against
- * the token fixtures (feature 003 research R15), and authorization against the shared decision fixtures (feature 004
- * research R16).
+ * The commands the python job runs in each image, from a read-only copy at /src (feature 010, contracts/ci-release.md):
+ * the locked environment, lint, format, strict types, the tests and then the timing tests alone, the license check,
+ * the build, and the built wheel in clean environments with no extra and with each extra.
+ */
+export function pythonJobScript(): string {
+  return [
+    "set -eu",
+    // pyright runs on a Node it downloads, which needs libatomic; the slim images don't have it.
+    "apt-get update -qq && apt-get install -y -qq --no-install-recommends libatomic1 >/dev/null",
+    `pip install --quiet --root-user-action=ignore --disable-pip-version-check uv==${UV_VERSION}`,
+    "cp -r /src /work && cd /work/python",
+    "export UV_PYTHON_DOWNLOADS=never UV_PYTHON=/usr/local/bin/python UV_LINK_MODE=copy",
+    "uv sync --locked",
+    "uv run ruff check",
+    "uv run ruff format --check",
+    "uv run pyright",
+    'uv run pytest -m "not performance"',
+    "uv run pytest -m performance",
+    "uv run python scripts/check_licenses.py",
+    "uv build",
+    "wheel=$(ls dist/*.whl)",
+    'for extra in none fastapi grpc otel; do python -m venv "/tmp/env-$extra"; spec="$wheel"; [ "$extra" = none ] || spec="$wheel[$extra]"; "/tmp/env-$extra/bin/pip" install --quiet --disable-pip-version-check "$spec"; (cd /tmp && "/tmp/env-$extra/bin/python" /work/python/scripts/import_smoke.py "$extra"); done',
+  ].join("\n");
+}
+
+/** The python job: the package's checks in each supported Python's image (feature 010, research R18). */
+function runPythonJob(copy: string, logPath: string) {
+  const failed = PYTHON_IMAGES.filter(
+    (image) =>
+      runLogged(
+        "docker",
+        [
+          "run",
+          "--rm",
+          "--volume",
+          `${copy}:/src:ro`,
+          "--volume",
+          "core-platform-ci-uv:/root/.cache/uv",
+          image,
+          "sh",
+          "-c",
+          pythonJobScript(),
+        ],
+        root,
+        logPath,
+      ) !== 0,
+  );
+  return failed.length === 0
+    ? { passed: true, note: PYTHON_IMAGES.join(" and ") }
+    : { passed: false, note: `failed on ${failed.join(", ")}` };
+}
+
+/**
+ * The Go module on this machine: formatting, vet and tests, including the shared token, decision and license fixtures
+ * (feature 003 research R15, feature 004 research R16). The Python side of those fixtures runs in the python job.
  */
 function runGoJob(copy: string, logPath: string) {
-  if (spawnSync("go", ["version"]).status !== 0) {
-    return { passed: false, note: "Go isn't installed; install Go 1.26 or later" };
-  }
   const goDir = join(copy, "go");
   const unformatted = spawnSync("gofmt", ["-l", "."], { cwd: goDir, encoding: "utf8" }).stdout.trim();
   if (unformatted) return { passed: false, note: `gofmt: ${unformatted.split("\n").join(", ")}` };
@@ -204,24 +292,7 @@ function runGoJob(copy: string, logPath: string) {
   ]) {
     if (runLogged("go", args, goDir, logPath) !== 0) return { passed: false, note: `go ${args[0]} failed` };
   }
-  const python = runLogged(
-    "docker",
-    [
-      "run",
-      "--rm",
-      "--volume",
-      `${copy}:/w:ro`,
-      "--workdir",
-      "/w",
-      "python:3.12-slim",
-      "sh",
-      "-c",
-      "pip install --quiet --root-user-action=ignore 'pyjwt[crypto]' cedarpy==4.12.2 && python docs/examples/verify_token.py && python docs/examples/authorize.py && python docs/examples/test_cloud_access.py",
-    ],
-    root,
-    logPath,
-  );
-  return python === 0 ? { passed: true, note: "Go and Python" } : { passed: false, note: "a Python example failed" };
+  return { passed: true };
 }
 
 /** Node comes from nodejs.org because the image has no corepack, and a volume keeps it between runs. */
@@ -407,6 +478,14 @@ async function runCleanCheckoutJob(copy: string, logPath: string) {
 
 async function main() {
   const jobs = selectJobs(process.argv.slice(2));
+  const problems = preflightProblems(jobs, {
+    go: toolVersion("go", ["version"]),
+    uv: toolVersion("uv", ["--version"]),
+  });
+  if (problems.length > 0) {
+    console.error(`ci-local can't start:\n${problems.map((problem) => `  ${problem}`).join("\n")}`);
+    process.exit(1);
+  }
   const work = mkdtempSync(join(tmpdir(), "core-platform-ci-"));
   const logs = join(tmpdir(), `core-platform-ci-logs-${process.pid}`);
   mkdirSync(logs, { recursive: true });
@@ -451,6 +530,7 @@ async function main() {
       }
       if (jobs.includes("go")) await timed("go", () => runGoJob(hostCopy, join(logs, "go.log")));
     }
+    if (jobs.includes("python")) await timed("python", () => runPythonJob(copy, join(logs, "python.log")));
     const inContainer = jobs.filter((job) => CONTAINER_JOBS[job] && !DATABASE_E2E_JOBS.includes(job as DatabaseE2eJob));
     if (inContainer.length > 0) {
       console.log(`\n▶ ${inContainer.join(", ")} (in the Playwright container)`);

@@ -3,11 +3,15 @@
  * rehearsal against local registries, then proof of what it published.
  *
  * 1. A scratch git repository of the snapshot, so the release commit and tags never touch this repository.
- * 2. Verdaccio for npm, `registry:3.1.1` for the image and a file GOPROXY for Go, all on localhost.
+ * 2. Verdaccio for npm, `registry:3.1.1` for the image, `pypiserver/pypiserver:v2.4.3` for the Python package and a
+ *    file GOPROXY for Go, all on localhost.
  * 3. `pnpm release --rehearsal`.
  * 4. Then:
  *    - the published version installs from the registry in a scratch app, which builds;
  *    - `go get` of the tagged module from the file GOPROXY, its tests and a smoke program;
+ *    - the Python package installs from the local index into a fresh environment, and python/tests/e2e/smoke.py
+ *      exchanges a key, verifies the token, decides a check and delivers its record against the image's console
+ *      (feature 010, FR-030);
  *    - the image's manifest lists linux/amd64 and linux/arm64;
  *    - the image migrates a Postgres container, refuses to seed in production, and its console answers
  *      `/api/auth/ok`, and serves the same `openapi.json` the release wrote;
@@ -16,7 +20,8 @@
  *    - a second rehearsal of the same version exits 1 and publishes nothing.
  */
 
-import { BINFMT_INSTALL, GO_MODULE, IMAGE_PATH, PACKAGE } from "./release.ts";
+import { BINFMT_INSTALL, GO_MODULE, IMAGE_PATH, PACKAGE, PYTHON_PACKAGE, wheelName } from "./release.ts";
+import { pythonVersion } from "./sync-python-version.ts";
 import { freePort, Registry, waitFor } from "./verdaccio.ts";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import {
@@ -37,6 +42,8 @@ const root = resolve(import.meta.dirname, "..");
 /** Pinned, not installed (research R21). */
 export const REGISTRY_IMAGE = "registry:3.1.1";
 export const POSTGRES_IMAGE = "postgres:18-alpine";
+/** The rehearsal's Python package index (feature 010, research R19). */
+export const PYPI_IMAGE = "pypiserver/pypiserver:v2.4.3";
 /** The product's one-off tasks, in the order compose must run them (contracts/release.md, "Product repos"). */
 export const PRODUCT_TASKS = ["platform-migrate", "product-migrate", "seed", "product-seed"] as const;
 const PRODUCT_PROJECT = "core-platform-ci-product";
@@ -136,6 +143,122 @@ async function startImageRegistry(log: Log, name: string): Promise<string> {
   return `127.0.0.1:${port}`;
 }
 
+/** Starts a pypiserver on a free localhost port that takes uploads without authentication. */
+async function startPythonIndex(log: Log, name: string): Promise<string> {
+  const port = await freePort();
+  must(
+    log,
+    "starting the Python package index",
+    "docker",
+    [
+      "run",
+      "--detach",
+      "--name",
+      name,
+      "--publish",
+      `127.0.0.1:${port}:8080`,
+      PYPI_IMAGE,
+      "run",
+      "-p",
+      "8080",
+      "-P",
+      ".",
+      "-a",
+      ".",
+      "/data/packages",
+    ],
+    root,
+  );
+  await waitFor(`http://127.0.0.1:${port}/simple/`, 30_000);
+  return `http://127.0.0.1:${port}`;
+}
+
+/** The index lists the released wheel. */
+async function checkPythonIndex(index: string, version: string) {
+  const page = await request(`${index}/simple/${PYTHON_PACKAGE}/`);
+  if (!page.ok || !(await page.text()).includes(wheelName(version))) {
+    throw new CheckFailed(`${PYTHON_PACKAGE} ${pythonVersion(version)} isn't on the local index`);
+  }
+}
+
+/**
+ * Installs the released Python package from the local index into a fresh environment, with its dependencies from
+ * PyPI, and runs the smoke program against a console (feature 010, task T055).
+ */
+function checkPythonPackage(
+  log: Log,
+  work: string,
+  index: string,
+  version: string,
+  console: { base: string; issuer: string; backendCredential: string; key: string },
+) {
+  const env = join(work, "python-smoke");
+  must(log, "a fresh Python environment", "uv", ["venv", "--quiet", "--python", "3.12", env], work);
+  must(
+    log,
+    `installing ${PYTHON_PACKAGE} ${pythonVersion(version)} from the local index`,
+    "uv",
+    [
+      "pip",
+      "install",
+      "--quiet",
+      "--python",
+      join(env, "bin/python"),
+      "--index",
+      `rehearsal=${index}/simple`,
+      "--default-index",
+      "https://pypi.org/simple",
+      `${PYTHON_PACKAGE}==${pythonVersion(version)}`,
+    ],
+    work,
+  );
+  const result = capture(
+    join(env, "bin/python"),
+    [
+      join(root, "python/tests/e2e/smoke.py"),
+      "--base",
+      console.base,
+      "--issuer",
+      console.issuer,
+      "--backend-credential",
+      console.backendCredential,
+      "--key",
+      console.key,
+    ],
+    work,
+  );
+  writeFileSync(log.path, `\n$ smoke.py\n${result.stdout}\n${result.stderr}\n`, { flag: "a" });
+  if (result.status !== 0) throw new CheckFailed(`the Python smoke program failed: ${result.stdout || result.stderr}`);
+  const answer = JSON.parse(result.stdout.split("\n").at(-1) ?? "{}") as { version?: string };
+  if (answer.version !== pythonVersion(version)) {
+    throw new CheckFailed(`the fresh environment imported ${answer.version}, not ${pythonVersion(version)}`);
+  }
+}
+
+/** What the Python smoke program needs from the image's console: an org's service account key and a backend key. */
+function smokeCredentials(log: Log, run: (args: string[]) => { status: number; stdout: string }) {
+  const steps: [string, string[]][] = [
+    ["org create", ["org", "create", "--name", "Smoke", "--slug", "smoke", "--owner", "smoke@example.com"]],
+    ["keys sa create", ["keys", "sa", "create", "--org", "smoke", "--name", "smoke"]],
+    [
+      "keys create",
+      ["keys", "create", "--org", "smoke", "--service-account", "smoke", "--name", "smoke", "--days", "30"],
+    ],
+    ["authz backend-key create", ["authz", "backend-key", "create", "--name", "Python smoke"]],
+  ];
+  let output = "";
+  for (const [what, args] of steps) {
+    const result = run(args);
+    writeFileSync(log.path, `\n$ core-platform ${args.join(" ")}\n${result.stdout}\n`, { flag: "a" });
+    if (result.status !== 0) throw new CheckFailed(`the image's core-platform ${what} failed`);
+    output += `${result.stdout}\n`;
+  }
+  const key = /acp_\S+/.exec(output)?.[0];
+  const backendCredential = /acb_\S+/.exec(output)?.[0];
+  if (!key || !backendCredential) throw new CheckFailed("the image's CLI didn't print the created keys");
+  return { key, backendCredential };
+}
+
 function rehearse(log: Log, repo: string, args: string[], env: Record<string, string>) {
   return log.run(process.execPath, [join(repo, "scripts/release.ts"), "--rehearsal", ...args], repo, env);
 }
@@ -224,8 +347,22 @@ function checkManifest(reference: string) {
 const digest = (reference: string) =>
   capture("docker", ["buildx", "imagetools", "inspect", reference, "--format", "{{json .Manifest.Digest}}"]).stdout;
 
-/** The image migrates a database, refuses to seed in production, and serves the console and its API description. */
-async function checkImage(log: Log, reference: string, out: string, name: string): Promise<string> {
+/**
+ * The image migrates a database, refuses to seed in production, and serves the console and its API description.
+ * `withConsole` then runs against the running console, given its address, the URL it issues tokens for, and a way to
+ * run the image's `core-platform` command against its database.
+ */
+async function checkImage(
+  log: Log,
+  reference: string,
+  out: string,
+  name: string,
+  withConsole?: (
+    base: string,
+    issuer: string,
+    cli: (args: string[]) => { status: number; stdout: string },
+  ) => Promise<void> | void,
+): Promise<string> {
   const network = `${name}-net`;
   const db = `${name}-db`;
   const consoleName = `${name}-console`;
@@ -317,6 +454,19 @@ async function checkImage(log: Log, reference: string, out: string, name: string
       log.run("docker", ["logs", consoleName], root);
       throw new CheckFailed("the image's console didn't answer /api/auth/ok");
     }
+    await withConsole?.(`http://127.0.0.1:${port}`, base, (args) =>
+      capture("docker", [
+        "run",
+        "--rm",
+        "--network",
+        network,
+        "--env",
+        `DATABASE_URL=${url}`,
+        reference,
+        "core-platform",
+        ...args,
+      ]),
+    );
     const asset = join(out, "openapi.json");
     if (!existsSync(asset)) return "no API description in this release";
     const served = await fetch(`http://127.0.0.1:${port}/api/core-platform/v1/openapi.json`);
@@ -498,16 +648,20 @@ export async function runReleaseJob(
   const out = join(work, "release-out");
   const goproxy = join(work, "goproxy");
   let imageRegistry = "";
+  let pythonIndex = "";
   try {
     scratchRepository(log, repo, snapshot);
     must(log, "pnpm install", "pnpm", ["install", "--frozen-lockfile"], repo);
     await registry.start(work);
     imageRegistry = await startImageRegistry(log, `${name}-registry`);
+    pythonIndex = await startPythonIndex(log, `${name}-pypi`);
     const args = [
       "--npm-registry",
       registry.url,
       "--image-registry",
       imageRegistry,
+      "--python-index",
+      pythonIndex,
       "--goproxy",
       goproxy,
       "--out",
@@ -537,14 +691,20 @@ export async function runReleaseJob(
     note(log, "the published package installs and builds in a scratch app");
     checkGoModule(log, work, goproxy, version);
     note(log, "go get, the module's tests and the smoke program pass");
+    await checkPythonIndex(pythonIndex, version);
     checkManifest(reference);
     note(log, "the image lists linux/amd64 and linux/arm64");
-    const openapi = await checkImage(log, reference, out, name);
+    const openapi = await checkImage(log, reference, out, name, (base, issuer, cli) => {
+      const credentials = smokeCredentials(log, cli);
+      checkPythonPackage(log, work, pythonIndex, version, { base, issuer, ...credentials });
+      note(log, `${PYTHON_PACKAGE} installs from the local index, and its smoke program passes against the image`);
+    });
     note(log, `the image migrates, refuses to seed in production, and its console answers; ${openapi}`);
     const { cold, warm } = await checkProduct(log, work, repo, registry, goproxy, version);
 
     // A second rehearsal of the same version refuses, and publishes nothing (FR-032, FR-034).
-    const before = { npm: await registry.versions(PACKAGE), image: digest(reference) };
+    const pythonFiles = async () => (await (await request(`${pythonIndex}/simple/${PYTHON_PACKAGE}/`)).text()).length;
+    const before = { npm: await registry.versions(PACKAGE), image: digest(reference), python: await pythonFiles() };
     const logged = readFileSync(log.path, "utf8").length;
     if (rehearse(log, repo, args, env) !== 1) {
       throw new CheckFailed("a second rehearsal of the same version didn't exit 1");
@@ -553,7 +713,7 @@ export async function runReleaseJob(
     if (!refusal.includes(`v${version} is already released`) || refusal.includes("uncommitted changes")) {
       throw new CheckFailed("the second rehearsal refused for a reason other than the version being released");
     }
-    const after = { npm: await registry.versions(PACKAGE), image: digest(reference) };
+    const after = { npm: await registry.versions(PACKAGE), image: digest(reference), python: await pythonFiles() };
     if (JSON.stringify(before) !== JSON.stringify(after))
       throw new CheckFailed("the second rehearsal published something");
     note(log, "a second rehearsal refused and published nothing");
@@ -569,6 +729,7 @@ export async function runReleaseJob(
   } finally {
     registry.stop();
     capture("docker", ["rm", "--force", `${name}-registry`]);
+    if (pythonIndex) capture("docker", ["rm", "--force", `${name}-pypi`]);
     // buildx also keeps the pushed tags in the local image store, naming a registry that's gone now.
     if (imageRegistry) {
       const tags = capture("docker", [

@@ -47,6 +47,7 @@
       "!tests/console-e2e/routes.json",
       "!go/authz/testdata",
       "!go/auth/testdata",
+      "!python",
       "!src/api/openapi.json",
       "!src/api/openapi.d.ts",
       "!.specify",

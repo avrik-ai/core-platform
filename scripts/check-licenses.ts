@@ -33,7 +33,7 @@ const problems: string[] = [];
 const allowed = exceptions(root);
 for (const entry of list(false)) {
   if (!licenseAllowed(entry.name, entry.license, allowed)) {
-    problems.push(`${entry.name}@${entry.version}: "${entry.license}" isn't allowed (scripts/licenses.ts)`);
+    problems.push(`${entry.name}@${entry.version}: "${entry.license}" isn't allowed (scripts/license-allow-list.json)`);
   }
 }
 

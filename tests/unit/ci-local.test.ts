@@ -6,7 +6,11 @@ import {
   CLEAN_CHECKOUT_TASKS,
   changesAffectPackage,
   JOB_NAMES,
+  PYTHON_IMAGES,
   parseContainerResults,
+  preflightProblems,
+  pythonJobScript,
+  requiredTools,
   selectJobs,
 } from "../../scripts/ci-local.ts";
 
@@ -58,5 +62,41 @@ describe("the clean-checkout job (feature 007, SC-005)", () => {
   it("runs the console end-to-end tests as their own job, and the timings alone in another (T084)", () => {
     expect(JOB_NAMES).toContain("console-e2e");
     expect(JOB_NAMES).toContain("console-timings");
+  });
+});
+
+describe("the python job and the preflight (feature 010, T007)", () => {
+  it("runs on both supported Pythons", () => {
+    expect(JOB_NAMES).toContain("python");
+    expect([...PYTHON_IMAGES]).toEqual(["python:3.12-slim", "python:3.13-slim"]);
+  });
+
+  it("checks, tests, then times alone, licenses, builds and installs the wheel with each extra", () => {
+    const script = pythonJobScript();
+    const order = [
+      "uv==0.13.0",
+      "uv sync --locked",
+      "ruff check",
+      "ruff format --check",
+      "pyright",
+      'pytest -m "not performance"',
+      "pytest -m performance",
+      "check_licenses.py",
+      "uv build",
+      "import_smoke.py",
+    ].map((step) => script.indexOf(step));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(script).toMatch(/for extra in none fastapi grpc otel/);
+  });
+
+  it("needs Go for go, and uv 0.13.0 for python, db and release", () => {
+    expect(requiredTools(["check"])).toEqual([]);
+    expect(requiredTools(["go", "python"])).toEqual(["go", "uv"]);
+    expect(requiredTools(["db"])).toEqual(["uv"]);
+    expect(preflightProblems(["go"], { go: null, uv: null })).toEqual(["Go isn't installed; install Go 1.26 or later"]);
+    expect(preflightProblems(["python"], { go: null, uv: null })[0]).toMatch(/uv isn't installed/);
+    expect(preflightProblems(["python"], { go: null, uv: "uv 0.12.1 (x)" })[0]).toMatch(/uv 0.13.0 is required/);
+    expect(preflightProblems(["db", "go"], { go: "go version go1.26.1", uv: "uv 0.13.0 (abc)" })).toEqual([]);
   });
 });

@@ -19,6 +19,14 @@ blob-report/
 go/**/*.test
 go/**/*.out
 
+# Python (python/)
+python/.venv/
+python/dist/
+python/**/__pycache__/
+python/.pytest_cache/
+python/.ruff_cache/
+python/tests/data/_generated/
+
 # local env files
 .env*.local
 
