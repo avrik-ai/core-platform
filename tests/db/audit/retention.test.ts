@@ -144,6 +144,25 @@ describe("audit retention", () => {
     expect(run?.details).toMatchObject({ count: 1, orgs: 2, removed: 7 });
   });
 
+  it("removes old module events with the org's other records, and counts them (feature 011, US4)", async () => {
+    const { org } = await worlds.org();
+    await database().query("update core_platform.orgs set audit_retention_days = 730 where id = $1", [org.id]);
+    await seed(database, [
+      { org: org.id, at: at(900), kind: "module_event", action: "notes:note:export" },
+      { org: org.id, at: at(800) },
+      { org: org.id, at: at(400), kind: "module_event", action: "notes:note:export" },
+    ]);
+    const result = await applyAuditRetention(setup.audit);
+    expect(result.removed).toBeGreaterThanOrEqual(2);
+    const left = await database().query<{ kind: string; days: number }>(
+      `select kind, floor(extract(epoch from now() - at) / 86400)::int as days from core_platform.audit_log
+       where org_id = $1 and action <> 'platform:audit:retention-applied' and at < now() - interval '1 day'`,
+      [org.id],
+    );
+    expect(left).toEqual([{ kind: "module_event", days: 400 }]);
+    expect((await applied(org.id))[0]?.details).toMatchObject({ count: 2 });
+  });
+
   it("can't remove records younger than a year, even with a forced 1-day cutoff", async () => {
     const { org } = await worlds.org();
     await database().query("update core_platform.orgs set audit_retention_days = 365 where id = $1", [org.id]);

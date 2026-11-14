@@ -146,6 +146,14 @@ class Snapshot:
         self.resource_types: dict[str, str] = {
             str(k): v for k, v in _mapping(bundle.get("resourceTypes")).items() if isinstance(v, str)
         }
+        # Module events (feature 011): each declared event's resource types. An older console's bundle has none, so
+        # every event is undeclared and refused.
+        self.events: dict[str, tuple[str, ...]] = {}
+        for raw in bundle.get("events") or []:
+            event = _mapping(raw)
+            event_id = event.get("id")
+            if isinstance(event_id, str) and event_id:
+                self.events[event_id] = tuple(_strings(event.get("resourceTypes")))
         labels = _mapping(bundle.get("labels"))
         self.policy_labels: dict[str, PolicyLabel] = {}
         for policy_id, raw in _mapping(labels.get("policies")).items():

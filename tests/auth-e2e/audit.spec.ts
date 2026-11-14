@@ -4,7 +4,7 @@
  */
 import { expect } from "@playwright/test";
 
-import { assignRole, ownerWithMember, seedAuditActivity, switchTo, test } from "./support";
+import { assignRole, ownerWithMember, seedAuditActivity, sql, switchTo, test } from "./support";
 import { readFileSync } from "node:fs";
 
 test("filters the log, opens a record, and a copied address reproduces the view", async ({ page, context }) => {
@@ -90,4 +90,31 @@ test("a member without the audit log gets not found", async ({ page }) => {
   const answer = await page.request.get("/api/core-platform/v1/audit");
   expect(answer.status()).toBe(404);
   expect(await answer.json()).toMatchObject({ error: "not_found" });
+});
+
+test("filters to module events and shows their module (feature 011)", async ({ page }) => {
+  const { org, app } = await ownerWithMember(page, "audit-module-events");
+  await sql(
+    `insert into core_platform.audit_log
+       (id, at, org_id, app_id, kind, module, actor_type, action, resource_type, resource_id, source, details)
+     values (gen_random_uuid(), now() - interval '5 minutes', $1, $2, 'module_event', 'demo', 'system',
+       'demo:project:export', 'demo::Project', 'p-42', 'demo-worker', $3::jsonb)`,
+    [org, app, JSON.stringify({ rows: 7 })],
+  );
+  await page.goto("/admin/audit");
+  await page.getByLabel("Kind").selectOption({ label: "Module events" });
+  await expect(page).toHaveURL(/kind=module_event/);
+  const row = page.getByRole("row", { name: /demo:project:export/ });
+  await expect(row).toContainText("Module event");
+  await expect(page.getByRole("row", { name: /Launch team/ })).toHaveCount(0);
+  await row.getByRole("button", { name: "View" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText("Module");
+  await expect(sheet).toContainText("demo");
+  await expect(sheet).toContainText('"rows": 7');
+
+  // A module chosen in the address shows the Module filter, even when no installed module declares events.
+  await page.goto("/admin/audit?module=demo");
+  await expect(page.getByLabel("Module", { exact: true })).toHaveValue("demo");
+  await expect(page.getByRole("row", { name: /demo:project:export/ })).toBeVisible();
 });

@@ -36,9 +36,11 @@ export { type SwitchOrgResult, switchOrg } from "./auth/orgs";
 export { getEnabledProviders, type SocialProviderId } from "./auth/social";
 export {
   type Access,
+  type AuditRecorder,
   authorizeRequest,
   type Capabilities,
   getAccess,
+  type ModuleEvent,
   paginateAuthorized,
   type RequestScope,
   requireAccess,
@@ -70,6 +72,7 @@ export {
   savePermissionSet,
   updateRole,
 } from "./authz/admin-sets";
+export { AuditWriteError } from "./authz/audit";
 export { type CorePlatformAuthz, type CorePlatformAuthzOptions, createCorePlatformAuthz } from "./authz/create-authz";
 export {
   type ActionDeclaration,
@@ -77,10 +80,12 @@ export {
   type AttributeDeclaration,
   type BuiltInRoleDeclaration,
   defineModuleAuthorization,
+  type EventDeclaration,
   type ModuleAuthorization,
   type ResourceRef,
   type ResourceTypeDeclaration,
 } from "./authz/declarations";
+export { EventRefusedError } from "./authz/events";
 export { type EffectivePermissions, type Explanation, effectivePermissions, simulate } from "./authz/explain";
 export { type AuthorizationCase, authorizationMatrix } from "./authz/matrix";
 export type { GuardrailSettings, PermissionRule } from "./authz/rules";

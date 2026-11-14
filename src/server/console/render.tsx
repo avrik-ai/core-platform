@@ -51,6 +51,7 @@ import {
 } from "../../ui/index";
 import { requireSession, resolveSessionIdentity } from "../auth/identity";
 import { getEnabledProviders } from "../auth/social";
+import { bindAccess } from "../authz/access";
 import { accentForeground } from "../directory/accent";
 import { directoryInternalsOf } from "../directory/internals";
 import { getPreferences } from "../directory/me";
@@ -414,7 +415,7 @@ async function renderAllowed(
         route.module,
         <Page
           context={{
-            access,
+            access: bindAccess(access, route.module.id),
             org,
             module: route.module.id,
             href: (path) => `/${org.slug}/admin/m/${route.module.id}/${path}`,
@@ -448,7 +449,7 @@ async function renderAllowed(
           {tabs}
           <Dashboard
             context={{
-              access,
+              access: bindAccess(access, route.module.id),
               org,
               app,
               module: route.module.id,
@@ -487,7 +488,7 @@ async function renderAllowed(
       if (!app) return notFound();
       const Page = (await route.page.load()).default;
       const context = {
-        access,
+        access: bindAccess(access, route.module.id),
         org,
         app,
         module: route.module.id,
@@ -576,7 +577,13 @@ export async function renderPageMetadata(internals: ConsoleInternals, params: Pa
       const base = `/${org.slug}/${app.slug}/${route.module.id}`;
       try {
         title = await loader({
-          context: { access, org, app, module: route.module.id, href: (path) => `${base}/${path}` },
+          context: {
+            access: bindAccess(access, route.module.id),
+            org,
+            app,
+            module: route.module.id,
+            href: (path) => `${base}/${path}`,
+          },
           params: route.params,
           searchParams: {},
         });

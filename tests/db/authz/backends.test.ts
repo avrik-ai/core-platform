@@ -8,6 +8,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createServiceAccountKey } from "../../../src/server/auth/admin.ts";
 import { createBackendCredential, revokeBackendCredential } from "../../../src/server/authz/backend-credentials.ts";
 import { authzInternalsOf } from "../../../src/server/authz/internals.ts";
+import { definitionView } from "../../../src/server/authz/routes.ts";
+import { demoModule } from "../../auth-app/lib/demo-module.ts";
+import { ledgerModule } from "../../authz/event-scenarios.ts";
 import { apiCall } from "../api/call.ts";
 import { BASE_URL } from "../auth/helpers.ts";
 import { migratedDatabase } from "../helpers.ts";
@@ -48,6 +51,39 @@ describe("backend routes", () => {
     expect(changed.status).toBe(200);
     expect(changed.headers.get("etag")).not.toBe(etag);
     expect((await changed.json()).assignments).toHaveLength(1);
+  });
+
+  it("lists module events, and puts the declarations' fingerprint in the ETag (feature 011)", async () => {
+    const { org } = await world();
+    const first = await call(`/bundles/${org.id}`);
+    const etag = first.headers.get("etag") as string;
+    expect(etag).toMatch(/^"\d+\.\d+\.[0-9a-f]{12}"$/);
+    const bundle = await first.json();
+    expect(bundle.version).toMatch(/^\d+\.\d+$/);
+    expect(bundle.events).toEqual([]);
+
+    // The same database, with a console that declares one more event: a new ETag, so no 304 for the old one.
+    const withEvents = createTestAuthz(database(), { modules: [demoModule, ledgerModule] });
+    const later = await apiCall(withEvents.auth, "GET", `/authz/bundles/${org.id}`, {
+      token: key,
+      headers: { "if-none-match": etag },
+    });
+    expect(later.response.status).toBe(200);
+    expect(later.response.headers.get("etag")).not.toBe(etag);
+    const events = (await later.response.json()).events;
+    expect(events).toContainEqual({ id: "ledger:entry:export", resourceTypes: ["ledger::Entry"] });
+    expect(events).toContainEqual({ id: "ledger:sync:run", resourceTypes: [] });
+    expect(events.map((event: { id: string }) => event.id)).toEqual(
+      [...events.map((event: { id: string }) => event.id)].sort(),
+    );
+
+    const ledger = definitionView(authzInternalsOf(withEvents.authz)).modules.find((module) => module.id === "ledger");
+    expect(ledger?.events).toContainEqual({
+      id: "ledger:entry:export",
+      label: "Entry exported",
+      description: "An entry was exported.",
+      resourceTypes: ["ledger::Entry"],
+    });
   });
 
   it("lists suspended members under disabled.users, with a new ETag", async () => {

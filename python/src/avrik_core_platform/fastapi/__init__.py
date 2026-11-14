@@ -17,7 +17,7 @@ missing resource (constitution Principle II).
 from __future__ import annotations
 
 import inspect
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -30,7 +30,7 @@ except ImportError as error:  # pragma: no cover - depends on what's installed
     ) from error
 
 from ..auth import Claims, Verifier
-from ..authz import Authorizer, Decision, Resource, not_found_body, unauthenticated_body
+from ..authz import Authorizer, Decision, EventResource, Resource, not_found_body, unauthenticated_body
 from ..errors import NotAllowed, Unauthenticated
 
 __all__ = ["CorePlatform"]
@@ -63,6 +63,21 @@ class CorePlatform:
 
     async def filter(self, caller: Claims, action: str, resources: Sequence[Resource]) -> list[bool]:
         return await self.authorizer.filter_async(caller, action, resources)
+
+    async def record_event(
+        self,
+        caller: Claims | None,
+        action: str,
+        *,
+        resource: EventResource | None = None,
+        details: Mapping[str, object] | None = None,
+        org: str | None = None,
+        app: str | None = None,
+    ) -> str:
+        """Records a module event without blocking the event loop, and returns its id. Raises ``EventRefused``."""
+        return await self.authorizer.record_event_async(
+            caller, action, resource=resource, details=details, org=org, app=app
+        )
 
     def requires(self, action: str, resource_of: ResourceOf) -> Callable[..., Awaitable[Claims]]:
         """A dependency factory: the route runs only when the caller may do ``action`` on ``resource_of(request)``."""

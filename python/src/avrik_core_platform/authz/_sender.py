@@ -4,6 +4,11 @@ Every 2 seconds the sender delivers what's waiting, 500 records per request. It 
 sends them without it, so writing records never waits on the network. Records the console refuses by index are set
 aside once each in ``<spool file>.rejected`` and logged, and the rest are delivered; a refusal that names no record,
 like any other failure, is retried. It also delivers, then removes, the files of processes that ended.
+
+Module events (feature 011, research R8) share the spool: each chunk is split by ``kind``, decisions are posted to
+``/authz/decisions`` and events to ``/authz/events``, and each answer's refused indexes are mapped back to the chunk's
+lines. A console that answers 404 for events, one older than the spooled events, has its chunk's event lines set aside,
+so they never hold up decisions.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from typing import cast
 
 import httpx
 
@@ -29,20 +35,35 @@ BATCH = 500
 EVERY = 2.0
 
 
+EVENT_KIND = "module_event"
+NO_EVENTS = "the console doesn't accept module events"
+
+
 class Refused(Exception):
     """The console refused records as invalid: resending them can never succeed. ``problems`` are (index, reason)."""
 
-    def __init__(self, status: int, problems: list[tuple[int, str]]) -> None:
-        super().__init__(f"the console refused decision records: {status} {problems}")
+    def __init__(self, status: int, problems: list[tuple[int, str]], what: str = "decision records") -> None:
+        super().__init__(f"the console refused {what}: {status} {problems}")
         self.problems = problems
+
+
+class NotAccepted(Exception):
+    """The console has no route for these records (404): an older console, which will never take them."""
 
 
 Send = Callable[[list[bytes], float], None]
 
 
 def post_decisions(http: _http.HttpClient, base_url: str, credential: str) -> Send:
-    url = f"{base_url}{_http.API}/authz/decisions"
+    return _post(http, f"{base_url}{_http.API}/authz/decisions", credential, "decision records")
 
+
+def post_events(http: _http.HttpClient, base_url: str, credential: str) -> Send:
+    """Posts module events; raises ``NotAccepted`` for a console without the route."""
+    return _post(http, f"{base_url}{_http.API}/authz/events", credential, "module events", missing=True)
+
+
+def _post(http: _http.HttpClient, url: str, credential: str, what: str, missing: bool = False) -> Send:
     def send(lines: list[bytes], timeout: float) -> None:
         body = b'{"records":[' + b",".join(lines) + b"]}"
         try:
@@ -56,6 +77,8 @@ def post_decisions(http: _http.HttpClient, base_url: str, credential: str) -> Se
             raise ConnectionError(f"the console couldn't be reached: {type(error).__name__}") from None
         if response.status_code == 202:
             return
+        if missing and response.status_code == 404:
+            raise NotAccepted(NO_EVENTS)
         if response.status_code in (400, 422):
             answer = _http.error_body(response)
             if answer.error == "invalid":
@@ -64,17 +87,20 @@ def post_decisions(http: _http.HttpClient, base_url: str, credential: str) -> Se
                     index = problem.get("index")
                     if isinstance(index, int):
                         problems.append((index, str(problem.get("reason") or "")))
-                raise Refused(response.status_code, problems)
+                raise Refused(response.status_code, problems, what)
         detail = response.content[:2048].decode(errors="replace")
-        raise ConnectionError(f"the console couldn't take decision records: {response.status_code} {detail}")
+        raise ConnectionError(f"the console couldn't take {what}: {response.status_code} {detail}")
 
     return send
 
 
 class Sender:
-    def __init__(self, spool: SpoolFile, send: Send, every: float = EVERY) -> None:
+    """``send`` posts decisions, and ``send_events`` module events; without it, ``send`` posts both."""
+
+    def __init__(self, spool: SpoolFile, send: Send, every: float = EVERY, send_events: Send | None = None) -> None:
         self.spool = spool
         self.send = send
+        self.send_events = send_events or send
         self.every = every
         self.stop = threading.Event()
         self.thread = _background.start_thread("sender", self._loop)
@@ -86,7 +112,7 @@ class Sender:
                 self.flush(time.monotonic() + 30)
             except Exception as error:
                 _telemetry.delivery_failed()
-                logger.warning("avrik_core_platform: decision records couldn't be sent yet: %s", error)
+                logger.warning("avrik_core_platform: audit records couldn't be sent yet: %s", error)
             if self.stop.wait(self.every):
                 return
 
@@ -112,29 +138,43 @@ class Sender:
                     spool.aside_seen = set()
 
     def deliver(self, path: str, lines: list[bytes], deadline: float) -> None:
-        """Sends records, setting aside any the console refuses as invalid, so one can't hold up the rest (SC-005)."""
-        valid: list[bytes] = []
+        """Sends records, setting aside any the console refuses as invalid, so one can't hold up the rest (SC-005).
+
+        Decisions go first, then module events; when either fails, the whole chunk is sent again later, and the
+        console stores each id once.
+        """
+        decisions: list[int] = []
+        events: list[int] = []
         broken: dict[int, str] = {}
         for index, line in enumerate(lines):
             try:
-                json.loads(line)
-                valid.append(line)
+                value = json.loads(line)
             except ValueError:
                 # A line that isn't JSON, such as one cut short by a full disk, would refuse the whole request.
                 broken[index] = "the spooled line isn't JSON"
+                continue
+            is_event = isinstance(value, dict) and cast(dict[str, object], value).get("kind") == EVENT_KIND
+            (events if is_event else decisions).append(index)
         if broken:
             self.set_aside(path, lines, broken)
-        lines = valid
-        while lines:
+        self._send(path, lines, decisions, self.send, deadline)
+        try:
+            self._send(path, lines, events, self.send_events, deadline)
+        except NotAccepted:
+            self.set_aside(path, lines, dict.fromkeys(events, NO_EVENTS))
+
+    def _send(self, path: str, lines: list[bytes], positions: list[int], send: Send, deadline: float) -> None:
+        """Sends the lines at ``positions``, setting aside the ones refused by index until the rest are taken."""
+        while positions:
             try:
-                self.send(lines, deadline - time.monotonic())
+                send([lines[position] for position in positions], deadline - time.monotonic())
                 return
             except Refused as refused:
-                bad = {index: reason for index, reason in refused.problems if 0 <= index < len(lines)}
+                bad = {positions[index]: reason for index, reason in refused.problems if 0 <= index < len(positions)}
                 if not bad:
                     raise
                 self.set_aside(path, lines, bad)
-                lines = [line for index, line in enumerate(lines) if index not in bad]
+                positions = [position for position in positions if position not in bad]
 
     def set_aside(self, path: str, lines: list[bytes], reasons: dict[int, str]) -> None:
         """Moves the lines at the given indexes to ``<spool file>.rejected``, once each, and logs why."""
@@ -150,7 +190,7 @@ class Sender:
                 spool.aside += written
                 spool.aside_seen.update(fresh)
         logger.warning(
-            "avrik_core_platform: %d decision records can't be sent and are kept in %s.rejected (first reason: %s)",
+            "avrik_core_platform: %d audit records can't be sent and are kept in %s.rejected (first reason: %s)",
             len(fresh),
             path,
             reasons[min(reasons)],
@@ -193,4 +233,4 @@ class Sender:
         try:
             self.flush(deadline)
         except Exception as error:
-            logger.warning("avrik_core_platform: decision records stay spooled for the next start: %s", error)
+            logger.warning("avrik_core_platform: audit records stay spooled for the next start: %s", error)

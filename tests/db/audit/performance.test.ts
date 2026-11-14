@@ -47,22 +47,22 @@ describe("audit log first page at volume (SC-004)", () => {
     appId = apps[0] as string;
     actorId = "00000000-0000-7000-9000-000000000003";
     // One statement over 30 days: org n % 3; its 3 Apps or none; 200 people; every 10th record a list page of 10
-    // items; every 7th a deny.
+    // items; every 7th a deny; every 20th a module event (feature 011).
     await database().query(
       `insert into core_platform.audit_log
          (id, at, org_id, app_id, kind, actor_type, actor_id, actor_label, action, resource_type, resource_id, decision,
-          source, details)
+          source, details, module)
        select
          gen_random_uuid(),
          now() - ((n::float / $1::int) * interval '30 days'),
          ($2::uuid[])[1 + n % 3],
          case when (n / 3) % 4 = 3 then null else ($3::uuid[])[1 + (n % 3) * 3 + (n / 3) % 4] end,
          case when n % 10 = 0 or n % 10 between 1 and 6 then 'authorization'
-              when n % 10 in (7, 8) then 'admin_change' else 'authentication' end,
+              when n % 10 in (7, 8) then 'admin_change' when n % 20 = 9 then 'module_event' else 'authentication' end,
          'user',
          ('00000000-0000-7000-9000-' || lpad((n % 200)::text, 12, '0'))::uuid,
          'person' || (n % 200) || '@example.com',
-         ($4::text[])[1 + n % 8],
+         case when n % 20 = 9 then 'notes:note:export' else ($4::text[])[1 + n % 8] end,
          case when n % 10 = 0 then null else 'demo::Project' end,
          case when n % 10 = 0 then null else 'p-' || (n % 5000) end,
          case when n % 10 between 0 and 6 then (case when n % 7 = 0 then 'deny' else 'allow' end) end,
@@ -71,7 +71,8 @@ describe("audit log first page at volume (SC-004)", () => {
            select jsonb_agg(jsonb_build_object('action', 'demo:project:read', 'resourceType', 'demo::Project',
              'resourceId', 'p-' || ((n + k * 37) % 5000), 'allowed', (n + k) % 9 <> 0, 'policies', '[]'::jsonb))
            from generate_series(0, 9) as k))
-         else '{"via":"session"}'::jsonb end
+         else '{"via":"session"}'::jsonb end,
+         case when n % 20 = 9 then 'notes' end
        from generate_series(1, $1::int) as n`,
       [ROWS, orgs.map((world) => String(world.org.id)), apps, ACTIONS],
     );
@@ -104,6 +105,8 @@ describe("audit log first page at volume (SC-004)", () => {
     ["decision", () => ({ decision: "deny" })],
     ["App", () => ({ appId })],
     ["source", () => ({ source: "cli" })],
+    ["module (feature 011, SC-005)", () => ({ module: "notes" })],
+    ["module and action (feature 011, SC-005)", () => ({ module: "notes", action: "notes:note:export" })],
   ];
 
   it.each(single)("shows the first page filtered by %s in under 1 second (p95)", async (label, filters) => {

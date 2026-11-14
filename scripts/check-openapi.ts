@@ -3,6 +3,10 @@
  * compares main's src/api/openapi.json with this one using oasdiff, in its pinned image, so nothing is installed.
  * Additions pass. When main has no document yet, there's nothing to break.
  *
+ * A response enum that gains a value is reported as a warning, not an error, the way check-public-api.ts lists a
+ * widened union: the value is new data clients may now see (feature 011's `module_event` audit kind), for reviewers to
+ * judge. Removing or renaming a value stays an error.
+ *
  * History comes from CORE_PLATFORM_GIT_DIR when it's set, because `pnpm ci:local` checks a copy with no history.
  *
  * Usage: node scripts/check-openapi.ts
@@ -20,12 +24,16 @@ const root = resolve(import.meta.dirname, "..");
 
 export type Breaking = { breaking: boolean; output: string };
 
+/** oasdiff checks whose severity this project sets itself, as oasdiff's `--severity-levels` file reads them. */
+export const SEVERITY_LEVELS = ["response-property-enum-value-added warn"];
+
 /** Runs oasdiff's breaking-change check on two documents, read-only, as the caller's user. */
 export function compareDocuments(base: string, current: string): Breaking {
   const folder = mkdtempSync(join(tmpdir(), "core-platform-openapi-"));
   try {
     writeFileSync(join(folder, "base.json"), base);
     writeFileSync(join(folder, "current.json"), current);
+    writeFileSync(join(folder, "severity-levels.txt"), `${SEVERITY_LEVELS.join("\n")}\n`);
     const user = typeof process.getuid === "function" ? [`--user`, `${process.getuid()}:${process.getgid?.()}`] : [];
     const result = spawnSync(
       "docker",
@@ -41,6 +49,8 @@ export function compareDocuments(base: string, current: string): Breaking {
         "breaking",
         "--fail-on",
         "ERR",
+        "--severity-levels",
+        "severity-levels.txt",
         "base.json",
         "current.json",
       ],
@@ -75,7 +85,13 @@ function main() {
     console.log("check-openapi: main has no API document yet, so nothing can break");
     return;
   }
-  const problem = verdict(compareDocuments(base, readFileSync(resolve(root, DOCUMENT), "utf8")), pendingBump());
+  const result = compareDocuments(base, readFileSync(resolve(root, DOCUMENT), "utf8"));
+  const problem = verdict(result, pendingBump());
+  if (!problem && /\bwarning\b/.test(result.output) && !/\b0 warning\b/.test(result.output)) {
+    console.log(
+      `check-openapi: changes for reviewers to judge, such as a new value in a response enum:\n${result.output}`,
+    );
+  }
   if (problem) {
     console.error(`check-openapi: ${problem}`);
     process.exit(1);

@@ -8,6 +8,7 @@ import { type AuditInternals, auditInternalsOf } from "../../../src/server/audit
 import { CorePlatformAdminError, createPersonalToken } from "../../../src/server/auth/admin.ts";
 import { internalsOf } from "../../../src/server/auth/internals.ts";
 import type { Access } from "../../../src/server/authz/access.ts";
+import type { ModuleAuthorization } from "../../../src/server/authz/declarations.ts";
 import { BASE_URL } from "../auth/helpers.ts";
 import { asUser, builtInRole, createTestDirectory, type TestDirectory, worlds } from "../directory/helpers.ts";
 import type { TestDatabase } from "../helpers.ts";
@@ -19,8 +20,8 @@ export const DAY = 24 * HOUR;
 
 export type TestAudit = TestDirectory & { audit: CorePlatformAudit; internals: AuditInternals };
 
-export function createTestAudit(database: TestDatabase): TestAudit {
-  const setup = createTestDirectory(database);
+export function createTestAudit(database: TestDatabase, modules: ModuleAuthorization[] = []): TestAudit {
+  const setup = createTestDirectory(database, {}, {}, modules);
   const audit = createCorePlatformAudit(setup.directory);
   return { ...setup, audit, internals: auditInternalsOf(audit) };
 }
@@ -46,7 +47,9 @@ export type SeedRow = {
   at?: Date;
   org?: unknown;
   app?: unknown;
-  kind?: "authorization" | "admin_change" | "authentication";
+  kind?: "authorization" | "admin_change" | "authentication" | "module_event";
+  /** Feature 011: required for module events. */
+  module?: string;
   actorType?: "user" | "service_account" | "system";
   actorId?: unknown;
   actorLabel?: string | null;
@@ -69,8 +72,8 @@ export async function seed(database: () => TestDatabase, rows: SeedRow[]): Promi
     await database().query(
       `insert into core_platform.audit_log
          (id, at, org_id, app_id, kind, actor_type, actor_id, actor_label, action, resource_type, resource_id, decision,
-          determining_policies, source, details)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+          determining_policies, source, details, module)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
       [
         id,
         row.at ?? new Date(Date.now() - 2 * HOUR),
@@ -87,6 +90,7 @@ export async function seed(database: () => TestDatabase, rows: SeedRow[]): Promi
         JSON.stringify(row.policies ?? []),
         row.source ?? "console",
         JSON.stringify(row.details ?? {}),
+        kind === "module_event" ? (row.module ?? row.action?.split(":")[0] ?? null) : null,
       ],
     );
     ids.push(id);

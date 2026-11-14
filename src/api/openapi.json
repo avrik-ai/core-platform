@@ -1534,7 +1534,8 @@
               "enum": [
                 "authorization",
                 "admin_change",
-                "authentication"
+                "authentication",
+                "module_event"
               ]
             }
           },
@@ -1614,6 +1615,16 @@
               "type": "string",
               "maxLength": 100
             }
+          },
+          {
+            "in": "query",
+            "name": "module",
+            "schema": {
+              "description": "Feature 011: module events recorded by this module, by its id. Other kinds of record never match.",
+              "type": "string",
+              "maxLength": 63
+            },
+            "description": "Feature 011: module events recorded by this module, by its id. Other kinds of record never match."
           },
           {
             "in": "query",
@@ -1847,7 +1858,8 @@
               "enum": [
                 "authorization",
                 "admin_change",
-                "authentication"
+                "authentication",
+                "module_event"
               ]
             }
           },
@@ -1927,6 +1939,16 @@
               "type": "string",
               "maxLength": 100
             }
+          },
+          {
+            "in": "query",
+            "name": "module",
+            "schema": {
+              "description": "Feature 011: module events recorded by this module, by its id. Other kinds of record never match.",
+              "type": "string",
+              "maxLength": 63
+            },
+            "description": "Feature 011: module events recorded by this module, by its id. Other kinds of record never match."
           }
         ],
         "responses": {
@@ -3087,6 +3109,96 @@
           },
           "409": {
             "description": "Error: org_changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error: invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error: internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/authz/events": {
+      "post": {
+        "operationId": "postAuthzEvents",
+        "summary": "Record module events a backend recorded, for the audit log",
+        "description": "Feature 011. All or nothing: one invalid event refuses the batch, and `problems` names each by its index, with the same reasons the Go and Python SDKs give. A resent event (the same id) counts once. Whether the module is on in the App was checked when the event was recorded, so it isn't checked again.",
+        "tags": [
+          "authz"
+        ],
+        "security": [
+          {
+            "backend": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "records": {
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ModuleEventRecord"
+                    }
+                  }
+                },
+                "required": [
+                  "records"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "accepted"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error: unauthenticated",
             "content": {
               "application/json": {
                 "schema": {
@@ -15519,6 +15631,97 @@
           "policies"
         ]
       },
+      "ModuleEventRecord": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "The spool line's own field; ignored.",
+            "type": "string",
+            "const": "module_event"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "description": "A UUIDv7, which makes a resent event count once."
+          },
+          "org": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "app": {
+            "description": "Omitted or null for an org-level event.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "principal": {
+            "description": "Who the backend acted for. Omitted: the backend acted on its own.",
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "service_account"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9-]*:[a-z0-9:-]+$"
+          },
+          "resource": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*::[A-Z][A-Za-z0-9]*$"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "details": {
+            "description": "A JSON object of at most 16,384 bytes in canonical form, 5 levels deep, with no field named like a secret and no value in a credential format."
+          }
+        },
+        "required": [
+          "id",
+          "org",
+          "at",
+          "action"
+        ]
+      },
       "GuardrailSettings": {
         "type": "object",
         "properties": {
@@ -16328,8 +16531,33 @@
             "enum": [
               "authorization",
               "admin_change",
-              "authentication"
+              "authentication",
+              "module_event"
             ]
+          },
+          "module": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "label"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The module that recorded a module event; null for every other kind."
           },
           "actor": {
             "type": "object",
@@ -16454,6 +16682,7 @@
           "id",
           "at",
           "kind",
+          "module",
           "actor",
           "action",
           "actionLabel",
@@ -16480,8 +16709,33 @@
             "enum": [
               "authorization",
               "admin_change",
-              "authentication"
+              "authentication",
+              "module_event"
             ]
+          },
+          "module": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "label"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The module that recorded a module event; null for every other kind."
           },
           "actor": {
             "type": "object",
@@ -16687,6 +16941,7 @@
           "id",
           "at",
           "kind",
+          "module",
           "actor",
           "action",
           "actionLabel",
@@ -17234,6 +17489,29 @@
               ]
             }
           },
+          "events": {
+            "description": "Feature 011: the module events a backend may record, with their Cedar resource types (none: the event is about no resource). A backend refuses any other event.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "resourceTypes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "resourceTypes"
+              ],
+              "additionalProperties": false
+            }
+          },
           "labels": {
             "type": "object",
             "properties": {
@@ -17516,6 +17794,38 @@
                     "additionalProperties": false
                   }
                 },
+                "events": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "resourceTypes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Cedar types; empty for events about no resource."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label",
+                      "description",
+                      "resourceTypes"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Feature 011: the events the module records in the audit log."
+                },
                 "groups": {
                   "type": "array",
                   "items": {
@@ -17549,6 +17859,7 @@
                 "version",
                 "resourceTypes",
                 "actions",
+                "events",
                 "groups"
               ],
               "additionalProperties": false

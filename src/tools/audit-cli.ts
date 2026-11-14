@@ -9,7 +9,12 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
 import type { CorePlatformDatabase } from "../db/migrate";
-import { AUDIT_ACTOR_TYPES, AUDIT_KINDS, AUDIT_RETENTION_DAYS, MAX_AUDIT_EXPORT_ROWS } from "../db/schema/constants";
+import {
+  AUDIT_ACTOR_TYPES,
+  AUDIT_RECORD_KINDS,
+  AUDIT_RETENTION_DAYS,
+  MAX_AUDIT_EXPORT_ROWS,
+} from "../db/schema/constants";
 import { orgs } from "../db/schema/identity";
 import { RETENTION_BATCH } from "../server/audit/create-audit";
 import { AuditExportTooLargeError, exportIn } from "../server/audit/export";
@@ -37,6 +42,7 @@ const FILTERS = [
   "decision?",
   "app?",
   "source?",
+  "module?",
 ];
 
 const COMMANDS: Record<string, Spec> = {
@@ -87,8 +93,11 @@ export function parseAuditArgs(
   if (name !== "audit retention run" && Boolean(options.org) === flags.has("installation")) {
     return { error: "Pass exactly one of --org and --installation" };
   }
-  if (options.kind && !(AUDIT_KINDS as readonly string[]).includes(options.kind)) {
-    return { error: `--kind must be one of ${AUDIT_KINDS.join(", ")}` };
+  if (options.kind && !(AUDIT_RECORD_KINDS as readonly string[]).includes(options.kind)) {
+    return { error: `--kind must be one of ${AUDIT_RECORD_KINDS.join(", ")}` };
+  }
+  if (options.module && !/^[a-z][a-z0-9-]{0,62}$/.test(options.module)) {
+    return { error: "--module must be a module id, such as notes" };
   }
   if (options["actor-type"] && !(AUDIT_ACTOR_TYPES as readonly string[]).includes(options["actor-type"])) {
     return { error: `--actor-type must be one of ${AUDIT_ACTOR_TYPES.join(", ")}` };
@@ -147,6 +156,7 @@ function filtersOf(options: Record<string, string>): AuditFilters {
     decision: options.decision as AuditFilters["decision"],
     appId: options.app,
     source: options.source,
+    module: options.module,
   };
 }
 
@@ -176,7 +186,7 @@ async function run(command: AuditCommand, db: CorePlatformDatabase, context: Aud
       context.log(
         [
           record.at,
-          record.kind,
+          record.module ? `${record.kind}:${record.module.id}` : record.kind,
           `${record.actor.type}:${cell(record.actor.label ?? record.actor.id)}`,
           record.action,
           resource,

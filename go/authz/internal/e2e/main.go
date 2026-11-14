@@ -3,7 +3,13 @@
 //
 // With -adopt <dir>, it instead delivers the spool files other processes left in dir, as a Go backend sharing a
 // spool folder with Python ones would, to a console of its own that only counts records, and prints their ids
-// (python/tests/test_go_interop.py, feature 010 task T038).
+// (python/tests/test_go_interop.py, feature 010 task T038). Decision ids are in "ids", module event ids in "eventIds".
+//
+// With -event, it records module events (feature 011 task T031): one from the flags, -count times, or, with -stdin,
+// one per JSON line read from stdin. It prints each event's id or refusal, then sends the spool and stops.
+//
+// With -write-events-sample <file>, it writes a spool file of module event lines and a decision line, with fixed ids
+// and times, for python/tests/data/go-events-sample.spool.
 package main
 
 import (
@@ -42,9 +48,33 @@ func main() {
 	measure := flag.Int("measure", 200, "checks to time")
 	spool := flag.String("spool", "", "spool directory")
 	adopt := flag.String("adopt", "", "deliver the leftover spool files in this directory, then exit")
+	event := flag.Bool("event", false, "record module events, then exit")
+	sample := flag.String("write-events-sample", "", "write a sample spool file of module events to this path, then exit")
+	var opts eventFlags
+	flag.StringVar(&opts.token, "token", "", "with -event: the caller's access token, verified against -issuer; without it and -user, there's no caller")
+	flag.StringVar(&opts.issuer, "issuer", "", "with -event: the token issuer; default -base")
+	flag.StringVar(&opts.subjectType, "subject-type", "user", "with -event and -user: user or service_account")
+	flag.StringVar(&opts.callerApp, "caller-app", "", "with -event and -user: the App the caller's credential is limited to")
+	flag.StringVar(&opts.resourceType, "resource-type", "", "with -event: the resource's Cedar type; none without it")
+	flag.StringVar(&opts.resourceID, "resource-id", "", "with -event: the resource's id")
+	flag.StringVar(&opts.resourceApp, "resource-app", "", "with -event: the resource's App")
+	flag.StringVar(&opts.details, "details", "", "with -event: the details, a JSON object")
+	flag.IntVar(&opts.count, "count", 1, "with -event: how many times to record the event")
+	flag.BoolVar(&opts.stdin, "stdin", false, "with -event: record one event per JSON line on stdin instead, until EOF")
+	flag.Int64Var(&opts.spoolMax, "spool-max", 0, "with -event: the spool limit in bytes")
 	flag.Parse()
 	if *adopt != "" {
 		adoptLeftovers(*adopt)
+		return
+	}
+	if *sample != "" {
+		writeEventsSample(*sample)
+		return
+	}
+	if *event {
+		opts.base, opts.credential, opts.spool, opts.refresh = *base, *credential, *spool, *refresh
+		opts.org, opts.app, opts.user, opts.action = *org, *app, *user, *action
+		recordEvents(opts)
 		return
 	}
 
@@ -93,20 +123,21 @@ func main() {
 // ids once no spool file is left.
 func adoptLeftovers(dir string) {
 	var mu sync.Mutex
-	var ids []string
+	var ids, eventIDs []string
 	console := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Records []struct {
 				ID string `json:"id"`
 			} `json:"records"`
 		}
-		if r.URL.Path != "/api/core-platform/v1/authz/decisions" || json.NewDecoder(r.Body).Decode(&body) != nil {
+		received := map[string]*[]string{"/api/core-platform/v1/authz/decisions": &ids, "/api/core-platform/v1/authz/events": &eventIDs}[r.URL.Path]
+		if received == nil || json.NewDecoder(r.Body).Decode(&body) != nil {
 			http.Error(w, `{"error":"invalid","problems":[]}`, http.StatusUnprocessableEntity)
 			return
 		}
 		mu.Lock()
 		for _, record := range body.Records {
-			ids = append(ids, record.ID)
+			*received = append(*received, record.ID)
 		}
 		mu.Unlock()
 		w.WriteHeader(http.StatusAccepted)
@@ -131,5 +162,8 @@ func adoptLeftovers(dir string) {
 	_ = a.Close(context.Background())
 	mu.Lock()
 	defer mu.Unlock()
-	emit(map[string]any{"phase": "adopted", "ids": ids})
+	if eventIDs == nil {
+		eventIDs = []string{}
+	}
+	emit(map[string]any{"phase": "adopted", "ids": ids, "eventIds": eventIDs})
 }

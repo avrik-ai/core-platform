@@ -316,9 +316,12 @@ export function AuditLogScreen(props: AuditLogScreenProps = {}) {
     !view?.actorType ||
     view.actorType === "system" ||
     people.some((principal) => principal.type === view.actorType && principal.id === view.actorId);
-  const actions = (definition.data?.modules ?? []).flatMap((module) =>
-    module.actions.map((action) => ({ id: action.id, label: `${module.label}: ${action.label}` })),
-  );
+  const actions = (definition.data?.modules ?? []).flatMap((module) => [
+    ...module.actions.map((action) => ({ id: action.id, label: `${module.label}: ${action.label}` })),
+    ...(module.events ?? []).map((event) => ({ id: event.id, label: `${module.label}: ${event.label}` })),
+  ]);
+  // Feature 011: modules that record events, for the Module filter. Shown only when one does, or one is chosen.
+  const eventModules = (definition.data?.modules ?? []).filter((module) => (module.events ?? []).length > 0);
   const types = (definition.data?.modules ?? []).flatMap((module) =>
     module.resourceTypes.map((type) => ({ id: type.cedarType, label: `${module.label}: ${type.label}` })),
   );
@@ -327,6 +330,7 @@ export function AuditLogScreen(props: AuditLogScreenProps = {}) {
       (view.from ||
         view.to ||
         view.kind ||
+        view.module ||
         view.decision ||
         view.app ||
         view.actorType ||
@@ -398,8 +402,29 @@ export function AuditLogScreen(props: AuditLogScreenProps = {}) {
                 <NativeSelectOption value="authorization">Decisions</NativeSelectOption>
                 <NativeSelectOption value="admin_change">Admin changes</NativeSelectOption>
                 <NativeSelectOption value="authentication">Sign-ins</NativeSelectOption>
+                <NativeSelectOption value="module_event">Module events</NativeSelectOption>
               </NativeSelect>
             </Labelled>
+            {eventModules.length > 0 || view.module ? (
+              <Labelled id="audit-module" label="Module">
+                <NativeSelect
+                  id="audit-module"
+                  size="sm"
+                  value={view.module}
+                  onChange={(e) => update({ module: e.target.value })}
+                >
+                  <NativeSelectOption value="">Every module</NativeSelectOption>
+                  {view.module && !eventModules.some((module) => module.id === view.module) ? (
+                    <NativeSelectOption value={view.module}>{view.module}</NativeSelectOption>
+                  ) : null}
+                  {eventModules.map((module) => (
+                    <NativeSelectOption key={module.id} value={module.id}>
+                      {module.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Labelled>
+            ) : null}
             <Labelled id="audit-decision" label="Decision">
               <NativeSelect
                 id="audit-decision"

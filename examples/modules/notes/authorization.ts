@@ -50,6 +50,14 @@ export const notesAuthorization = defineModuleAuthorization({
       level: "admin",
     },
   },
+  // Feature 011: what the module records in the audit log, beside the decisions the platform records for it.
+  events: {
+    "notes:note:export": {
+      label: "Note exported",
+      description: "A note's text was downloaded.",
+      resourceType: "Note",
+    },
+  },
   groups: {
     "notes:read-all": {
       label: "Read everything",

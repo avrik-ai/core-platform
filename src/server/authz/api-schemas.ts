@@ -57,6 +57,18 @@ export const definitionSchema = z
             level: z.enum(["read", "write", "admin", "owner"]),
           }),
         ),
+        events: z
+          .array(
+            z.strictObject({
+              id: z.string(),
+              label: z.string(),
+              description: z.string(),
+              resourceTypes: z
+                .array(z.string())
+                .meta({ description: "Cedar types; empty for events about no resource." }),
+            }),
+          )
+          .meta({ description: "Feature 011: the events the module records in the audit log." }),
         groups: z.array(
           z.strictObject({
             id: z.string(),
@@ -364,6 +376,13 @@ export const bundleSchema = z
         description:
           "Each module resource type's scope. A backend refuses an unlisted type, an `app` resource without its App, and an action on a type it doesn't apply to.",
       }),
+    events: z
+      .array(z.strictObject({ id: z.string(), resourceTypes: z.array(z.string()) }))
+      .optional()
+      .meta({
+        description:
+          "Feature 011: the module events a backend may record, with their Cedar resource types (none: the event is about no resource). A backend refuses any other event.",
+      }),
     labels: z.strictObject({
       policies: stringRecord(
         z.strictObject({
@@ -425,3 +444,32 @@ export const decisionRecordSchema = z
   .meta({ id: "BackendDecisionRecord" });
 
 export const decisionsBody = z.object({ records: z.array(decisionRecordSchema).min(1).max(500) });
+
+/** One module event a backend recorded (feature 011, specs/011-module-audit-api/contracts/backend-api.md). */
+export const eventRecordSchema = z
+  .object({
+    kind: z.literal("module_event").optional().meta({ description: "The spool line's own field; ignored." }),
+    id: z
+      .string()
+      .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
+      .meta({ description: "A UUIDv7, which makes a resent event count once." }),
+    org: uuid,
+    app: uuid.nullable().optional().meta({ description: "Omitted or null for an org-level event." }),
+    at: iso,
+    principal: z
+      .object({ type: z.enum(["user", "service_account"]), id: uuid })
+      .optional()
+      .meta({ description: "Who the backend acted for. Omitted: the backend acted on its own." }),
+    action: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]*:[a-z0-9:-]+$/)
+      .max(200),
+    resource: resourceShape.optional(),
+    details: z.unknown().optional().meta({
+      description:
+        "A JSON object of at most 16,384 bytes in canonical form, 5 levels deep, with no field named like a secret and no value in a credential format.",
+    }),
+  })
+  .meta({ id: "ModuleEventRecord" });
+
+export const eventsBody = z.object({ records: z.array(eventRecordSchema).min(1).max(500) });

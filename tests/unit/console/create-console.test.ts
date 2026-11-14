@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { ConsoleDeclarationError, defineModule } from "../../../src/platform/module/define-module";
 import { consoleMailer } from "../../../src/server/auth/mailer";
+import type { ModuleAuthorization } from "../../../src/server/authz/declarations";
 import { consoleInternalsOf, createConsole } from "../../../src/server/console/create-console";
 import { buildRouteTable } from "../../../src/server/console/routes";
 import { defineBrand } from "../../../src/ui/brand/define-brand";
@@ -141,5 +142,18 @@ describe("createConsole (feature 007, contracts/console.md)", () => {
       }),
     );
     expect(() => createConsole(options([notes, clash]))).toThrow();
+  });
+
+  it("refuses a module whose events clash with its actions or name another module (feature 011)", () => {
+    const withEvents = (events: ModuleAuthorization["events"]) =>
+      defineModule(fakeModule("tasks", { authorization: authorizationFor("tasks", { events }) }));
+    const event = { label: "Exported", description: "An item was exported.", resourceType: "Item" };
+    expect(() => createConsole(options([notes, withEvents({ "tasks:item:export": event })]))).not.toThrow();
+    expect(() => createConsole(options([notes, withEvents({ "tasks:item:read": event })]))).toThrow(
+      /module "tasks": event "tasks:item:read" has the name of an action or group/,
+    );
+    expect(() => createConsole(options([notes, withEvents({ "notes:item:export": event })]))).toThrow(
+      /module "tasks": event "notes:item:export" must be named/,
+    );
   });
 });

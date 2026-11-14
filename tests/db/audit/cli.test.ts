@@ -133,6 +133,27 @@ describe("audit CLI", () => {
     expect(refused.err).toContain("Narrow the date range");
   });
 
+  it("lists and exports module events by kind and module (feature 011)", async () => {
+    const { org, sales } = await worlds.org();
+    const [event] = await seed(database, [
+      { org: org.id, app: sales.id, kind: "module_event", action: "notes:note:export", source: "notes-worker" },
+      { org: org.id, kind: "module_event", action: "billing:invoice:send" },
+      { org: org.id, kind: "admin_change", action: "platform:org:updated" },
+    ]);
+    const text = await cli(["audit", "list", "--org", String(org.slug), "--kind", "module_event"]);
+    expect(text.out.split("\n")).toHaveLength(2);
+    expect(text.out).toContain("module_event:notes  system:-  notes:note:export");
+    const json = await cli(["audit", "list", "--org", String(org.slug), "--module", "notes", "--json"]);
+    const items = JSON.parse(json.out);
+    expect(items.map((item: { id: string }) => item.id)).toEqual([event]);
+    expect(items[0].module).toEqual({ id: "notes", label: "notes" });
+    const out = join(folder, "events.csv");
+    const exported = await cli(["audit", "export", "--org", String(org.slug), "--module", "billing", "--out", out]);
+    expect(exported.code).toBe(EXIT_CODES.ok);
+    expect(readFileSync(out, "utf8").trim().split("\n")).toHaveLength(2);
+    expect((await cli(["audit", "list", "--org", "a", "--module", "Not A Module"])).code).toBe(EXIT_CODES.usage);
+  });
+
   it("refuses bad usage", async () => {
     expect(isAuditCommand(["audit", "list"])).toBe(true);
     expect(AUDIT_USAGE).toContain("core-platform audit retention run");

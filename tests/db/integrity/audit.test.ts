@@ -33,6 +33,36 @@ describe("audit records", () => {
     expect(await outcome(make.audit({ kind: "admin_change", decision: "allow" }))).toBe(PG.checkViolation);
   });
 
+  it("have a module exactly when they're module events (feature 011)", async () => {
+    const org = { org_id: newId() };
+    expect(await outcome(make.audit({ ...org, kind: "module_event", module: "notes" }))).toBe("ok");
+    expect(await outcome(make.audit({ ...org, kind: "module_event" }))).toBe(PG.checkViolation);
+    expect(await outcome(make.audit({ ...org, kind: "admin_change", module: "notes" }))).toBe(PG.checkViolation);
+    expect(
+      await outcome(
+        make.audit({ ...org, kind: "authorization", decision: "allow", actor_type: "system", module: "notes" }),
+      ),
+    ).toBe(PG.checkViolation);
+    expect(await outcome(make.audit({ ...org, kind: "module_event", module: "notes", decision: "allow" }))).toBe(
+      PG.checkViolation,
+    );
+    expect(await outcome(make.audit({ ...org, kind: "module_event", module: "Notes" }))).toBe(PG.checkViolation);
+    expect(await outcome(make.audit({ ...org, kind: "module_event", module: `m${"x".repeat(63)}` }))).toBe(
+      PG.checkViolation,
+    );
+    expect(await outcome(make.audit({ ...org, kind: "admin_change" }))).toBe("ok");
+  });
+
+  it("keep module events append-only (feature 011, US4)", async () => {
+    const record = await make.audit({ org_id: newId(), kind: "module_event", module: "notes" });
+    expect(
+      await outcome(database().query("update core_platform.audit_log set details = '{}' where id = $1", [record.id])),
+    ).toBe(PG.restrictViolation);
+    expect(await outcome(database().query("delete from core_platform.audit_log where id = $1", [record.id]))).toBe(
+      PG.restrictViolation,
+    );
+  });
+
   it("name the actor unless the system acted", async () => {
     expect(await outcome(make.audit({ actor_type: "user" }))).toBe(PG.checkViolation);
     expect(await outcome(make.audit({ actor_type: "service_account", actor_id: newId() }))).toBe("ok");

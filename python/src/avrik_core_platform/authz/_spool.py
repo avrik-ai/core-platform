@@ -1,5 +1,8 @@
 """The decision spool: each process's durable file of records waiting for delivery (FR-015 to FR-020, research R9).
 
+Module events (feature 011) share the file, its limit and its set-aside file, one line each with
+``"kind":"module_event"``.
+
 Ported from go/authz/audit.go after PR #10, with the same file names, line format and locking, so Go and Python
 processes can share a folder and deliver each other's leftover files:
 
@@ -139,7 +142,11 @@ class SpoolFile:
         self.committer = _background.start_thread("spool", self._commit_loop)
 
     def submit(self, record: DecisionRecord) -> concurrent.futures.Future[None]:
-        pending = _Pending(record.to_json().encode() + b"\n")
+        return self.submit_line(record.to_json().encode() + b"\n")
+
+    def submit_line(self, line: bytes) -> concurrent.futures.Future[None]:
+        """Queues one spool line, ending in its newline: a decision record or a module event (feature 011)."""
+        pending = _Pending(line)
         if self.failed is not None:
             pending.done.set_exception(SpoolError(self.failed))
         elif self.closed:

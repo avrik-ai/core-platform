@@ -7,6 +7,7 @@ import { newId } from "../../../src/db/ids.ts";
 import type { RequestIdentity } from "../../../src/server/auth/identity.ts";
 import type { Mailer, MailMessage } from "../../../src/server/auth/mailer.ts";
 import { type CorePlatformAuthz, createCorePlatformAuthz } from "../../../src/server/authz/create-authz.ts";
+import type { ModuleAuthorization } from "../../../src/server/authz/declarations.ts";
 import {
   type CorePlatformDirectory,
   type CorePlatformDirectoryOptions,
@@ -55,10 +56,12 @@ export function createTestDirectory(
   database: TestDatabase,
   options: CorePlatformDirectoryOptions = {},
   authOptions: { selfSignUp?: boolean } = {},
+  /** More authorization declarations, such as feature 011's test module with events. */
+  extraModules: ModuleAuthorization[] = [],
 ): TestDirectory {
   const mail = failingMailer();
   const { auth } = createTestAuth(database, { mailer: mail, ...authOptions });
-  const authz = createCorePlatformAuthz(auth, { modules: [demoModule, paidModule] });
+  const authz = createCorePlatformAuthz(auth, { modules: [demoModule, paidModule, ...extraModules] });
   const directory = createCorePlatformDirectory(authz, { modules: [demoApp, paidApp], ...options });
   return { directory, authz, mail };
 }

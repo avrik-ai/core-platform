@@ -20,7 +20,7 @@ import { ConsoleDeclarationError, type Loader, type Module } from "../../platfor
 import type { Brand } from "../../ui/brand/define-brand";
 import { type CorePlatformAudit, createCorePlatformAudit } from "../audit/create-audit";
 import { type CorePlatformAuth, type CorePlatformAuthOptions, createCorePlatformAuth } from "../auth/create-auth";
-import { type Access, getAccess } from "../authz/access";
+import { type Access, bindAccess, getAccess } from "../authz/access";
 import { type CorePlatformAuthz, createCorePlatformAuthz } from "../authz/create-authz";
 import type { ModuleAuthorization } from "../authz/declarations";
 import type { AuthzDefinition } from "../authz/schema";
@@ -230,10 +230,12 @@ let running: ConsoleInternals | null = null;
  * The current request's access, for a module's own server actions and route handlers, which can't receive the page's
  * `context.access` (functions aren't serializable) and can't import the product's console. It needs a session in an
  * org, and with `appId`, the access is scoped to that App, where feature 004's loader also applies the module gates.
+ * With `module`, `access.audit` records only that module's events (feature 011), as the access module pages receive.
  */
-export async function consoleAccess(scope: { appId?: string } = {}): Promise<Access> {
+export async function consoleAccess(scope: { appId?: string; module?: string } = {}): Promise<Access> {
   if (!running) throw new Error("consoleAccess: no console has been created in this process.");
-  return getAccess(running.authz, { appId: scope.appId ?? null });
+  const access = await getAccess(running.authz, { appId: scope.appId ?? null });
+  return scope.module ? bindAccess(access, scope.module) : access;
 }
 
 export { consoleInternalsOf } from "./internals";

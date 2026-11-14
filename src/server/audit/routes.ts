@@ -3,7 +3,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { AUDIT_ACTOR_TYPES, AUDIT_KINDS, AUDIT_RETENTION_DAYS } from "../../db/schema/constants";
+import { AUDIT_ACTOR_TYPES, AUDIT_RECORD_KINDS, AUDIT_RETENTION_DAYS } from "../../db/schema/constants";
 import type { RouteApi } from "../api/describe";
 import { errorResponse } from "../api/errors";
 import { limitOf, pageQuery } from "../api/paging";
@@ -98,6 +98,7 @@ function filtersOf(url: URL): AuditFilters {
     decision: optional(url, "decision") as AuditFilters["decision"],
     appId: optional(url, "app"),
     source: optional(url, "source"),
+    module: optional(url, "module"),
   };
 }
 
@@ -110,7 +111,7 @@ const orgQuery = z.object({
 const filterQuery = orgQuery.extend({
   from: z.string().optional().meta({ description: "ISO date and time. Default: 7 days before `to`, or now." }),
   to: z.string().optional().meta({ description: "ISO date and time, exclusive." }),
-  kind: z.enum(AUDIT_KINDS).optional(),
+  kind: z.enum(AUDIT_RECORD_KINDS).optional(),
   actorType: z.enum(AUDIT_ACTOR_TYPES).optional(),
   actorId: z.uuid().optional(),
   action: z.string().max(200).optional(),
@@ -121,6 +122,9 @@ const filterQuery = orgQuery.extend({
   }),
   app: z.uuid().optional().meta({ description: "Records in this App. App-level readers may name only their Apps." }),
   source: z.string().max(100).optional(),
+  module: z.string().max(63).optional().meta({
+    description: "Feature 011: module events recorded by this module, by its id. Other kinds of record never match.",
+  }),
 });
 
 const actor = z.object({
@@ -133,7 +137,11 @@ export const auditRecordSummary = z
   .object({
     id: z.string(),
     at: z.string(),
-    kind: z.enum(AUDIT_KINDS),
+    kind: z.enum(AUDIT_RECORD_KINDS),
+    module: z
+      .object({ id: z.string(), label: z.string() })
+      .nullable()
+      .meta({ description: "The module that recorded a module event; null for every other kind." }),
     actor,
     action: z.string(),
     actionLabel: z.string().nullable(),

@@ -136,3 +136,11 @@ def test_batch_rules() -> None:
     assert replace(BATCH, items=(item, other)).problem() == "every item in a batch must have the batch's resource type"
     empty = DecisionItem("compliance::Policy", "", True)
     assert replace(BATCH, items=(empty,)).problem() == "each item's resource id must be 1 to 200 characters"
+
+
+def test_go_keeps_the_same_sample_in_its_module() -> None:
+    """go/authz tests a copy of the sample, so the module's tests run where it's downloaded on its own."""
+    from fixtures import REPO
+
+    copy = REPO / "go" / "authz" / "testdata" / "decision-spool-sample.spool"
+    assert copy.read_bytes() == (DATA / "go-spool-sample.spool").read_bytes()

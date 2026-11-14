@@ -11,6 +11,60 @@ import { type AuditActor, AuditWriteError, auditFaults } from "../authz/audit";
 
 export const SYSTEM_ACTOR: AuditActor = { type: "system", label: "core-platform" };
 
+/** A module event (feature 011), checked by eventProblem before it's written. */
+export type ModuleEventRow = {
+  id: string;
+  at?: Date;
+  orgId: string;
+  appId: string | null;
+  module: string;
+  actor: AuditActor;
+  action: string;
+  resourceType: string | null;
+  resourceId: string | null;
+  source: string;
+  details: Record<string, unknown>;
+};
+
+/**
+ * Writes module events, failing like feature 004's decision writer. With `ignoreDuplicates`, an id already recorded is
+ * skipped, for events a backend resends (FR-009).
+ */
+export async function recordModuleEvents(
+  db: CorePlatformDatabase,
+  events: ModuleEventRow[],
+  options: { ignoreDuplicates?: boolean } = {},
+) {
+  if (events.length === 0) return;
+  try {
+    if (auditFaults.failNext > 0) {
+      auditFaults.failNext--;
+      throw new Error("Injected audit failure");
+    }
+    const insert = db.insert(auditLog).values(
+      events.map((event) => ({
+        id: event.id,
+        ...(event.at ? { at: event.at } : {}),
+        kind: "module_event" as const,
+        module: event.module,
+        orgId: event.orgId,
+        appId: event.appId,
+        actorType: event.actor.type,
+        actorId: event.actor.type === "system" ? null : event.actor.id,
+        actorLabel: event.actor.label?.slice(0, 320) ?? null,
+        action: event.action,
+        resourceType: event.resourceType,
+        resourceId: event.resourceId,
+        source: event.source,
+        details: event.details,
+      })),
+    );
+    await (options.ignoreDuplicates ? insert.onConflictDoNothing({ target: auditLog.id }) : insert);
+  } catch (error) {
+    throw new AuditWriteError(error);
+  }
+}
+
 /** An admin change, failing like feature 004's decision writer. */
 export async function recordAuditEvent(
   db: CorePlatformDatabase,

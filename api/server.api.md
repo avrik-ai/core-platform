@@ -31,6 +31,7 @@ export type Access = {
     filter<T>(action: string, items: T[], toResource: (item: T) => ResourceRef): Promise<T[]>;
     appsAllowing(action: string): Promise<"all" | string[]>;
     capabilities(actions: string[], at: ResourceRef): Promise<Capabilities>;
+    audit: AuditRecorder;
 };
 
 // @public (undocumented)
@@ -224,6 +225,7 @@ export type AuditFilters = {
     decision?: "allow" | "deny" | undefined;
     appId?: string | undefined;
     source?: string | undefined;
+    module?: string | undefined;
 };
 
 // @public (undocumented)
@@ -254,10 +256,21 @@ export type AuditRecordDetail = AuditRecordSummary & {
 };
 
 // @public (undocumented)
+export type AuditRecorder = {
+    record(event: ModuleEvent): Promise<{
+        id: string;
+    }>;
+};
+
+// @public (undocumented)
 export type AuditRecordSummary = {
     id: string;
     at: string;
     kind: AuditKind;
+    module: {
+        id: string;
+        label: string;
+    } | null;
     actor: {
         type: "user" | "service_account" | "system";
         id: string | null;
@@ -287,6 +300,11 @@ export type AuditRetention = {
 
 // @public (undocumented)
 export type AuditRetentionDays = (typeof AUDIT_RETENTION_DAYS)[number];
+
+// @public (undocumented)
+export class AuditWriteError extends Error {
+    constructor(cause: unknown);
+}
 
 // @public
 export function authenticateRequest(auth: CorePlatformAuth, request: Request): Promise<RequestIdentity | null>;
@@ -626,6 +644,7 @@ export { Console_2 as Console }
 // @public
 export function consoleAccess(scope?: {
     appId?: string;
+    module?: string;
 }): Promise<Access>;
 
 // @public (undocumented)
@@ -956,6 +975,20 @@ export function effectivePermissions(access: Access, input: {
     appId: string | null;
     module?: string;
 }): Promise<EffectivePermissions>;
+
+// @public
+export type EventDeclaration = {
+    label: string;
+    description: string;
+    resourceType?: string | string[];
+};
+
+// @public
+export class EventRefusedError extends Error {
+    constructor(reason: string);
+    // (undocumented)
+    readonly reason: string;
+}
 
 // @public (undocumented)
 export type Explanation = {
@@ -1451,6 +1484,7 @@ export type ModuleAuthorization = {
         actions: string[];
     }>;
     builtInRoles?: Record<string, BuiltInRoleDeclaration>;
+    events?: Record<string, EventDeclaration>;
     describeResource?: (input: {
         orgId: string;
         type: string;
@@ -1459,6 +1493,17 @@ export type ModuleAuthorization = {
     license?: {
         required: true;
     };
+};
+
+// @public
+export type ModuleEvent = {
+    action: string;
+    resource?: {
+        type: string;
+        id: string;
+        appId: string | null;
+    } | undefined;
+    details?: Record<string, unknown> | undefined;
 };
 
 // @public (undocumented)

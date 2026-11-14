@@ -33,7 +33,7 @@ const notebookRef = (notebook: Pick<Notebook, "id" | "appId">): ResourceRef => (
   appId: notebook.appId,
 });
 
-type InApp = Pick<ConsoleContext, "access" | "app">;
+type InApp = Pick<ConsoleContext, "access"> & { app: Pick<ConsoleContext["app"], "id"> };
 
 export async function listNotes(context: InApp): Promise<Note[]> {
   const rows = await notesDb()

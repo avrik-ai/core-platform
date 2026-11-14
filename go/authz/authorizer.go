@@ -143,7 +143,7 @@ func NewAuthorizer(ctx context.Context, opts Options) (*Authorizer, error) {
 	}
 	a.sink = opts.Audit
 	if a.sink == nil {
-		sink, err := newSpoolSink(opts.SpoolDir, opts.SpoolMax, 2*time.Second, postDecisions(a.client, opts.BaseURL, opts.Credential), a.logger)
+		sink, err := newSpoolSink(opts.SpoolDir, opts.SpoolMax, 2*time.Second, postRecords(a.client, opts.BaseURL, opts.Credential), a.logger)
 		if err != nil {
 			return nil, err
 		}

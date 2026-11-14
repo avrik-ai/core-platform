@@ -199,7 +199,7 @@ func newRecordID() (string, error) {
 type spoolSink struct {
 	dir     string
 	max     int64
-	send    func(ctx context.Context, lines [][]byte) error
+	send    sender
 	every   time.Duration
 	logger  *log.Logger
 	file    *os.File
@@ -225,9 +225,31 @@ type pending struct {
 	done chan error
 }
 
+// sender posts lines of one kind to the console: decision lines to /authz/decisions, event lines to /authz/events.
+type sender func(ctx context.Context, kind string, lines [][]byte) error
+
+// The kinds of spooled lines, and the console route each is posted to.
+const (
+	kindDecision = "decision"
+	kindEvent    = "module_event"
+)
+
+// spoolFullError is the spool at its limit. Its reason is the text shared with the Python SDK, which RecordEvent
+// refuses with.
+type spoolFullError struct{ reason string }
+
+func (e *spoolFullError) Error() string { return "authz: " + e.reason }
+
+// notAcceptedError is the console answering 404 for a kind of record: an older console without /authz/events.
+type notAcceptedError struct{ kind string }
+
+func (e *notAcceptedError) Error() string {
+	return fmt.Sprintf("authz: the console doesn't accept %s records", e.kind)
+}
+
 const spoolPrefix = "core-platform-authz-"
 
-func newSpoolSink(dir string, max int64, every time.Duration, send func(context.Context, [][]byte) error, logger *log.Logger) (*spoolSink, error) {
+func newSpoolSink(dir string, max int64, every time.Duration, send sender, logger *log.Logger) (*spoolSink, error) {
 	if dir == "" {
 		dir = os.TempDir()
 	}
@@ -286,7 +308,20 @@ func (s *spoolSink) Record(ctx context.Context, r DecisionRecord) error {
 	if err != nil {
 		return err
 	}
-	p := &pending{line: append(line, '\n'), done: make(chan error, 1)}
+	return s.enqueue(ctx, line)
+}
+
+// RecordEvent appends a module event's line, as Record does a decision's: in the same file, under the same limit.
+func (s *spoolSink) RecordEvent(ctx context.Context, line []byte) error {
+	if s.failed != nil {
+		return s.failed
+	}
+	return s.enqueue(ctx, line)
+}
+
+// enqueue hands a line to the group commit and waits until it's fsynced.
+func (s *spoolSink) enqueue(ctx context.Context, line []byte) error {
+	p := &pending{line: append(append(make([]byte, 0, len(line)+1), line...), '\n'), done: make(chan error, 1)}
 	s.mu.Lock()
 	closed := s.closed
 	s.mu.Unlock()
@@ -333,7 +368,7 @@ func (s *spoolSink) commitLoop() {
 				if s.aside > s.size {
 					reason = fmt.Sprintf("the console refused the records in %s.rejected; review them, then remove the file", s.path)
 				}
-				p.done <- fmt.Errorf("authz: the decision spool is full because %s", reason)
+				p.done <- &spoolFullError{reason: "the decision spool is full because " + reason}
 				continue
 			}
 			if _, werr := s.file.Write(p.line); werr != nil {
@@ -429,22 +464,32 @@ type refusal struct {
 }
 
 func (e *refusedError) Error() string {
-	return fmt.Sprintf("authz: the console refused decision records: %s %v", e.status, e.problems)
+	return fmt.Sprintf("authz: the console refused records: %s %v", e.status, e.problems)
 }
 
 // deliver sends records, setting aside any the console refuses as invalid and sending the rest, so one bad record
-// can't hold up every record after it until the spool fills and every check denies. Records set aside are kept in
-// "<spool file>.rejected" for an operator, never sent again, and count toward the spool's limit. A refusal that names
-// no record, like any other failure, is retried.
+// can't hold up every record after it until the spool fills and every check denies. Decision lines go to
+// /authz/decisions and module event lines to /authz/events, each batch's refusals mapped back to its own lines.
+// Records set aside are kept in "<spool file>.rejected" for an operator, never sent again, and count toward the
+// spool's limit. A refusal that names no record, like any other failure, is retried; so is the whole chunk, whose
+// records the console stores once each by id.
 func (s *spoolSink) deliver(ctx context.Context, spoolPath string, lines [][]byte) error {
 	// A line that isn't JSON, such as one cut short by a full disk, would refuse the whole request.
-	var valid [][]byte
+	var decisions, events [][]byte
 	broken := map[int]string{}
 	for i, line := range lines {
-		if json.Valid(line) {
-			valid = append(valid, line)
-		} else {
+		if !json.Valid(line) {
 			broken[i] = "the spooled line isn't JSON"
+			continue
+		}
+		var head struct {
+			Kind any `json:"kind"`
+		}
+		_ = json.Unmarshal(line, &head) // a line that isn't an object goes as a decision, which the console refuses
+		if head.Kind == kindEvent {
+			events = append(events, line)
+		} else {
+			decisions = append(decisions, line)
 		}
 	}
 	if len(broken) > 0 {
@@ -452,9 +497,26 @@ func (s *spoolSink) deliver(ctx context.Context, spoolPath string, lines [][]byt
 			return err
 		}
 	}
-	lines = valid
+	if err := s.deliverKind(ctx, spoolPath, kindDecision, decisions); err != nil {
+		return err
+	}
+	return s.deliverKind(ctx, spoolPath, kindEvent, events)
+}
+
+// deliverKind sends lines of one kind, setting aside those the console refuses. A console that answers 404 for module
+// events, one older than feature 011 or downgraded while events waited, has them set aside so they never block
+// decisions.
+func (s *spoolSink) deliverKind(ctx context.Context, spoolPath, kind string, lines [][]byte) error {
 	for len(lines) > 0 {
-		err := s.send(ctx, lines)
+		err := s.send(ctx, kind, lines)
+		var missing *notAcceptedError
+		if kind == kindEvent && errors.As(err, &missing) {
+			all := make(map[int]string, len(lines))
+			for i := range lines {
+				all[i] = "the console doesn't accept module events"
+			}
+			return s.setAside(spoolPath, lines, all)
+		}
 		var refused *refusedError
 		if !errors.As(err, &refused) {
 			return err
@@ -512,7 +574,7 @@ func (s *spoolSink) setAside(spoolPath string, lines [][]byte, reasons map[int]s
 		}
 		s.mu.Unlock()
 	}
-	s.logger.Printf("authz: %d decision records can't be sent and are kept in %s.rejected (first reason: %s)", len(fresh), spoolPath, firstReason(reasons))
+	s.logger.Printf("authz: %d records can't be sent and are kept in %s.rejected (first reason: %s)", len(fresh), spoolPath, firstReason(reasons))
 	return nil
 }
 
@@ -623,9 +685,14 @@ func (s *spoolSink) Close(ctx context.Context) error {
 	return err
 }
 
-// postDecisions sends records to the console.
-func postDecisions(client *http.Client, baseURL, credential string) func(context.Context, [][]byte) error {
-	return func(ctx context.Context, lines [][]byte) error {
+// postRecords sends records of one kind to the console: decisions to /authz/decisions, module events to
+// /authz/events. Both take {"records": [...]} with the backend credential and answer alike.
+func postRecords(client *http.Client, baseURL, credential string) sender {
+	return func(ctx context.Context, kind string, lines [][]byte) error {
+		route := "/api/core-platform/v1/authz/decisions"
+		if kind == kindEvent {
+			route = "/api/core-platform/v1/authz/events"
+		}
 		body := bytes.NewBufferString(`{"records":[`)
 		for i, line := range lines {
 			if i > 0 {
@@ -634,7 +701,7 @@ func postDecisions(client *http.Client, baseURL, credential string) func(context
 			body.Write(line)
 		}
 		body.WriteString("]}")
-		request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(baseURL, "/")+"/api/core-platform/v1/authz/decisions", body)
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(baseURL, "/")+route, body)
 		if err != nil {
 			return err
 		}
@@ -649,6 +716,9 @@ func postDecisions(client *http.Client, baseURL, credential string) func(context
 			return nil
 		}
 		detail, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+		if response.StatusCode == http.StatusNotFound && kind == kindEvent {
+			return &notAcceptedError{kind: "module event"}
+		}
 		if response.StatusCode == http.StatusUnprocessableEntity || response.StatusCode == http.StatusBadRequest {
 			var answer struct {
 				Error    string    `json:"error"`
@@ -661,6 +731,6 @@ func postDecisions(client *http.Client, baseURL, credential string) func(context
 		if len(detail) > 2048 {
 			detail = detail[:2048]
 		}
-		return fmt.Errorf("authz: the console couldn't take decision records: %s %s", response.Status, detail)
+		return fmt.Errorf("authz: the console couldn't take %s records: %s %s", kind, response.Status, detail)
 	}
 }
