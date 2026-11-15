@@ -5,8 +5,11 @@ The shared platform layer for Avrik products: Studio, CloudOps, Compliance, Insi
 
 ## Contributing
 
-This project is open source with closed contribution. External pull requests are not accepted. Bug reports
-and requests are welcome through [issues](https://github.com/avrik-ai/core-platform/issues).
+Contributions are welcome: bug reports and requests through [issues](https://github.com/avrik-ai/core-platform/issues),
+and pull requests with a DCO sign-off on every commit. [CONTRIBUTING.md](CONTRIBUTING.md) says how.
+
+core-platform is the open-source edition, under Apache-2.0. Enterprise features, such as enterprise SSO and SCIM, live in
+the separate commercial edition, core-platform-ee, which builds on this package (constitution Principle VI).
 
 ## Testing
 

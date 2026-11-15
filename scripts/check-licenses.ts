@@ -1,14 +1,15 @@
 /**
  * Checks every installed dependency's license against the allow-list, and keeps the dependency section of
  * THIRD_PARTY_NOTICES.md in step with the package's runtime dependencies (feature 008, FR-037, research R19). Also
- * fails when the README stops saying the project doesn't accept external pull requests (constitution Principle VI).
+ * fails when the README stops pointing contributors to CONTRIBUTING.md, or CONTRIBUTING.md stops requiring a DCO
+ * sign-off (constitution 2.0.0, Development Workflow › Contribution).
  *
  * Usage: node scripts/check-licenses.ts [--write]
  */
 
 import { exceptions, licenseAllowed, noticesSection, type PackageLicense, withSection } from "./licenses.ts";
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
@@ -49,8 +50,16 @@ if (expected !== notices) {
 }
 
 const readme = readFileSync(resolve(root, "README.md"), "utf8");
-if (!/External pull requests are not accepted/.test(readme)) {
-  problems.push("README.md must say the project is open source and doesn't accept external pull requests (FR-037)");
+if (!/\(CONTRIBUTING\.md\)/.test(readme)) {
+  problems.push("README.md must link to CONTRIBUTING.md (constitution, Development Workflow › Contribution)");
+}
+const contributing = existsSync(resolve(root, "CONTRIBUTING.md"))
+  ? readFileSync(resolve(root, "CONTRIBUTING.md"), "utf8")
+  : "";
+if (!/Signed-off-by/.test(contributing)) {
+  problems.push(
+    "CONTRIBUTING.md must require a DCO sign-off on every commit (constitution, Development Workflow › Contribution)",
+  );
 }
 
 if (problems.length > 0) {
