@@ -111,6 +111,12 @@ export function RecordSheet(props: {
                 </dd>
                 <dt className="text-muted-foreground">Kind</dt>
                 <dd>{KIND_LABELS[record.kind]}</dd>
+                {record.module ? (
+                  <>
+                    <dt className="text-muted-foreground">Module</dt>
+                    <dd className="break-all">{record.module.label}</dd>
+                  </>
+                ) : null}
                 <dt className="text-muted-foreground">Actor</dt>
                 <dd className="break-all">
                   {`${ACTOR_LABELS[record.actor.type]}: ${actorText(record.actor)}`}

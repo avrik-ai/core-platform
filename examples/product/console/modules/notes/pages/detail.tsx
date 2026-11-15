@@ -13,6 +13,8 @@ export default async function NoteDetailPage({ context, params }: ModulePageProp
   const notebooks = await listNotebooks(context);
   return (
     <NoteDetail
+      appId={note.appId}
+      noteId={note.id}
       title={note.title}
       body={note.body}
       notebook={notebooks.find((notebook) => notebook.id === note.notebookId)?.name ?? ""}

@@ -63,6 +63,16 @@ export type ResourceRef =
       createdBy?: string | null;
     };
 
+/** An event a module records in the audit log (feature 011, specs/011-module-audit-api/contracts/console-api.md). */
+export type EventDeclaration = {
+  /** "Query run": 1 to 100 characters, shown in the audit log. */
+  label: string;
+  /** 1 to 500 characters. */
+  description: string;
+  /** Keys of this module's resourceTypes. Omitted: the event is about no resource. */
+  resourceType?: string | string[];
+};
+
 export type ModuleAuthorization = {
   /** Module id rule, such as "insights". */
   id: string;
@@ -76,6 +86,11 @@ export type ModuleAuthorization = {
   actions: Record<string, ActionDeclaration>;
   groups?: Record<string, { label: string; description: string; actions: string[] }>;
   builtInRoles?: Record<string, BuiltInRoleDeclaration>;
+  /**
+   * Feature 011: the events the module records with `access.audit.record` and the Go and Python SDKs. Keys are named
+   * like actions, "<module>:<noun>:<verb>", and can't repeat an action, group or other event.
+   */
+  events?: Record<string, EventDeclaration>;
   /** Optional: a real resource's location and attributes, for the simulator (research R17). */
   describeResource?: (input: { orgId: string; type: string; id: string }) => Promise<ResourceRef | null>;
   /**

@@ -5,8 +5,8 @@
 import { sql } from "drizzle-orm";
 import { check, index, jsonb, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-import { corePlatform, id, jsonTypeCheck, maxLengthCheck, oneOfCheck } from "./columns";
-import { AUDIT_ACTOR_TYPES, AUDIT_DECISIONS, AUDIT_KINDS } from "./constants";
+import { corePlatform, id, jsonTypeCheck, maxLengthCheck, moduleIdCheck, oneOfCheck } from "./columns";
+import { AUDIT_ACTOR_TYPES, AUDIT_DECISIONS, AUDIT_RECORD_KINDS } from "./constants";
 
 export const auditLog = corePlatform.table(
   "audit_log",
@@ -18,7 +18,9 @@ export const auditLog = corePlatform.table(
     /** NULL means an installation-level record (FR-015a). */
     orgId: uuid("org_id"),
     appId: uuid("app_id"),
-    kind: text("kind", { enum: AUDIT_KINDS }).notNull(),
+    kind: text("kind", { enum: AUDIT_RECORD_KINDS }).notNull(),
+    /** The module that recorded a module event; null for every other kind (feature 011). */
+    module: text("module"),
     actorType: text("actor_type", { enum: AUDIT_ACTOR_TYPES }).notNull(),
     actorId: uuid("actor_id"),
     actorLabel: text("actor_label"),
@@ -31,13 +33,16 @@ export const auditLog = corePlatform.table(
     details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
   },
   (t) => [
-    oneOfCheck("audit_log_kind_allowed", t.kind, AUDIT_KINDS),
+    oneOfCheck("audit_log_kind_allowed", t.kind, AUDIT_RECORD_KINDS),
     oneOfCheck("audit_log_actor_type_allowed", t.actorType, AUDIT_ACTOR_TYPES),
     check("audit_log_decision_allowed", sql`${t.decision} is null or ${t.decision} in ('allow', 'deny')`),
     check(
       "audit_log_decision_matches_kind",
-      sql`(${t.kind} = 'authorization' and ${t.decision} is not null) or (${t.kind} in ('admin_change', 'authentication') and ${t.decision} is null)`,
+      sql`(${t.kind} = 'authorization' and ${t.decision} is not null) or (${t.kind} in ('admin_change', 'authentication', 'module_event') and ${t.decision} is null)`,
     ),
+    check("audit_log_module_matches_kind", sql`(${t.kind} = 'module_event') = (${t.module} is not null)`),
+    maxLengthCheck("audit_log_module_length", t.module, 63, 1),
+    moduleIdCheck("audit_log_module_valid", t.module),
     check("audit_log_app_needs_org", sql`${t.orgId} is not null or ${t.appId} is null`),
     check("audit_log_actor_id_required", sql`${t.actorType} = 'system' or ${t.actorId} is not null`),
     maxLengthCheck("audit_log_actor_label_length", t.actorLabel, 320),
@@ -55,5 +60,9 @@ export const auditLog = corePlatform.table(
     index("audit_log_org_decision_at_idx").on(t.orgId, t.decision, t.at.desc()),
     // App-level readers and the App filter (feature 008, research R10). The GIN index on list-page items is in 0017.
     index("audit_log_org_app_at_idx").on(t.orgId, t.appId, t.at.desc(), t.id.desc()).where(sql`${t.orgId} is not null`),
+    // The module filter (feature 011, research R3). Only module events have a module, so the index starts empty.
+    index("audit_log_org_module_at_idx")
+      .on(t.orgId, t.module, t.at.desc(), t.id.desc())
+      .where(sql`${t.module} is not null`),
   ],
 );

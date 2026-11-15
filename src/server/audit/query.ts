@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
-import { AUDIT_ACTOR_TYPES, AUDIT_KINDS } from "../../db/schema/constants";
+import { AUDIT_ACTOR_TYPES, AUDIT_RECORD_KINDS } from "../../db/schema/constants";
 import { decodeCursor, encodeCursor, invalidMessage, parse } from "../directory/common";
 
 export const READ = "platform:audit:read";
@@ -23,7 +23,7 @@ export const DEFAULT_DAYS = 7;
  */
 export type AuditScope = { kind: "org"; orgId: string; apps: string[] | null } | { kind: "installation" };
 
-export type AuditKind = (typeof AUDIT_KINDS)[number];
+export type AuditKind = (typeof AUDIT_RECORD_KINDS)[number];
 
 export type AuditFilters = {
   /** ISO datetimes; the default is the last 7 days. `to` is exclusive. */
@@ -37,6 +37,8 @@ export type AuditFilters = {
   decision?: "allow" | "deny" | undefined;
   appId?: string | undefined;
   source?: string | undefined;
+  /** Feature 011: module events recorded by this module. Other kinds never match. */
+  module?: string | undefined;
 };
 
 const datetime = z.iso.datetime({ offset: true, message: "Use an ISO date and time, such as 2026-01-31T00:00:00Z." });
@@ -45,7 +47,7 @@ export const filtersInput = z
   .object({
     from: datetime.optional(),
     to: datetime.optional(),
-    kind: z.enum(AUDIT_KINDS).optional(),
+    kind: z.enum(AUDIT_RECORD_KINDS).optional(),
     actor: z
       .object({ type: z.enum(AUDIT_ACTOR_TYPES), id: z.uuid("Choose a person or service account.").optional() })
       .optional(),
@@ -55,6 +57,11 @@ export const filtersInput = z
     decision: z.enum(["allow", "deny"]).optional(),
     appId: z.uuid("Choose an App.").optional(),
     source: z.string().trim().min(1).max(100).optional(),
+    module: z
+      .string()
+      .trim()
+      .regex(/^[a-z][a-z0-9-]{0,62}$/, "Choose a module by its id, such as notes.")
+      .optional(),
   })
   .refine((value) => !value.from || !value.to || Date.parse(value.to) > Date.parse(value.from), {
     message: "The end must be after the start.",
@@ -104,6 +111,7 @@ export function whereOf(scope: AuditScope, filters: ParsedFilters, options: { be
     filters.action ? eq(auditLog.action, filters.action) : undefined,
     filters.appId ? eq(auditLog.appId, filters.appId) : undefined,
     filters.source ? eq(auditLog.source, filters.source) : undefined,
+    filters.module ? eq(auditLog.module, filters.module) : undefined,
     // A resource or decision filter also matches list-page records through their items (research R10), using the
     // GIN index on details -> 'items'.
     pattern
@@ -125,6 +133,7 @@ export const rowColumns = {
   orgId: auditLog.orgId,
   appId: auditLog.appId,
   kind: auditLog.kind,
+  module: auditLog.module,
   actorType: auditLog.actorType,
   actorId: auditLog.actorId,
   actorLabel: auditLog.actorLabel,

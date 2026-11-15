@@ -8,6 +8,7 @@ import "server-only";
 import {
   type ActionLevel,
   type BuiltInRoleDeclaration,
+  type EventDeclaration,
   type ModuleAuthorization,
   PLATFORM_AUTHORIZATION,
   type ResourceTypeDeclaration,
@@ -52,6 +53,16 @@ export type DefinedGroup = {
   resourceType?: string;
 };
 
+/** A declared module event (feature 011). */
+export type DefinedEvent = {
+  id: string;
+  module: string;
+  label: string;
+  description: string;
+  /** Cedar type names, such as "insights::DataSource". Empty: the event is about no resource. */
+  resourceTypes: string[];
+};
+
 export type DefinedModule = {
   id: string;
   version: string;
@@ -66,6 +77,8 @@ export type AuthzDefinition = {
   modules: Map<string, DefinedModule>;
   actions: Map<string, DefinedAction>;
   groups: Map<string, DefinedGroup>;
+  /** Module events by action (feature 011). */
+  events: Map<string, DefinedEvent>;
   /** Every Cedar resource type, "insights::DataSource" → its definition. */
   resourceTypesByCedar: Map<string, DefinedResourceType>;
   /** Cedar's JSON schema form. */
@@ -125,6 +138,7 @@ export function buildDefinition(modules: ModuleAuthorization[]): AuthzDefinition
     modules: new Map(),
     actions: new Map(),
     groups: new Map(),
+    events: new Map(),
     resourceTypesByCedar: new Map(),
     schema: {},
   };
@@ -250,8 +264,55 @@ export function buildDefinition(modules: ModuleAuthorization[]): AuthzDefinition
       }
     }
   }
+  // Events last, so they're checked against every module's actions and groups, whichever module comes first.
+  for (const declaration of declarations) {
+    for (const [eventId, event] of Object.entries(declaration.events ?? {})) {
+      defineEvent(definition, declaration.id, eventId, event);
+    }
+  }
   definition.schema = cedarSchema(definition);
   return definition;
+}
+
+function defineEvent(definition: AuthzDefinition, moduleId: string, eventId: string, event: EventDeclaration) {
+  if (
+    !eventId.startsWith(`${moduleId}:`) ||
+    eventId.endsWith(":*") ||
+    !/^[a-z0-9:-]+$/.test(eventId) ||
+    eventId.length > 200
+  ) {
+    throw new AuthzDeclarationError(
+      moduleId,
+      `event "${eventId}" must be named "${moduleId}:<noun>:<verb>", in at most 200 characters`,
+    );
+  }
+  if (definition.actions.has(eventId) || definition.groups.has(eventId)) {
+    throw new AuthzDeclarationError(moduleId, `event "${eventId}" has the name of an action or group`);
+  }
+  if (definition.events.has(eventId)) {
+    throw new AuthzDeclarationError(moduleId, `event "${eventId}" is declared twice`);
+  }
+  const label = event.label?.trim() ?? "";
+  if (label.length < 1 || label.length > 100) {
+    throw new AuthzDeclarationError(moduleId, `event "${eventId}" needs a label of 1 to 100 characters`);
+  }
+  const description = event.description?.trim() ?? "";
+  if (description.length < 1 || description.length > 500) {
+    throw new AuthzDeclarationError(moduleId, `event "${eventId}" needs a description of 1 to 500 characters`);
+  }
+  const module = definition.modules.get(moduleId) as DefinedModule;
+  const names = event.resourceType === undefined ? [] : [event.resourceType].flat();
+  const resourceTypes = names.map((name) => {
+    const type = module.resourceTypes.get(name);
+    if (!type) {
+      throw new AuthzDeclarationError(
+        moduleId,
+        `event "${eventId}" names resource type "${name}", which isn't declared`,
+      );
+    }
+    return type.cedarType;
+  });
+  definition.events.set(eventId, { id: eventId, module: moduleId, label, description, resourceTypes });
 }
 
 function defineType(moduleId: string, name: string, type: ResourceTypeDeclaration): DefinedResourceType {

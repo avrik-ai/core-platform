@@ -59,10 +59,15 @@ type console struct {
 	fetches   atomic.Int32
 	notModded atomic.Int32
 	records   map[string]json.RawMessage
+	// events are the module events stored, by id; noEvents answers 404 for them, as a console older than feature 011.
+	events      map[string]json.RawMessage
+	noEvents    atomic.Bool
+	refuseEvent func(record map[string]any) string
+	posts       []string // the routes records were posted to, in order
 }
 
 func newConsole(t *testing.T) *console {
-	c := &console{bundle: testBundle(), etag: `"1.1"`, records: map[string]json.RawMessage{}}
+	c := &console{bundle: testBundle(), etag: `"1.1"`, records: map[string]json.RawMessage{}, events: map[string]json.RawMessage{}}
 	c.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer acb_testtest_0123456789abcdef0123456789abcdef" {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -85,7 +90,43 @@ func newConsole(t *testing.T) *console {
 			}
 			w.Header().Set("ETag", c.etag)
 			_ = json.NewEncoder(w).Encode(c.bundle)
+		case strings.HasSuffix(r.URL.Path, "/authz/events"):
+			c.posts = append(c.posts, "events")
+			if c.noEvents.Load() {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			var body struct{ Records []json.RawMessage }
+			raw, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(raw, &body)
+			var problems []map[string]any
+			for i, record := range body.Records {
+				var fields map[string]any
+				_ = json.Unmarshal(record, &fields)
+				reason := ""
+				if _, isDecision := fields["decision"]; isDecision {
+					reason = "a decision isn't a module event"
+				}
+				if reason == "" && c.refuseEvent != nil {
+					reason = c.refuseEvent(fields)
+				}
+				if reason != "" {
+					problems = append(problems, map[string]any{"index": i, "reason": reason})
+				}
+			}
+			if len(problems) > 0 {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid", "message": "Some records aren't valid.", "problems": problems})
+				return
+			}
+			for _, record := range body.Records {
+				var head struct{ ID string }
+				_ = json.Unmarshal(record, &head)
+				c.events[head.ID] = record
+			}
+			w.WriteHeader(http.StatusAccepted)
 		case strings.HasSuffix(r.URL.Path, "/authz/decisions"):
+			c.posts = append(c.posts, "decisions")
 			var body struct{ Records []json.RawMessage }
 			raw, _ := io.ReadAll(r.Body)
 			_ = json.Unmarshal(raw, &body)
@@ -100,6 +141,9 @@ func newConsole(t *testing.T) *console {
 				var fields map[string]any
 				_ = json.Unmarshal(record, &fields)
 				reason := ""
+				if _, isEvent := fields["kind"]; isEvent {
+					reason = "a module event isn't a decision"
+				}
 				resource, _ := fields["resource"].(map[string]any)
 				items, _ := fields["items"].([]any)
 				for _, item := range items {
@@ -137,6 +181,12 @@ func (c *console) recordCount() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return len(c.records)
+}
+
+func (c *console) eventCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.events)
 }
 
 func (c *console) set(bundle Bundle, etag string) {

@@ -54,6 +54,8 @@ const COLUMNS = [
   "Determining rules",
   "Source",
   "Details",
+  // Feature 011, appended so the earlier columns keep their positions.
+  "Module",
 ];
 
 /** The filters as they're recorded with the export: only those given. */
@@ -155,6 +157,7 @@ export async function exportIn(
           reasonText(reasons),
           summary.source,
           JSON.stringify(row.kind === "authorization" ? rest : redactSecrets(rest)),
+          summary.module?.id ?? "",
         ]);
       }
       written += rows.length;

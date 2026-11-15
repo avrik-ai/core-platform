@@ -76,6 +76,27 @@ export function runPython(name: string, args: string[], env: Record<string, stri
     cwd: PYTHON_DIR,
     env: { ...process.env, PYTHONUNBUFFERED: "1", ...env },
   });
+  return programOf(child);
+}
+
+export const GO_DIR = fileURLToPath(new URL("../../go", import.meta.url));
+
+export const hasGo = (() => {
+  try {
+    execFileSync("go", ["version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+/** Runs go/authz/internal/e2e with `args`, read the same way as the Python programs (feature 011). */
+export function runGo(args: string[]): PythonProgram {
+  return programOf(spawn("go", ["run", "./authz/internal/e2e", ...args], { cwd: GO_DIR, env: process.env }));
+}
+
+/** A child process that prints one JSON object per line. */
+function programOf(child: ChildProcessWithoutNullStreams): PythonProgram {
   const lines: Interface = createInterface({ input: child.stdout });
   const queue: Record<string, unknown>[] = [];
   const waiting: ((value: Record<string, unknown>) => void)[] = [];

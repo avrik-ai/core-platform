@@ -161,3 +161,77 @@ describe("module declarations", () => {
     expect(decide(loaded.sliceKey, loaded.policies, loaded.request).allowed).toBe(true);
   });
 });
+
+describe("module event declarations (feature 011)", () => {
+  const event = { label: "Thing exported", description: "A thing was exported.", resourceType: "Thing" };
+  const withEvents = (events: ModuleAuthorization["events"], overrides: Partial<ModuleAuthorization> = {}) =>
+    base({ events, ...overrides });
+
+  it("defines each event with its module, label and Cedar resource types", () => {
+    const definition = buildDefinition([
+      withEvents({
+        "other:thing:export": event,
+        "other:run:start": { label: "Run started", description: "A run started." },
+        "other:thing:share": { ...event, resourceType: ["Thing"] },
+      }),
+    ]);
+    expect(definition.events.get("other:thing:export")).toEqual({
+      id: "other:thing:export",
+      module: "other",
+      label: "Thing exported",
+      description: "A thing was exported.",
+      resourceTypes: ["other::Thing"],
+    });
+    expect(definition.events.get("other:run:start")?.resourceTypes).toEqual([]);
+    expect(definition.events.get("other:thing:share")?.resourceTypes).toEqual(["other::Thing"]);
+    expect(definition.actions.has("other:thing:export")).toBe(false);
+  });
+
+  it("refuses an event outside the module's name, naming the module and the event", () => {
+    for (const name of ["else:thing:export", "other:Thing:export", "other:thing:*", `other:${"x".repeat(200)}`]) {
+      expect(refusal([withEvents({ [name]: event })])).toContain(`module "other": event "${name}" must be named`);
+    }
+  });
+
+  it("refuses an event named like an action, a group or another event", () => {
+    expect(refusal([withEvents({ "other:thing:read": event })])).toContain(
+      'event "other:thing:read" has the name of an action or group',
+    );
+    expect(
+      refusal([
+        withEvents(
+          { "other:all:export": event },
+          { groups: { "other:all:export": { label: "All", description: "All.", actions: [] } } },
+        ),
+      ]),
+    ).toContain('event "other:all:export" has the name of an action or group');
+    // Names carry their module's prefix, so a clash is always within one module; module ids are unique.
+    expect(
+      refusal([withEvents({ "other:thing:export": event }), withEvents({ "other:thing:export": event })]),
+    ).toContain("two modules have this id");
+  });
+
+  it("refuses a label or description that's empty or too long", () => {
+    expect(refusal([withEvents({ "other:thing:export": { ...event, label: " " } })])).toContain(
+      'event "other:thing:export" needs a label of 1 to 100 characters',
+    );
+    expect(refusal([withEvents({ "other:thing:export": { ...event, label: "x".repeat(101) } })])).toContain(
+      "needs a label of 1 to 100 characters",
+    );
+    expect(refusal([withEvents({ "other:thing:export": { ...event, description: "" } })])).toContain(
+      "needs a description of 1 to 500 characters",
+    );
+    expect(refusal([withEvents({ "other:thing:export": { ...event, description: "x".repeat(501) } })])).toContain(
+      "needs a description of 1 to 500 characters",
+    );
+  });
+
+  it("refuses a resource type the module didn't declare, including another module's", () => {
+    expect(refusal([withEvents({ "other:thing:export": { ...event, resourceType: "Missing" } })])).toContain(
+      'event "other:thing:export" names resource type "Missing", which isn\'t declared',
+    );
+    expect(
+      refusal([demoModule, withEvents({ "other:thing:export": { ...event, resourceType: "Project" } })]),
+    ).toContain('names resource type "Project"');
+  });
+});

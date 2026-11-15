@@ -14,6 +14,7 @@ __all__ = [
     "ConsoleUnavailable",
     "CorePlatformError",
     "CredentialRefused",
+    "EventRefused",
     "NotAllowed",
     "RateLimited",
     "Unauthenticated",
@@ -39,6 +40,15 @@ class NotAllowed(CorePlatformError):
         detail = decision.error or decision.refusal or "denied"
         super().__init__(f"not allowed: {detail}")
         self.decision = decision
+
+
+class EventRefused(CorePlatformError):
+    """A module event that can't be recorded (feature 011). ``reason`` is one of the reasons shared with TypeScript
+    and Go (specs/011-module-audit-api/contracts/backend-api.md), or the spool's own when it can't take the event."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"the event was refused: {reason}")
+        self.reason = reason
 
 
 class ConsoleUnavailable(CorePlatformError):

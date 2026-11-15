@@ -18,7 +18,10 @@ export const PERMISSION_SET_KINDS = ["role", "guardrail"] as const;
 export const SYSTEM_POLICY_KEYS = ["org-boundary", "app-limit"] as const;
 export const PRINCIPAL_TYPES = ["user", "team", "service_account"] as const;
 export const SERVICE_ACCOUNT_STATUSES = ["active", "disabled"] as const;
+/** The platform's own record kinds. Unchanged since feature 003; AUDIT_RECORD_KINDS adds module events. */
 export const AUDIT_KINDS = ["authorization", "admin_change", "authentication"] as const;
+/** Every kind of audit record: the platform's, and modules' own events (feature 011). */
+export const AUDIT_RECORD_KINDS = [...AUDIT_KINDS, "module_event"] as const;
 export const AUDIT_ACTOR_TYPES = ["user", "service_account", "system"] as const;
 export const AUDIT_DECISIONS = ["allow", "deny"] as const;
 /** Uploaded pictures (feature 005, research R13). */

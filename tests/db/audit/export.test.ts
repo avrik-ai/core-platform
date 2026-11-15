@@ -35,6 +35,7 @@ const HEADER = [
   "Determining rules",
   "Source",
   "Details",
+  "Module",
 ];
 
 describe("exporting the audit log", () => {
@@ -134,6 +135,33 @@ describe("exporting the audit log", () => {
     expect(text).toContain(`"'@SUM(A1)"`);
     expect(text).toContain(`"'+cmd"`);
     expect(text).not.toMatch(/(^|,)"[=+\-@]/m);
+  });
+
+  it("puts module events' module last, keeps the other columns where they were, and filters by module (feature 011)", async () => {
+    const { org, sales, ownerAccess } = await worlds.org();
+    await seed(database, [
+      {
+        org: org.id,
+        app: sales.id,
+        kind: "module_event",
+        action: "notes:note:export",
+        resourceType: "notes::Note",
+        resourceId: "n-1",
+        details: { length: 12, formula: "=1+1" },
+      },
+      { org: org.id, kind: "admin_change", action: "platform:org:updated" },
+    ]);
+    const all = parseCsv((await readAll((await exportAuditRecords(ownerAccess, pastWeek())).stream)).slice(1));
+    expect(all[0]?.at(-1)).toBe("Module");
+    const event = all.find((row) => row[1] === "module_event") as string[];
+    expect(event[4]).toBe("notes:note:export");
+    expect(JSON.parse(event[11] as string)).toEqual({ formula: "=1+1", length: 12 });
+    expect(event[12]).toBe("notes");
+    expect(all.find((row) => row[1] === "admin_change")?.[12]).toBe("");
+    const onlyNotes = await exportAuditRecords(ownerAccess, { ...pastWeek(), module: "notes" });
+    expect(onlyNotes.count).toBe(1);
+    const kind = await exportAuditRecords(ownerAccess, { ...pastWeek(), kind: "module_event" });
+    expect(parseCsv((await readAll(kind.stream)).slice(1))).toHaveLength(2);
   });
 
   it("records the export with its filters and count before streaming", async () => {

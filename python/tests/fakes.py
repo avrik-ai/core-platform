@@ -66,6 +66,11 @@ def bundle(org: str = ORG, version: str = "1", **changes: Any) -> dict[str, Any]
             {"id": "compliance:rule:read", "parents": [], "level": "read", "appliesTo": ["compliance::Rule"]},
         ],
         "resourceTypes": {"compliance::Policy": "app", "compliance::Rule": "org-or-app"},
+        "events": [
+            {"id": "compliance:policy:publish", "resourceTypes": ["compliance::Policy"]},
+            {"id": "compliance:rule:sync", "resourceTypes": ["compliance::Rule"]},
+            {"id": "compliance:sync:run", "resourceTypes": []},
+        ],
         "labels": {
             "policies": {
                 POLICY: {"kind": "rule", "permissionSetId": SET, "permissionSet": "Policy editors", "rule": "r1"}
@@ -87,6 +92,11 @@ class FakeConsole:
         self.bundle_requests: list[httpx.Request] = []
         self.decision_requests = 0
         self.records: list[dict[str, Any]] = []
+        self.event_requests = 0
+        self.events: list[dict[str, Any]] = []
+        self.events_missing = False  # an older console, without /authz/events: 404
+        self.events_down = False
+        self.refuse_event: Callable[[dict[str, Any]], str | None] = lambda _event: None
         self.delay = 0.0
         self.down = False
         self.decisions_down = False
@@ -131,6 +141,10 @@ class FakeConsole:
             if self.decisions_down or self.down:
                 return httpx.Response(503, json={"error": "unavailable", "message": "down"})
             records = json.loads(request.content)["records"]
+            # The console refuses what isn't a decision record, such as a module event.
+            strays = [{"index": i, "reason": "not a decision"} for i, r in enumerate(records) if "decision" not in r]
+            if strays:
+                return httpx.Response(422, json={"error": "invalid", "message": "bad", "problems": strays})
             if self.refuse_without_index:
                 return httpx.Response(422, json={"error": "invalid", "message": "bad", "problems": []})
             problems = [
@@ -143,6 +157,24 @@ class FakeConsole:
             with self.lock:
                 self.records.extend(records)
             return httpx.Response(202, json={"accepted": len(records)})
+        if path == "/api/core-platform/v1/authz/events":
+            with self.lock:
+                self.event_requests += 1
+            if self.events_missing:
+                return httpx.Response(404, json={"error": "not_found", "message": "Not found."})
+            if self.events_down or self.down:
+                return httpx.Response(503, json={"error": "unavailable", "message": "down"})
+            events = json.loads(request.content)["records"]
+            problems = [
+                {"index": index, "reason": reason}
+                for index, event in enumerate(events)
+                if (reason := self.refuse_event(event)) is not None
+            ]
+            if problems:
+                return httpx.Response(422, json={"error": "invalid", "message": "bad", "problems": problems})
+            with self.lock:
+                self.events.extend(events)
+            return httpx.Response(202, json={"accepted": len(events)})
         return httpx.Response(404)
 
     def http(self) -> httpx.Client:
@@ -156,12 +188,17 @@ class FakeConsole:
         with self.lock:
             return [record["id"] for record in self.records]
 
+    def event_ids(self) -> list[str]:
+        with self.lock:
+            return [event["id"] for event in self.events]
+
 
 class MemorySink:
-    """A durable sink in memory, for tests that don't need the spool."""
+    """A durable sink in memory, for tests that don't need the spool. It takes module events too."""
 
     def __init__(self) -> None:
         self.records: list[Any] = []
+        self.events: list[bytes] = []
         self.fail: Exception | None = None
         self.closed = False
 
@@ -169,6 +206,11 @@ class MemorySink:
         if self.fail is not None:
             raise self.fail
         self.records.append(record)
+
+    def record_event(self, line: bytes) -> None:
+        if self.fail is not None:
+            raise self.fail
+        self.events.append(line)
 
     def close(self, timeout: float) -> None:
         self.closed = True

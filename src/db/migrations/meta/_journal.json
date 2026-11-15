@@ -141,6 +141,13 @@
       "when": 1794447407013,
       "tag": "0019_key-expiry-claims",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794681728938,
+      "tag": "0020_module-events",
+      "breakpoints": true
     }
   ]
 }

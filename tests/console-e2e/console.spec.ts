@@ -18,6 +18,23 @@ test.describe("a console from a brand, a landing page and modules @notes", () =>
     await expect(page).toHaveTitle("Overview · Sales · Example Console");
   });
 
+  test("exports a note, recording the event in the audit log (feature 011)", async ({ page }) => {
+    await signInFast(page, "owner");
+    await page.goto("/demo/sales/notes/notes");
+    await page.getByRole("link", { name: "sales note 1" }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export" }).click();
+    expect((await download).suggestedFilename()).toBe("sales note 1.txt");
+    const [event] = await sql<{ module: string; action: string; actor_label: string; source: string }>(
+      `select module, action, actor_label, source from core_platform.audit_log
+       where kind = 'module_event' and action = 'notes:note:export' order by at desc limit 1`,
+    );
+    expect(event).toMatchObject({ module: "notes", action: "notes:note:export", source: "console" });
+
+    await page.goto("/demo/admin/security/audit?kind=module_event");
+    await expect(page.getByRole("row", { name: /Note exported/ }).first()).toBeVisible();
+  });
+
   test("opens each Notes page, the dashboard tab, the settings tab and the Admin item", async ({ page }) => {
     await signInFast(page, "owner");
     await page.goto("/demo/sales/home");

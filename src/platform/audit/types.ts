@@ -3,13 +3,15 @@
  * and labels. The shapes match AuditRecordSummary and AuditRecordDetail in src/server/audit/records.ts.
  */
 
-export type AuditKind = "authorization" | "admin_change" | "authentication";
+export type AuditKind = "authorization" | "admin_change" | "authentication" | "module_event";
 export type ActorType = "user" | "service_account" | "system";
 
 export type AuditRecord = {
   id: string;
   at: string;
   kind: AuditKind;
+  /** Feature 011: the module that recorded a module event; null for every other kind. */
+  module: { id: string; label: string } | null;
   actor: { type: ActorType; id: string | null; label: string | null };
   action: string;
   actionLabel: string | null;
@@ -36,6 +38,8 @@ export type AuditView = {
   from: string;
   to: string;
   kind: string;
+  /** Feature 011: a module id, for module events. */
+  module: string;
   decision: string;
   app: string;
   actorType: string;
@@ -50,6 +54,7 @@ export const VIEW_KEYS = [
   "from",
   "to",
   "kind",
+  "module",
   "decision",
   "app",
   "actorType",
@@ -121,6 +126,7 @@ export function apiFilters(view: AuditView): Record<string, string | undefined> 
   return {
     ...dates,
     kind: view.kind || undefined,
+    module: view.module || undefined,
     decision: view.decision || undefined,
     app: view.app || undefined,
     actorType: view.actorType || undefined,
@@ -135,6 +141,7 @@ export const KIND_LABELS: Record<AuditKind, string> = {
   authorization: "Decision",
   admin_change: "Admin change",
   authentication: "Sign-in",
+  module_event: "Module event",
 };
 
 export const ACTOR_LABELS: Record<ActorType, string> = {

@@ -1,16 +1,18 @@
 """SC-002: in an org with 500 roles, 2,000 rules and 10,000 assignments, a check under 10 ms and a 100-item filter
-under 50 ms at the 95th percentile (task T029). Run alone in CI: ``pytest -m performance``."""
+under 50 ms at the 95th percentile (task T029); and a module event recorded at most 1.5 times as slowly as a check
+(feature 011). Run alone in CI: ``pytest -m performance``."""
 
 from __future__ import annotations
 
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
-from avrik_core_platform.authz import Authorizer, Resource
+from avrik_core_platform.authz import Authorizer, EventResource, Resource
 from fakes import BASE, CREDENTIAL, MemorySink, claims
 
 pytestmark = pytest.mark.performance
@@ -103,3 +105,37 @@ def test_check_and_filter_latency() -> None:
     print(f"check p95 {p95(singles):.2f} ms; 100-item filter p95 {p95(batches):.2f} ms")
     assert p95(singles) < 10
     assert p95(batches) < 50
+
+
+def test_an_event_records_as_fast_as_a_decision(tmp_path: Path) -> None:
+    """Feature 011: recording a module event costs no more than a check, each made durable in the spool."""
+    subject = ident("subject")
+    body = large_bundle(subject)
+    body["events"] = [{"id": "demo:project:export", "resourceTypes": ["demo::Project"]}]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/authz/bundles/" + ORG):
+            return httpx.Response(200, json=body, headers={"etag": '"perf"'})
+        return httpx.Response(503)  # the spool keeps every record: delivery isn't timed
+
+    caller = claims(subject, ORG)
+    resource = Resource("demo::Project", "p1", APP, {"environment": "sandbox"})
+    event_resource = EventResource("demo::Project", "p1", APP)
+    details = {"rows": 120, "format": "csv", "columns": ["a", "b", "c"]}
+    with Authorizer(
+        BASE, CREDENTIAL, spool_dir=str(tmp_path), http=httpx.Client(transport=httpx.MockTransport(handler))
+    ) as a:
+        assert a.check(caller, "demo:project:read", resource).allowed  # warm: fetch and parse the slice
+        a.record_event(caller, "demo:project:export", resource=event_resource, details=details)
+        decisions: list[float] = []
+        events: list[float] = []
+        for _ in range(300):  # interleaved, so both see the same disk and machine
+            start = time.perf_counter()
+            a.check(caller, "demo:project:read", resource)
+            decisions.append((time.perf_counter() - start) * 1000)
+            start = time.perf_counter()
+            a.record_event(caller, "demo:project:export", resource=event_resource, details=details)
+            events.append((time.perf_counter() - start) * 1000)
+        a.close(timeout=0.1)
+    print(f"decision p95 {p95(decisions):.2f} ms; event p95 {p95(events):.2f} ms")
+    assert p95(events) <= p95(decisions) * 1.5

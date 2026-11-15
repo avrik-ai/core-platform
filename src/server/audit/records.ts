@@ -22,6 +22,7 @@ import type { AuthzDefinition } from "../authz/schema";
 import { summarizeRule } from "../authz/summaries";
 import { notFound, pageSize } from "../directory/common";
 import { holdsOwner } from "../directory/orgs";
+import { sensitiveName } from "./event-rules";
 import {
   type AuditFilters,
   type AuditKind,
@@ -40,6 +41,8 @@ export type AuditRecordSummary = {
   id: string;
   at: string;
   kind: AuditKind;
+  /** Feature 011: the module that recorded a module event; null for every other kind. */
+  module: { id: string; label: string } | null;
   actor: { type: "user" | "service_account" | "system"; id: string | null; label: string | null };
   action: string;
   actionLabel: string | null;
@@ -103,20 +106,6 @@ export async function scopeOf(
   const scope = { kind: "org" as const, orgId, apps: allowed.map((app) => app.id) };
   if (appId !== undefined && !scope.apps.includes(appId)) throw notFound();
   return scope;
-}
-
-const SENSITIVE_ANYWHERE = new Set(["secret", "secrets", "password", "passwords", "passwd", "hash", "credential"]);
-const SENSITIVE_LAST = new Set(["key", "keys", "token", "tokens", "credentials"]);
-
-/** Whether a field's name says it holds key material: `secret`, `apiKey`, `token_hash`, `emailKey`... */
-function sensitiveName(name: string): boolean {
-  const words = name
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
-  if (words.length === 0) return false;
-  return words.some((word) => SENSITIVE_ANYWHERE.has(word)) || SENSITIVE_LAST.has(words.at(-1) as string);
 }
 
 /**
@@ -206,9 +195,10 @@ export function summaryOf(definition: AuthzDefinition, names: Names, row: AuditR
     id: row.id,
     at: row.at.toISOString(),
     kind: row.kind,
+    module: row.module ? { id: row.module, label: definition.modules.get(row.module)?.label ?? row.module } : null,
     actor: { type: row.actorType, id: row.actorId, label: actorLabel },
     action: row.action,
-    actionLabel: definition.actions.get(row.action)?.label ?? null,
+    actionLabel: definition.actions.get(row.action)?.label ?? definition.events.get(row.action)?.label ?? null,
     resource: { type: row.resourceType, id: row.resourceId, label: resourceLabel },
     app: row.appId ? { id: row.appId, name: names.apps.get(row.appId) ?? null } : null,
     decision: row.decision,

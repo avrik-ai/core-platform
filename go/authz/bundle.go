@@ -2,6 +2,7 @@ package authz
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/cedar-policy/cedar-go"
@@ -40,7 +41,17 @@ type Bundle struct {
 	// ResourceTypes is each module resource type's scope, "app" or "org-or-app", by Cedar type. Absent from older
 	// consoles, which then don't have these checks made.
 	ResourceTypes map[string]string `json:"resourceTypes,omitempty"`
-	Labels        BundleLabels      `json:"labels"`
+	// Events are the module events a backend may record (feature 011). Absent from older consoles: every event is
+	// then undeclared and refused.
+	Events []BundleEvent `json:"events,omitempty"`
+	Labels BundleLabels  `json:"labels"`
+}
+
+// BundleEvent is one declared module event and its resource types, as Cedar types; none for an event about no
+// resource.
+type BundleEvent struct {
+	ID            string   `json:"id"`
+	ResourceTypes []string `json:"resourceTypes"`
 }
 
 // BundleGuardrail is one guardrail policy and the Apps it covers: ["all"] or App ids, decoded from "all" or a list.
@@ -145,6 +156,14 @@ type snapshot struct {
 	actionLevels       map[string]string
 	// actionTypes is each declared action's resource types; empty for a bundle from before they were sent.
 	actionTypes map[string]map[string]bool
+	// events is each declared module event (feature 011), by action id.
+	events map[string]declaredEvent
+}
+
+// declaredEvent is a module event: its module, the action's prefix before the first ":", and its resource types.
+type declaredEvent struct {
+	module        string
+	resourceTypes map[string]bool
 }
 
 // licensingTerms is a module's indexed licensing; zero times mean no end, and nil seats mean no seat limit.
@@ -193,6 +212,11 @@ func newSnapshot(bundle *Bundle) (*snapshot, error) {
 		actionLevels:  map[string]string{},
 		actionTypes:   map[string]map[string]bool{},
 		licensing:     make(map[string]licensingTerms, len(bundle.Licensing)),
+		events:        make(map[string]declaredEvent, len(bundle.Events)),
+	}
+	for _, event := range bundle.Events {
+		module, _, _ := strings.Cut(event.ID, ":")
+		s.events[event.ID] = declaredEvent{module: module, resourceTypes: set(event.ResourceTypes)}
 	}
 	refreshAt, err := parseTime(bundle.LicensingRefreshAt, "licensingRefreshAt")
 	if err != nil {

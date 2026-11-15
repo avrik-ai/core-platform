@@ -577,8 +577,11 @@ export const AUDIT_ACTOR_TYPES: readonly ["user", "service_account", "system"];
 // @public (undocumented)
 export const AUDIT_DECISIONS: readonly ["allow", "deny"];
 
-// @public (undocumented)
+// @public
 export const AUDIT_KINDS: readonly ["authorization", "admin_change", "authentication"];
+
+// @public
+export const AUDIT_RECORD_KINDS: readonly ["authorization", "admin_change", "authentication", "module_event"];
 
 // @public (undocumented)
 export const auditLog: PgTableWithColumns<    {
@@ -658,14 +661,31 @@ name: "kind";
 tableName: "audit_log";
 dataType: "string";
 columnType: "PgText";
-data: "authorization" | "admin_change" | "authentication";
+data: "authorization" | "admin_change" | "authentication" | "module_event";
 driverParam: string;
 notNull: true;
 hasDefault: false;
 isPrimaryKey: false;
 isAutoincrement: false;
 hasRuntimeDefault: false;
-enumValues: ["authorization", "admin_change", "authentication"];
+enumValues: ["authorization", "admin_change", "authentication", "module_event"];
+baseColumn: never;
+identity: undefined;
+generated: undefined;
+}, {}, {}>;
+module: PgColumn<    {
+name: "module";
+tableName: "audit_log";
+dataType: "string";
+columnType: "PgText";
+data: string;
+driverParam: string;
+notNull: false;
+hasDefault: false;
+isPrimaryKey: false;
+isAutoincrement: false;
+hasRuntimeDefault: false;
+enumValues: [string, ...string[]];
 baseColumn: never;
 identity: undefined;
 generated: undefined;

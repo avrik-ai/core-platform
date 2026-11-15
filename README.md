@@ -161,8 +161,9 @@ server: `requireAccess()`, `authorizeRequest()` and `getAccess()` protect pages,
 audited. Modules declare their actions with `defineModuleAuthorization()`. The Roles, Permission sets, Policy
 simulator and Effective permissions screens are in `@avrik/core-platform/platform`, and the `go/authz` package makes
 the same decisions in Go backends. The Python SDK, `avrik-core-platform` on PyPI, does the same for Python backends,
-with FastAPI and gRPC integrations ([docs/python.md](docs/python.md)). [docs/authz.md](docs/authz.md) covers setup,
-the builder, the CLI and backends.
+with FastAPI and gRPC integrations ([docs/python.md](docs/python.md)). Modules also record their own events in the
+audit log, such as "Insights ran this query", with `access.audit.record()` in the console and the same call in Go and
+Python. [docs/authz.md](docs/authz.md) covers setup, the builder, module events, the CLI and backends.
 
 
 ## Orgs, users, teams and Apps

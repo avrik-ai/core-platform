@@ -9,6 +9,12 @@
 Decisions come from each org's bundle, fetched with a backend credential and refreshed in the background; the console
 isn't called per check. Every failure denies. Every decision is durably recorded before the check returns, and
 delivered to the console's audit log in the background.
+
+Modules record what they did as module events (feature 011), checked against the same bundle and spooled the same way:
+
+    event_id = authorizer.record_event(claims, "insights:query:run",
+                                       resource=EventResource("insights::DataSource", "ds1", app_id=app),
+                                       details={"rows": 120})
 """
 
 from __future__ import annotations
@@ -19,24 +25,25 @@ import logging
 import tempfile
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from types import TracebackType
-from typing import Protocol, Self, runtime_checkable
+from typing import Protocol, Self, cast, runtime_checkable
 
 import httpx
 
 from .. import _background, _http, _telemetry
 from .._uuid7 import uuid7
 from ..auth import Claims
-from ..errors import NotAllowed
+from ..errors import EventRefused, NotAllowed
 from ._bundle import Snapshot
 from ._bundles import Bundles, Unusable
 from ._decide import Decided, decide
 from ._engine import Outcome
+from ._events import OMITTED, CheckedEvent, EventResource, event_line, event_org, event_problem
 from ._loader import Holding, LoadInput, Located, Principal
-from ._records import DecisionItem, DecisionRecord
-from ._sender import Sender, post_decisions
+from ._records import _UUID, DecisionItem, DecisionRecord
+from ._sender import Sender, post_decisions, post_events
 from ._spool import DEFAULT_MAX, SpoolError, SpoolFile
 from .types import Decision, Reason, Resource
 
@@ -46,6 +53,9 @@ __all__ = [
     "Decision",
     "DecisionItem",
     "DecisionRecord",
+    "EventRefused",
+    "EventResource",
+    "EventSink",
     "Reason",
     "Resource",
     "not_found_body",
@@ -57,6 +67,8 @@ logger = logging.getLogger("avrik_core_platform")
 MAX_FRESHNESS = 60.0
 BATCH = 200
 RECORD_TIMEOUT = 30.0
+NO_EVENT_SINK = "the audit sink doesn't accept events"
+ORG_UNAVAILABLE = "the org isn't available"
 
 
 def not_found_body() -> dict[str, str]:
@@ -74,6 +86,10 @@ class AuditSink(Protocol):
     """A durable store for decision records, in place of the spool (FR-021).
 
     ``record`` must make the record durable before returning, and raise when it can't: the check then denies.
+
+    A sink that also takes module events (feature 011) has the optional ``record_event(line: bytes)`` of
+    ``EventSink``; without it, ``record_event`` refuses with "the audit sink doesn't accept events". It isn't part of
+    this protocol, so sinks written before events keep type-checking.
     """
 
     def record(self, record: DecisionRecord) -> None: ...
@@ -81,13 +97,27 @@ class AuditSink(Protocol):
     def close(self, timeout: float) -> None: ...
 
 
+@runtime_checkable
+class EventSink(Protocol):
+    """The optional part of an ``AuditSink`` that takes module events.
+
+    ``line`` is the spool line, ending in its newline: JSON with ``"kind":"module_event"`` and the fields of
+    ``POST /authz/events``. ``record_event`` must make it durable before returning, and raise when it can't.
+    """
+
+    def record_event(self, line: bytes) -> None: ...
+
+
 class _Spool:
     """The default sink: this process's spool file and sender, started on first use in each process."""
 
-    def __init__(self, directory: str, max_bytes: int, send: object, every: float = 2.0) -> None:
+    def __init__(
+        self, directory: str, max_bytes: int, send: object, every: float = 2.0, send_events: object = None
+    ) -> None:
         self._directory = directory
         self._max = max_bytes
         self._send = send
+        self._send_events = send_events
         self._every = every
         self._lock = threading.Lock()
         self._generation = -1
@@ -119,7 +149,11 @@ class _Spool:
                 # Closed at this process's exit, in a forked worker as in the process that made it.
                 _background.register_close(self)
                 self.file = SpoolFile(self._directory, self._max)
-                self.sender = Sender(self.file, self._send, self._every) if self.file.failed is None else None  # pyright: ignore[reportArgumentType]
+                self.sender = (
+                    Sender(self.file, self._send, self._every, self._send_events)  # pyright: ignore[reportArgumentType]
+                    if self.file.failed is None
+                    else None
+                )
                 _telemetry.watch_spool(self, self.sizes)
             return self.file
 
@@ -132,6 +166,16 @@ class _Spool:
 
     def record(self, record: DecisionRecord) -> None:
         self.submit(record).result(timeout=RECORD_TIMEOUT)
+
+    def submit_line(self, line: bytes) -> concurrent.futures.Future[None]:
+        if self._closed:
+            failed: concurrent.futures.Future[None] = concurrent.futures.Future()
+            failed.set_exception(SpoolError("the decision spool is closed"))
+            return failed
+        return self.current().submit_line(line)
+
+    def record_event(self, line: bytes) -> None:
+        self.submit_line(line).result(timeout=RECORD_TIMEOUT)
 
     def sizes(self) -> tuple[int, int]:
         file = self.file
@@ -187,7 +231,10 @@ class Authorizer:
         self._sink: AuditSink
         if audit is None:
             self._spool = _Spool(
-                spool_dir or tempfile.gettempdir(), spool_max, post_decisions(self._http, self.base_url, credential)
+                spool_dir or tempfile.gettempdir(),
+                spool_max,
+                post_decisions(self._http, self.base_url, credential),
+                send_events=post_events(self._http, self.base_url, credential),
             )
             self._sink = self._spool
         else:
@@ -309,6 +356,129 @@ class Authorizer:
             return list((await self._bundles.snapshot_async(org_id, self._wait)).license_keys)
         except Unusable as unusable:
             raise LookupError(str(unusable)) from None
+
+    # Module events (feature 011, contracts/backend-api.md).
+
+    def record_event(
+        self,
+        caller: Claims | None,
+        action: str,
+        *,
+        resource: EventResource | None = None,
+        details: Mapping[str, object] | None = None,
+        org: str | None = None,
+        app: str | None = None,
+    ) -> str:
+        """Records a module event, and returns its id once it's durable. Raises ``EventRefused`` with the reason.
+
+        ``caller`` is who acted, or None when the backend acted on its own; then ``org`` is required. With a caller,
+        ``org`` defaults to the caller's and must be it. ``app`` places an event about no resource in an App; with a
+        resource, the event's App is the resource's. The checks are the console's, against the org's bundle, and a
+        backend without a fresh enough one refuses.
+        """
+        sink = self._event_sink()
+        event_org_id = self._event_org(caller, org)
+        try:
+            snapshot = self._bundles.snapshot(event_org_id, self._wait)
+        except Unusable:
+            raise EventRefused(ORG_UNAVAILABLE) from None
+        event_id, line = self._event(snapshot, caller, action, resource, details, org, app)
+        if self._spool is not None:
+            try:
+                self._spool.submit_line(line).result(timeout=RECORD_TIMEOUT)
+            except SpoolError as error:
+                raise EventRefused(str(error)) from None
+            except concurrent.futures.TimeoutError:
+                raise EventRefused(f"the event couldn't be written within {RECORD_TIMEOUT:g} s") from None
+        else:
+            assert sink is not None
+            sink.record_event(line)
+        return event_id
+
+    async def record_event_async(
+        self,
+        caller: Claims | None,
+        action: str,
+        *,
+        resource: EventResource | None = None,
+        details: Mapping[str, object] | None = None,
+        org: str | None = None,
+        app: str | None = None,
+    ) -> str:
+        """``record_event`` for async code: waiting for a bundle or the write never blocks the event loop."""
+        sink = self._event_sink()
+        event_org_id = self._event_org(caller, org)
+        try:
+            snapshot = await self._bundles.snapshot_async(event_org_id, self._wait)
+        except Unusable:
+            raise EventRefused(ORG_UNAVAILABLE) from None
+        event_id, line = self._event(snapshot, caller, action, resource, details, org, app)
+        if self._spool is not None:
+            try:
+                await asyncio.wait_for(_background.await_future(self._spool.submit_line(line)), RECORD_TIMEOUT)
+            except SpoolError as error:
+                raise EventRefused(str(error)) from None
+            except TimeoutError:
+                raise EventRefused(f"the event couldn't be written within {RECORD_TIMEOUT:g} s") from None
+        else:
+            assert sink is not None
+            await asyncio.to_thread(sink.record_event, line)
+        return event_id
+
+    def _event_sink(self) -> EventSink | None:
+        """The configured sink that takes events, or None for the spool (which this starts, as a check does)."""
+        if self._spool is not None:
+            self._spool.current()  # start this process's spool and sender, so leftovers are delivered
+            return None
+        if not callable(getattr(self._sink, "record_event", None)):
+            raise EventRefused(NO_EVENT_SINK)
+        return cast(EventSink, self._sink)
+
+    def _event_org(self, caller: Claims | None, org: str | None) -> str:
+        """The event's org, before its bundle is fetched; an org that can't have a bundle isn't available."""
+        if caller is not None and not isinstance(caller, Claims):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise TypeError("caller must be verified Claims or None")
+        reason, event_org_id = event_org(caller.org if caller is not None else None, org)
+        if reason is not None:
+            raise EventRefused(reason)
+        assert event_org_id is not None
+        if not _UUID.match(event_org_id):
+            raise EventRefused(ORG_UNAVAILABLE)
+        return event_org_id
+
+    def _event(
+        self,
+        snapshot: Snapshot,
+        caller: Claims | None,
+        action: str,
+        resource: EventResource | None,
+        details: Mapping[str, object] | None,
+        org: str | None,
+        app: str | None,
+    ) -> tuple[str, bytes]:
+        """Checks the event, and makes its id and spool line."""
+        checked = event_problem(
+            snapshot,
+            caller_org=caller.org if caller is not None else None,
+            credential_app=caller.app if caller is not None else None,
+            org=org,
+            app=app,
+            action=action,
+            resource=resource,
+            details=OMITTED if details is None else details,
+        )
+        if not isinstance(checked, CheckedEvent):
+            raise EventRefused(checked)
+        event_id = uuid7()
+        line = event_line(
+            event_id=event_id,
+            event=checked,
+            at=self._wall(),
+            principal=(caller.subject_type, caller.subject) if caller is not None else None,
+            action=action,
+            resource=resource,
+        )
+        return event_id, line
 
     # Deciding.
 

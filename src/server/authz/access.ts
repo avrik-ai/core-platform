@@ -6,12 +6,15 @@ import "server-only";
 
 import { cache } from "react";
 
+import { newId } from "../../db/ids";
 import { errorResponse, RateLimitedError } from "../api/errors";
+import { recordModuleEvents } from "../audit/write";
 import { authenticateRequest, type RequestIdentity, requireSession, unauthenticated } from "../auth/identity";
 import { type AuditActor, AuditWriteError, BATCH_LIMIT, type DecisionReason, recordDecisions } from "./audit";
 import { syncBuiltIns } from "./builtins";
 import type { ResourceRef } from "./declarations";
 import { decide, loadCedar } from "./engine";
+import { EventRefusedError, eventProblem, eventView } from "./events";
 import type { AuthzInternals } from "./internals";
 import { authzInternalsOf } from "./internals";
 import {
@@ -51,7 +54,30 @@ export type Access = {
   appsAllowing(action: string): Promise<"all" | string[]>;
   /** Yes-or-no decisions for client components (FR-016). One batch audit record. */
   capabilities(actions: string[], at: ResourceRef): Promise<Capabilities>;
+  /** Feature 011: records the module's own events in the audit log. */
+  audit: AuditRecorder;
 };
+
+/** A module event, as module code records it (specs/011-module-audit-api/contracts/console-api.md). */
+export type ModuleEvent = {
+  /** A declared event, such as "insights:query:run". */
+  action: string;
+  /** Omit for an event about no resource. An App-scoped type needs its appId. */
+  resource?: { type: string; id: string; appId: string | null } | undefined;
+  /** A JSON object, at most 16 KB in canonical form. Default {}. */
+  details?: Record<string, unknown> | undefined;
+};
+
+export type AuditRecorder = {
+  /**
+   * Resolves once the event is written. Rejects with EventRefusedError when it can't be recorded, and with
+   * AuditWriteError when the audit log can't be written, so the module can refuse the work.
+   */
+  record(event: ModuleEvent): Promise<{ id: string }>;
+};
+
+/** Which module an Access records events for (feature 011, research R2). Unbound: the action's declaring module. */
+export type AccessBinding = { module?: string | null | undefined };
 
 /** Thrown in development for a mistake in the calling code, such as an undeclared action. Still recorded as a deny. */
 export class AuthzUsageError extends Error {
@@ -276,6 +302,7 @@ export function createAccess(
   identity: RequestIdentity,
   scope: RequestScope = {},
   source = "console",
+  binding: AccessBinding = {},
 ): Access {
   const actor = actorOf(identity);
   const record = async (input: Parameters<typeof recordDecisions>[1][number]) => recordDecisions(internals.db, [input]);
@@ -422,6 +449,48 @@ export function createAccess(
         return [];
       }
     },
+    audit: {
+      async record(event) {
+        const orgId = identity.orgId;
+        if (!orgId) throw new EventRefusedError("the org isn't available");
+        let snapshot: OrgSnapshot;
+        try {
+          await ensureReady(internals);
+          snapshot = await snapshotFor(internals, orgId);
+        } catch {
+          // Fail closed, as checks do: an event that can't be checked isn't recorded.
+          throw new EventRefusedError("the org isn't available");
+        }
+        const checked = eventProblem(internals.definition, eventView(snapshot), {
+          org: orgId,
+          callerOrg: orgId,
+          credentialApp: identity.appId,
+          requestApp: scope.appId ?? null,
+          app: null,
+          boundModule: binding.module ?? null,
+          action: event.action,
+          resource: event.resource,
+          details: event.details,
+        });
+        if ("reason" in checked) throw new EventRefusedError(checked.reason);
+        const id = newId();
+        await recordModuleEvents(internals.db, [
+          {
+            id,
+            orgId,
+            appId: checked.appId,
+            module: checked.module,
+            actor,
+            action: event.action,
+            resourceType: event.resource?.type ?? null,
+            resourceId: event.resource ? String(event.resource.id) : null,
+            source,
+            details: checked.details,
+          },
+        ]);
+        return { id };
+      },
+    },
     async capabilities(actions, at) {
       const unique = [...new Set(actions)].slice(0, BATCH_LIMIT);
       const allowed = await batch(
@@ -437,6 +506,12 @@ export function createAccess(
   };
   accessContexts.set(access, { internals, scope, source, batch });
   return access;
+}
+
+/** The same request's Access, recording events for one module only (feature 011): module pages and actions get one. */
+export function bindAccess(access: Access, module: string): Access {
+  const context = accessContext(access);
+  return createAccess(context.internals, access.identity, context.scope, context.source, { module });
 }
 
 const sessionAccess = cache(async (authz: object, appId: string | null): Promise<Access> => {

@@ -42,6 +42,32 @@ describe("comparePublicApi", () => {
     expect(comparePublicApi(baseline, current, "patch").problems).toHaveLength(1);
   });
 
+  it("lists a line that only adds values to a union as widened, not removed (feature 011)", () => {
+    const current = {
+      ...baseline,
+      reports: { ui: baseline.reports.ui.replace("'sm' | 'lg'", "'sm' | 'lg' | 'xl'") },
+    };
+    const result = comparePublicApi(baseline, current, "minor");
+    expect(result.problems).toEqual([]);
+    expect(result.widened).toEqual(["ui: export type Size = 'sm' | 'lg' | 'xl';"]);
+    expect(result.additions).toEqual([]);
+    const tuple = { ui: 'export const KINDS: readonly ["a", "b"];' };
+    const wider = { ui: 'export const KINDS: readonly ["a", "b", "c"];' };
+    expect(
+      comparePublicApi({ ...baseline, reports: tuple }, { ...baseline, reports: wider }, "minor").problems,
+    ).toEqual([]);
+  });
+
+  it("still fails when a union loses a value or the rest of the line changes", () => {
+    const narrower = { ...baseline, reports: { ui: baseline.reports.ui.replace("'sm' | 'lg'", "'sm'") } };
+    expect(comparePublicApi(baseline, narrower, "minor").problems).toHaveLength(1);
+    const renamed = {
+      ...baseline,
+      reports: { ui: baseline.reports.ui.replace("Size = 'sm' | 'lg'", "Sizes = 'sm' | 'lg' | 'xl'") },
+    };
+    expect(comparePublicApi(baseline, renamed, "minor").problems).toHaveLength(1);
+  });
+
   it("fails when no changeset exists at all", () => {
     const current = { ...baseline, reports: { ui: "" } };
     expect(comparePublicApi(baseline, current, "none").problems).not.toEqual([]);

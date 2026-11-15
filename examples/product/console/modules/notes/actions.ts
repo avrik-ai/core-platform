@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import { consoleAccess } from "@avrik/core-platform/server";
 import { z } from "zod";
 
-import { createNote } from "./data";
+import { createNote, getNote } from "./data";
 
 const input = z.object({
   appId: z.string().uuid(),
@@ -20,6 +20,24 @@ const input = z.object({
   body: z.string().max(10_000).default(""),
   visibility: z.enum(["private", "shared"]).default("shared"),
 });
+
+const exportInput = z.object({ appId: z.string().uuid(), noteId: z.string().uuid() });
+
+/**
+ * Downloads a note's text. Reading it is authorized like the page (not found on deny), and the export is recorded in the
+ * audit log before the text is returned (feature 011): if it can't be recorded, the person gets an error, not the text.
+ */
+export async function exportNoteAction(appId: string, noteId: string): Promise<{ title: string; body: string }> {
+  const data = exportInput.parse({ appId, noteId });
+  const access = await consoleAccess({ appId: data.appId, module: "notes" });
+  const note = await getNote({ access, app: { id: data.appId } }, data.noteId);
+  await access.audit.record({
+    action: "notes:note:export",
+    resource: { type: "notes::Note", id: note.id, appId: note.appId },
+    details: { length: note.body.length },
+  });
+  return { title: note.title, body: note.body };
+}
 
 export async function createNoteAction(formData: FormData): Promise<void> {
   const data = input.parse(Object.fromEntries(formData));

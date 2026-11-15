@@ -115,6 +115,8 @@ export type AuthzBundle = {
    * Absent from older producers.
    */
   resourceTypes?: Record<string, "app" | "org-or-app">;
+  /** Feature 011: the module events backends may record, sorted by id, with their Cedar resource types. */
+  events?: { id: string; resourceTypes: string[] }[];
   labels: {
     policies: Record<string, PolicyLabel>;
     roles: Record<string, string>;
@@ -236,6 +238,13 @@ export function bundleResourceTypes(definition: AuthzDefinition): NonNullable<Au
     if (type.module !== "platform") types[cedarType] = type.scope;
   }
   return types;
+}
+
+/** The module events a definition declares, in bundle form (feature 011). */
+export function bundleEvents(definition: AuthzDefinition): NonNullable<AuthzBundle["events"]> {
+  return [...definition.events.values()]
+    .map((event) => ({ id: event.id, resourceTypes: [...event.resourceTypes].sort() }))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 export type Versions = { org: number; builtins: number; key: string };
@@ -398,6 +407,7 @@ export async function loadBundle(
     },
     actions: bundleActions(definition),
     resourceTypes: bundleResourceTypes(definition),
+    events: bundleEvents(definition),
     labels: { policies: {}, roles: {}, permissionSets: {}, teams: {}, apps: {} },
   };
   for (const row of system) {

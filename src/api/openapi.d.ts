@@ -426,6 +426,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/authz/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record module events a backend recorded, for the audit log
+         * @description Feature 011. All or nothing: one invalid event refuses the batch, and `problems` names each by its index, with the same reasons the Go and Python SDKs give. A resent event (the same id) counts once. Whether the module is on in the App was checked when the event was recorded, so it isn't checked again.
+         */
+        post: operations["postAuthzEvents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/authz/permission-sets": {
         parameters: {
             query?: never;
@@ -2070,6 +2090,35 @@ export interface components {
                 error?: string | null;
             }[];
         };
+        ModuleEventRecord: {
+            /**
+             * @description The spool line's own field; ignored.
+             * @constant
+             */
+            kind?: "module_event";
+            /** @description A UUIDv7, which makes a resent event count once. */
+            id: string;
+            /** Format: uuid */
+            org: string;
+            /** @description Omitted or null for an org-level event. */
+            app?: string | null;
+            /** Format: date-time */
+            at: string;
+            /** @description Who the backend acted for. Omitted: the backend acted on its own. */
+            principal?: {
+                /** @enum {string} */
+                type: "user" | "service_account";
+                /** Format: uuid */
+                id: string;
+            };
+            action: string;
+            resource?: {
+                type: string;
+                id?: string;
+            };
+            /** @description A JSON object of at most 16,384 bytes in canonical form, 5 levels deep, with no field named like a secret and no value in a credential format. */
+            details?: unknown;
+        };
         GuardrailSettings: {
             apps: "all" | string[];
             exemptRoleIds: string[];
@@ -2251,7 +2300,12 @@ export interface components {
             id: string;
             at: string;
             /** @enum {string} */
-            kind: "authorization" | "admin_change" | "authentication";
+            kind: "authorization" | "admin_change" | "authentication" | "module_event";
+            /** @description The module that recorded a module event; null for every other kind. */
+            module: {
+                id: string;
+                label: string;
+            } | null;
             actor: {
                 /** @enum {string} */
                 type: "user" | "service_account" | "system";
@@ -2279,7 +2333,12 @@ export interface components {
             id: string;
             at: string;
             /** @enum {string} */
-            kind: "authorization" | "admin_change" | "authentication";
+            kind: "authorization" | "admin_change" | "authentication" | "module_event";
+            /** @description The module that recorded a module event; null for every other kind. */
+            module: {
+                id: string;
+                label: string;
+            } | null;
             actor: {
                 /** @enum {string} */
                 type: "user" | "service_account" | "system";
@@ -2446,6 +2505,11 @@ export interface components {
             resourceTypes?: {
                 [key: string]: "app" | "org-or-app";
             };
+            /** @description Feature 011: the module events a backend may record, with their Cedar resource types (none: the event is about no resource). A backend refuses any other event. */
+            events?: {
+                id: string;
+                resourceTypes: string[];
+            }[];
             labels: {
                 policies: {
                     [key: string]: {
@@ -2510,6 +2574,14 @@ export interface components {
                     resourceTypes: string[];
                     /** @enum {string} */
                     level: "read" | "write" | "admin" | "owner";
+                }[];
+                /** @description Feature 011: the events the module records in the audit log. */
+                events: {
+                    id: string;
+                    label: string;
+                    description: string;
+                    /** @description Cedar types; empty for events about no resource. */
+                    resourceTypes: string[];
                 }[];
                 groups: {
                     id: string;
@@ -4320,7 +4392,7 @@ export interface operations {
                 from?: string;
                 /** @description ISO date and time, exclusive. */
                 to?: string;
-                kind?: "authorization" | "admin_change" | "authentication";
+                kind?: "authorization" | "admin_change" | "authentication" | "module_event";
                 actorType?: "user" | "service_account" | "system";
                 actorId?: string;
                 action?: string;
@@ -4331,6 +4403,8 @@ export interface operations {
                 /** @description Records in this App. App-level readers may name only their Apps. */
                 app?: string;
                 source?: string;
+                /** @description Feature 011: module events recorded by this module, by its id. Other kinds of record never match. */
+                module?: string;
                 /** @description The `next` value from the previous page. */
                 cursor?: string;
                 /** @description Default 25, at most 100. */
@@ -4468,7 +4542,7 @@ export interface operations {
                 from?: string;
                 /** @description ISO date and time, exclusive. */
                 to?: string;
-                kind?: "authorization" | "admin_change" | "authentication";
+                kind?: "authorization" | "admin_change" | "authentication" | "module_event";
                 actorType?: "user" | "service_account" | "system";
                 actorId?: string;
                 action?: string;
@@ -4479,6 +4553,8 @@ export interface operations {
                 /** @description Records in this App. App-level readers may name only their Apps. */
                 app?: string;
                 source?: string;
+                /** @description Feature 011: module events recorded by this module, by its id. Other kinds of record never match. */
+                module?: string;
             };
             header?: never;
             path?: never;
@@ -5280,6 +5356,61 @@ export interface operations {
             };
             /** @description Error: org_changed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Error: internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    postAuthzEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    records: components["schemas"]["ModuleEventRecord"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accepted: number;
+                    };
+                };
+            };
+            /** @description Error: unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

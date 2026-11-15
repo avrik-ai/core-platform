@@ -4,6 +4,10 @@
  * the committed copies in api/, and fails on any removed or changed line unless the changeset is major. It can't see
  * behavior changes, which reviewers judge.
  *
+ * One kind of changed line isn't a removal: the same line with string literals only added to a union or tuple, such as
+ * `"a" | "b"` becoming `"a" | "b" | "c"` (feature 011's `module_event` audit kind). Those are listed as widened, for
+ * reviewers to judge, since code that switches over every value may need a new case.
+ *
  * Usage: node scripts/check-public-api.ts [--update]
  */
 import { spawnSync } from "node:child_process";
@@ -29,17 +33,54 @@ function apiLines(report: string): string[] {
     );
 }
 
+/** Runs of string literals joined by `|` or `,`: the members of a literal union or tuple. */
+const LITERALS = /(["'])[^"']*\1(?:\s*[|,]\s*(["'])[^"']*\2)*/g;
+
+function literalShape(line: string): { skeleton: string; groups: Set<string>[] } {
+  const groups: Set<string>[] = [];
+  const skeleton = line.replace(LITERALS, (run) => {
+    groups.push(new Set(run.split(/\s*[|,]\s*/).map((member) => member.slice(1, -1))));
+    return "\u0000";
+  });
+  return { skeleton, groups };
+}
+
+/** Whether `after` is `before` with string literals only added to its unions and tuples. */
+export function widens(before: string, after: string): boolean {
+  const a = literalShape(before);
+  const b = literalShape(after);
+  if (a.skeleton !== b.skeleton || a.groups.length !== b.groups.length || a.groups.length === 0) return false;
+  let grew = false;
+  for (const [index, group] of a.groups.entries()) {
+    const wider = b.groups[index] as Set<string>;
+    for (const member of group) if (!wider.has(member)) return false;
+    if (wider.size > group.size) grew = true;
+  }
+  return grew;
+}
+
 export function comparePublicApi(baseline: ApiSnapshot, current: ApiSnapshot, bump: VersionBump) {
   const removed: string[] = [];
   const additions: string[] = [];
+  const widened: string[] = [];
 
   for (const entry of new Set([...Object.keys(baseline.reports), ...Object.keys(current.reports)])) {
     const before = apiLines(baseline.reports[entry] ?? "");
     const after = apiLines(current.reports[entry] ?? "");
     const afterSet = new Set(after);
     const beforeSet = new Set(before);
-    for (const line of before) if (!afterSet.has(line)) removed.push(`${entry}: ${line}`);
-    for (const line of after) if (!beforeSet.has(line)) additions.push(`${entry}: ${line}`);
+    const gone = before.filter((line) => !afterSet.has(line));
+    const added = after.filter((line) => !beforeSet.has(line));
+    for (const line of gone) {
+      const index = added.findIndex((candidate) => widens(line, candidate));
+      if (index === -1) {
+        removed.push(`${entry}: ${line}`);
+        continue;
+      }
+      widened.push(`${entry}: ${added[index]}`);
+      added.splice(index, 1);
+    }
+    for (const line of added) additions.push(`${entry}: ${line}`);
   }
 
   const currentTokens = new Set(current.tokens);
@@ -47,7 +88,7 @@ export function comparePublicApi(baseline: ApiSnapshot, current: ApiSnapshot, bu
   for (const token of baseline.tokens) if (!currentTokens.has(token)) removed.push(`token: ${token}`);
   for (const token of current.tokens) if (!baselineTokens.has(token)) additions.push(`token: ${token}`);
 
-  return { problems: bump === "major" ? [] : removed, removed, additions };
+  return { problems: bump === "major" ? [] : removed, removed, additions, widened };
 }
 
 function run(command: string, args: string[]) {
@@ -177,15 +218,19 @@ function main() {
   }
 
   const bump = pendingBump();
-  const { problems, additions, removed } = comparePublicApi(baseline, current, bump);
+  const { problems, additions, removed, widened } = comparePublicApi(baseline, current, bump);
+  if (widened.length > 0) {
+    console.log("check-public-api: these lines only add values to a union, for reviewers to judge:\n");
+    for (const line of widened) console.log(`  ~ ${line}`);
+  }
   if (problems.length > 0) {
     console.error("Public API lines were removed or changed, which needs a major changeset and migration notes:\n");
     for (const problem of problems) console.error(`  - ${problem}`);
     process.exit(1);
   }
-  if (additions.length > 0 || removed.length > 0) {
+  if (additions.length > 0 || removed.length > 0 || widened.length > 0) {
     console.error(
-      `check-public-api: the public API changed (${additions.length} added, ${removed.length} removed). Run: pnpm api:update`,
+      `check-public-api: the public API changed (${additions.length} added, ${widened.length} widened, ${removed.length} removed). Run: pnpm api:update`,
     );
     process.exit(1);
   }

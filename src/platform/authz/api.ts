@@ -32,6 +32,8 @@ export type Definition = {
     }[];
     actions: { id: string; label: string; description: string; resourceTypes: string[] }[];
     groups: { id: string; label: string; resourceType?: string }[];
+    /** Feature 011: the events the module records. Older consoles leave it out. */
+    events?: { id: string; label: string; description: string; resourceTypes: string[] }[];
   }[];
 };
 
