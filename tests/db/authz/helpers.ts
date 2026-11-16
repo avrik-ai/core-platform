@@ -13,8 +13,8 @@ import type { ModuleAuthorization, ResourceRef } from "../../../src/server/authz
 import { engineFaults } from "../../../src/server/authz/engine.ts";
 import { authzInternalsOf } from "../../../src/server/authz/internals.ts";
 import type { PermissionRule } from "../../../src/server/authz/rules.ts";
-import { demoModule } from "../../auth-app/lib/demo-module.ts";
 import type { Extension } from "../../../src/server/extensions/types.ts";
+import { demoModule } from "../../auth-app/lib/demo-module.ts";
 import { testKindsExtension } from "../../extensions/test-extension.ts";
 import { createTestAuth, type TestAuth } from "../auth/helpers.ts";
 import { factories } from "../factories.ts";

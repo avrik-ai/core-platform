@@ -48,6 +48,9 @@ export type ActionDeclaration = {
 export type ActionLevel = "read" | "write" | "admin" | "owner";
 
 // @public
+export type ActionUse = "read" | "remove" | "change";
+
+// @public
 export function addLicenseKey(access: Access, input: {
     key: string;
 }): Promise<LicenseView>;
@@ -363,6 +366,9 @@ export type Capabilities = {
     at: string;
     allowed: Record<string, boolean>;
 };
+
+// @public
+export function cedarString(value: string): string;
 
 // @public
 export function checkCloudAccounts(cloud: object, input?: {
@@ -915,6 +921,9 @@ export function createTeam(access: Access, input: z.input<typeof createInput_3>)
 // @public
 export function defineAppModule(declaration: AppModule): AppModule;
 
+// @public (undocumented)
+export function defineExtension(declaration: ExtensionDeclaration): Extension;
+
 // @public
 export function defineModuleAuthorization(declaration: ModuleAuthorization): ModuleAuthorization;
 
@@ -979,6 +988,88 @@ export type Explanation = {
 
 // @public
 export function exportAuditRecords(access: Access, filters?: AuditFilters): Promise<AuditExport>;
+
+// @public
+export type Extension = Readonly<Required<Pick<ExtensionDeclaration, "id" | "version">> & {
+    certificate: ExtensionCertificate;
+    feature: string | null;
+    authorization: ExtensionAuthorization;
+    signIn: {
+        providers: SignInProvider[];
+    };
+    provisioning: ProvisioningContribution | null;
+    ruleKinds: RuleKind[];
+    admin: ExtensionAdminItem[];
+    dashboards: ExtensionDashboard[];
+    routes: AuthParts["apiRoutes"];
+    authSchema: Record<string, unknown>;
+}>;
+
+// @public
+export type ExtensionActionDeclaration = Omit<ActionDeclaration, "resourceType"> & {
+    resourceType: "Org" | "App" | ("Org" | "App")[];
+    use: ActionUse;
+    roles?: string[];
+};
+
+// @public
+export type ExtensionAdminItem = {
+    group: "general" | "organization" | "security";
+    path: string;
+    label: string;
+    action: string;
+    unlicensed: "read-only" | "upgrade";
+    load: Loader<ModuleAdminPageProps & {
+        license: ExtensionLicenseView;
+    }>;
+};
+
+// @public (undocumented)
+export type ExtensionAuthorization = {
+    actions: Record<string, ExtensionActionDeclaration>;
+    auditActions?: Record<string, string>;
+};
+
+// @public
+export type ExtensionDashboard = {
+    id: string;
+    label: string;
+    action: string;
+    load: Loader<ModulePageProps>;
+};
+
+// @public (undocumented)
+export type ExtensionDeclaration = {
+    id: string;
+    version: string;
+    certificate: string;
+    authorization?: ExtensionAuthorization;
+    signIn?: {
+        providers: SignInProvider[];
+    };
+    provisioning?: ProvisioningContribution;
+    ruleKinds?: RuleKind[];
+    admin?: ExtensionAdminItem[];
+    dashboards?: ExtensionDashboard[];
+    routes?: AuthParts["apiRoutes"];
+    authSchema?: Record<string, unknown>;
+};
+
+// @public (undocumented)
+export class ExtensionDeclarationError extends Error {
+    constructor(extension: string, problem: string);
+    // (undocumented)
+    readonly extension: string;
+    // (undocumented)
+    readonly problem: string;
+}
+
+// @public
+export type ExtensionLicenseView = {
+    feature: string | null;
+    licensed: boolean;
+    canChange: boolean;
+};
 
 // @public
 export function getAccess(authz: object, scope?: RequestScope): Promise<Access>;
@@ -1065,8 +1156,6 @@ export const getRole: (access: Access, input: {
 // @public (undocumented)
 export const getServiceAccount: (access: Access, id: string) => Promise<ServiceAccountDetails>;
 
-// Warning: (ae-forgotten-export) The symbol "SignInOption" needs to be exported by the entry point index.d.ts
-//
 // @public
 export function getSignInOptions(auth: CorePlatformAuth): SignInOption[];
 
@@ -1725,6 +1814,42 @@ export type Profile = {
     locale: string | null;
 };
 
+// @public (undocumented)
+export type ProvisioningApi = {
+    addMember(orgId: string, userId: string, connection: string, audit?: ProvisioningAudit): Promise<void>;
+    updateMember(orgId: string, userId: string, connection: string, input: {
+        email?: string;
+        name?: string;
+    }, audit?: ProvisioningAudit): Promise<void>;
+    endMember(orgId: string, userId: string, connection: string, audit?: ProvisioningAudit): Promise<void>;
+    upsertTeam(orgId: string, connection: string, team: {
+        teamId?: string | null;
+        name: string;
+        memberIds: string[];
+    }, audit?: ProvisioningAudit): Promise<{
+        teamId: string;
+    }>;
+    removeTeam(orgId: string, connection: string, teamId: string, audit?: ProvisioningAudit): Promise<void>;
+    release(orgId: string, connection: string): Promise<void>;
+};
+
+// @public
+export type ProvisioningAudit = {
+    action?: string;
+};
+
+// @public
+export type ProvisioningContribution = {
+    connect: (api: ProvisioningApi) => void;
+};
+
+// @public (undocumented)
+export class ProvisioningError extends Error {
+    constructor(code: "invalid" | "not-found", message: string);
+    // (undocumented)
+    readonly code: "invalid" | "not-found";
+}
+
 // @public
 export class RateLimitedError extends Error {
     constructor(retryAfter: number);
@@ -1872,6 +1997,13 @@ export type ResourceTypeDeclaration = {
 };
 
 // @public
+export type ResourceWitness = {
+    attributes?: Record<string, string>;
+    tags?: Record<string, string>;
+    createdByPrincipal?: boolean;
+};
+
+// @public
 export function restartCloudConnection(access: Access, input: {
     connectionId: string;
 }): Promise<CloudConnectionSetup>;
@@ -1942,6 +2074,38 @@ export function rotateMyToken(identity: RequestIdentity, directory: CorePlatform
 //
 // @public (undocumented)
 export type RouteKind = Exclude<RouteMatch["kind"], "not-found">;
+
+// @public (undocumented)
+export type RuleCondition = {
+    kind: string;
+    [field: string]: unknown;
+};
+
+// @public
+export type RuleKind<C extends RuleCondition = RuleCondition> = {
+    kind: string;
+    label: string;
+    fields: RuleKindField[];
+    schema: ZodType<C>;
+    problems: (condition: C, type: DefinedResourceType) => string[];
+    compile: (condition: C, context: {
+        type: DefinedResourceType;
+    }) => string;
+    summary: (condition: C, labels: {
+        type: DefinedResourceType;
+        attribute: (name: string) => string;
+        value: (attribute: string, value: string) => string;
+    }) => string;
+    covers: (deny: C, allow: C) => boolean;
+    witnesses: (condition: C) => ResourceWitness[];
+};
+
+// @public
+export type RuleKindField = {
+    name: string;
+    label: string;
+    type: "attribute" | "tagKey" | "values" | "none";
+};
 
 // Warning: (ae-forgotten-export) The symbol "saveInput" needs to be exported by the entry point index.d.ts
 //
@@ -2063,6 +2227,47 @@ export function setProfilePicture(identity: RequestIdentity, directory: CorePlat
 export const setServiceAccountStatus: (access: Access, id: string, input: {
     status: "active" | "disabled";
 }) => Promise<ServiceAccountSummary>;
+
+// @public
+export type SignInOption = {
+    label: string;
+    asks: "email";
+    path: string;
+};
+
+// @public
+export type SignInProvider = {
+    id: string;
+    option?: SignInOption;
+    plugins?: {
+        id: string;
+        schema?: Record<string, {
+            fields?: Record<string, unknown>;
+        }>;
+    }[];
+    disabledPaths?: string[];
+    before?: AuthHook[];
+    sessionCreate?: (session: Record<string, unknown>, context: unknown) => Promise<{
+        providerId?: string;
+    } | false | undefined>;
+    userCreate?: (user: Record<string, unknown>, context: unknown) => Promise<false | undefined>;
+    orgEntryCheck?: (input: OrgEntryInput) => Promise<"ok" | "sso-required">;
+    satisfies: (input: {
+        sessionProviderId: string | null;
+        requirement: SignInRequirement;
+    }) => Promise<boolean>;
+    providerUrlFor?: (orgId: string) => Promise<string | null>;
+    apiRoutes?: AuthParts["apiRoutes"];
+};
+
+// @public
+export type SignInRequirement = {
+    orgId: string;
+    domain: string;
+    provider: string;
+    setBy: string | null;
+    setAt: Date;
+};
 
 // @public
 export function simulate(access: Access, input: {
@@ -2235,8 +2440,12 @@ export function verifyLicense(key: string, options: {
 // types/server/console/create-console.d.ts:32:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:34:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:36:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:51:5 - (ae-forgotten-export) The symbol "Extension" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:76:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:58:5 - (ae-forgotten-export) The symbol "AuthHook" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:66:5 - (ae-forgotten-export) The symbol "OrgEntryInput" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:103:5 - (ae-forgotten-export) The symbol "DefinedResourceType" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:172:5 - (ae-forgotten-export) The symbol "ExtensionCertificate" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:183:5 - (ae-forgotten-export) The symbol "AuthParts" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)

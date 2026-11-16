@@ -71,6 +71,8 @@ export {
   updateRole,
 } from "./authz/admin-sets";
 export { AuditWriteError } from "./authz/audit";
+/** A Cedar string literal, for rule kinds that compile conditions (feature 012). */
+export { cedarString } from "./authz/compiler";
 export { type CorePlatformAuthz, type CorePlatformAuthzOptions, createCorePlatformAuthz } from "./authz/create-authz";
 export {
   type ActionDeclaration,
@@ -228,6 +230,7 @@ export {
   setOrgLogo,
   updateOrgSettings,
 } from "./directory/orgs";
+export { type ProvisioningApi, type ProvisioningAudit, ProvisioningError } from "./directory/provisioning";
 export { type SesClient, type SesMailerOptions, sesMailer } from "./directory/ses-mailer";
 export {
   addTeamMembers,
@@ -240,6 +243,28 @@ export {
   type TeamRow,
   updateTeam,
 } from "./directory/teams";
+// The extension API (feature 012, specs/012-editions-extension-points/contracts/extensions.md), reserved for
+// extensions signed by Avrik.
+export { defineExtension } from "./extensions/define-extension";
+export { ExtensionDeclarationError } from "./extensions/errors";
+export type {
+  ActionUse,
+  Extension,
+  ExtensionActionDeclaration,
+  ExtensionAdminItem,
+  ExtensionAuthorization,
+  ExtensionDashboard,
+  ExtensionDeclaration,
+  ExtensionLicenseView,
+  ProvisioningContribution,
+  ResourceWitness,
+  RuleCondition,
+  RuleKind,
+  RuleKindField,
+  SignInOption,
+  SignInProvider,
+  SignInRequirement,
+} from "./extensions/types";
 export type { KeyStatus, KeySummary, ServiceAccountSummary } from "./keys/common";
 export { type CorePlatformKeys, type CorePlatformKeysOptions, createCorePlatformKeys } from "./keys/create-keys";
 export { checkExpiringKeys } from "./keys/expiry";
