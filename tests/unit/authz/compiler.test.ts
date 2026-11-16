@@ -10,6 +10,7 @@ import { loadCedar, validatePolicies } from "../../../src/server/authz/engine.ts
 import type { PermissionRule } from "../../../src/server/authz/rules.ts";
 import { buildDefinition } from "../../../src/server/authz/schema.ts";
 import { demoModule } from "../../auth-app/lib/demo-module.ts";
+import { testExtension } from "../../extensions/test-extension.ts";
 
 const SET = "0191a000-0000-7000-8000-000000000001";
 const ORG = "0191a000-0000-7000-8000-0000000000aa";
@@ -17,7 +18,7 @@ const APP_A = "0191a000-0000-7000-8000-0000000000a1";
 const APP_B = "0191a000-0000-7000-8000-0000000000a2";
 const ROLE = "0191a000-0000-7000-8000-0000000000f1";
 
-const definition = buildDefinition([demoModule]);
+const definition = buildDefinition([demoModule], [testExtension]);
 const role = { kind: "role", setId: SET } as const;
 const rule = (overrides: Partial<PermissionRule>): PermissionRule => ({
   effect: "allow",
@@ -66,15 +67,15 @@ describe("compiler", () => {
     expect(compiled.one).not.toContain("when");
   });
 
-  it("compiles attribute, one-of, tag and created-by-me conditions, joined with and", () => {
+  it("compiles each condition through its rule kind, in brackets, joined with and (feature 012)", () => {
     const text = compile(
       "conditions",
       definition,
       rule({
         conditions: [
-          { kind: "attribute", name: "environment", values: ["sandbox"] },
-          { kind: "tag", key: "team", values: ["data", "ops"] },
-          { kind: "createdByMe" },
+          { kind: "match", name: "environment", values: ["sandbox"] },
+          { kind: "label", key: "team", values: ["data", "ops"] },
+          { kind: "owner" },
         ],
       }),
       role,
@@ -87,7 +88,7 @@ describe("compiler", () => {
       compile(
         "oneOf",
         definition,
-        rule({ conditions: [{ kind: "attribute", name: "environment", values: ["a", "b"] }] }),
+        rule({ conditions: [{ kind: "match", name: "environment", values: ["a", "b"] }] }),
         role,
       ),
     ).toContain('["a", "b"].contains(resource.environment)');
@@ -99,11 +100,11 @@ describe("compiler", () => {
     const deny = rule({
       effect: "deny",
       actions: ["demo:project:delete"],
-      conditions: [{ kind: "attribute", name: "environment", values: ["production"] }],
+      conditions: [{ kind: "match", name: "environment", values: ["production"] }],
     });
     const whole = compile("guardrail", definition, deny, guardrail("all"));
     expect(whole).toMatch(/^forbid \(\n {2}principal,/);
-    expect(whole).toContain(`when { resource in platform::Org::"${ORG}" && resource has environment`);
+    expect(whole).toContain(`when { resource in platform::Org::"${ORG}" && (resource has environment`);
     expect(whole).not.toContain("unless");
     const exempt = compile("guardrailExempt", definition, deny, guardrail([APP_A], [ROLE]));
     expect(exempt).toContain(`resource in platform::App::"${APP_A}"`);
@@ -122,7 +123,7 @@ describe("compiler", () => {
     expect(() => compileRule(definition, rule({ actions: ["demo:project:fly"] }), role)).toThrow(CompileError);
     expect(() => compileRule(definition, rule({ resourceType: "Spaceship" }), role)).toThrow(CompileError);
     expect(() =>
-      compileRule(definition, rule({ conditions: [{ kind: "attribute", name: "colour", values: ["red"] }] }), role),
+      compileRule(definition, rule({ conditions: [{ kind: "match", name: "colour", values: ["red"] }] }), role),
     ).toThrow(CompileError);
     expect(() =>
       compileRule(
@@ -131,20 +132,26 @@ describe("compiler", () => {
           module: "platform",
           resourceType: "App",
           actions: ["platform:app:read"],
-          conditions: [{ kind: "createdByMe" }],
+          conditions: [{ kind: "owner" }],
         }),
         role,
       ),
     ).toThrow(CompileError);
   });
 
-  it("escapes values", () => {
-    expect(
+  it("refuses a condition kind no extension registers, and one that isn't a single expression", () => {
+    expect(() =>
       compileRule(
-        definition,
-        rule({ conditions: [{ kind: "attribute", name: "environment", values: ['a"b\\c'] }] }),
+        buildDefinition([demoModule]),
+        rule({ conditions: [{ kind: "match", name: "environment", values: ["a"] }] }),
         role,
       ),
+    ).toThrow("match isn't an available condition");
+  });
+
+  it("escapes values", () => {
+    expect(
+      compileRule(definition, rule({ conditions: [{ kind: "match", name: "environment", values: ['a"b\\c'] }] }), role),
     ).toContain('resource.environment == "a\\"b\\\\c"');
   });
 

@@ -79,6 +79,21 @@ export const definitionSchema = z
         ),
       }),
     ),
+    ruleKinds: z
+      .array(
+        z.strictObject({
+          kind: z.string(),
+          label: z.string(),
+          fields: z.array(
+            z.strictObject({
+              name: z.string(),
+              label: z.string(),
+              type: z.enum(["attribute", "tagKey", "values", "none"]),
+            }),
+          ),
+        }),
+      )
+      .meta({ description: "Feature 012: the kinds of condition rules can carry. Empty when none are installed." }),
   })
   .meta({ id: "AuthzDefinition", description: "Every installed module's resource types, actions and groups." });
 
@@ -326,6 +341,9 @@ export const bundleSchema = z
     apps: z.array(z.string()),
     appModules: stringRecord(z.array(z.string())),
     paidModules: z.array(z.string()).optional(),
+    extensionActions: stringRecord(z.strictObject({ feature: z.string(), use: z.enum(["read", "remove", "change"]) }))
+      .optional()
+      .meta({ description: "Feature 012: actions extensions declare, with their licensed feature. Console use only." }),
     entitlements: stringRecord(z.string().nullable()).optional().meta({
       description: "Module id → when its actions stop for consumers before feature 009: the read-only start.",
     }),

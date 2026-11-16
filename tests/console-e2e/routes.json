@@ -177,13 +177,6 @@
     },
     {
       "kind": "admin",
-      "address": "/{org}/admin/security/sso",
-      "module": null,
-      "action": "platform:sso:manage",
-      "at": "org"
-    },
-    {
-      "kind": "admin",
       "address": "/{org}/admin/security/audit",
       "module": null,
       "action": "platform:audit:read",
@@ -398,13 +391,6 @@
       "label": "Policy simulator",
       "path": "security/simulator",
       "action": "platform:policy:read",
-      "provided": true
-    },
-    {
-      "group": "Security",
-      "label": "Single sign-on and SCIM",
-      "path": "security/sso",
-      "action": "platform:sso:manage",
       "provided": true
     },
     {

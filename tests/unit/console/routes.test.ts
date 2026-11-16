@@ -42,7 +42,6 @@ describe("the menus (contracts/shell.md)", () => {
       ["Security", "Roles", "security/roles", "platform:role:read", true],
       ["Security", "Policies", "security/policies", "platform:policy:manage", true],
       ["Security", "Policy simulator", "security/simulator", "platform:policy:read", true],
-      ["Security", "Single sign-on and SCIM", "security/sso", "platform:sso:manage", true],
       ["Security", "Authentication", "security/authentication", "platform:auth:manage", false],
       ["Security", "Audit log", "security/audit", "platform:audit:read", true],
       ["Cloud Settings", "Cloud accounts", "cloud/accounts", "platform:cloudaccount:read", true],

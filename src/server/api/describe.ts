@@ -15,10 +15,9 @@ import type { ErrorCode } from "./errors";
  * - `any`: a session, a service account key, a personal token or a short-lived token;
  * - `session`: a person's own session (or, where noted, their personal token);
  * - `backend`: an installation's backend credential;
- * - `scim`: an org's SCIM token;
  * - `none`: no credential.
  */
-export type RouteAuth = "any" | "session" | "backend" | "scim" | "none";
+export type RouteAuth = "any" | "session" | "backend" | "none";
 
 /** A non-JSON response, such as a CSV export or a template download. */
 export type RawResponse = { contentType: string; description: string };

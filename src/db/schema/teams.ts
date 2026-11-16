@@ -1,6 +1,6 @@
 /** Teams and team memberships (data-model.md). */
 import { sql } from "drizzle-orm";
-import { foreignKey, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, foreignKey, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import { corePlatform, createdAt, id, maxLengthCheck, nameCheck, removedAt, updatedAt } from "./columns";
 import { orgMembers, orgs } from "./identity";
@@ -14,12 +14,15 @@ export const teams = corePlatform.table(
       .references(() => orgs.id),
     name: text("name").notNull(),
     description: text("description"),
+    /** The provisioning connection that manages this team, "<extension>:<connection id>", or null (feature 012). */
+    managedBy: text("managed_by"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
   },
   (t) => [
     nameCheck("teams_name_valid", t.name),
+    check("teams_managed_by_valid", sql`${t.managedBy} ~ '^[a-z0-9-]{1,63}:[A-Za-z0-9_-]{1,100}$'`),
     maxLengthCheck("teams_description_length", t.description, 1000),
     uniqueIndex("teams_org_name_unique").on(t.orgId, sql`lower(${t.name})`).where(sql`${t.removedAt} is null`),
     unique("teams_id_org_unique").on(t.id, t.orgId),

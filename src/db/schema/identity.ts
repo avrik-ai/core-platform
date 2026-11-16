@@ -134,11 +134,17 @@ export const orgMembers = corePlatform.table(
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     /** The App last opened in this org, for landing after sign-in (feature 005, FR-024). Checked when used. */
     lastAppId: uuid("last_app_id"),
+    /**
+     * The provisioning connection that manages this membership, "<extension>:<connection id>", or null (feature 012,
+     * research R6). The console refuses membership changes for managed members; role assignments still work.
+     */
+    managedBy: text("managed_by"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     oneOfCheck("org_members_status_allowed", t.status, ORG_MEMBER_STATUSES),
+    check("org_members_managed_by_valid", sql`${t.managedBy} ~ '^[a-z0-9-]{1,63}:[A-Za-z0-9_-]{1,100}$'`),
     // Also the target of the composite foreign keys from team_members and role_assignments.
     unique("org_members_org_user_unique").on(t.orgId, t.userId),
   ],

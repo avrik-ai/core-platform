@@ -8,6 +8,7 @@ export const CORE_PLATFORM_MIGRATIONS_TABLE = "__core_platform_migrations";
 
 export const USER_STATUSES = ["active", "suspended"] as const;
 export const ORG_EDITIONS = ["oss", "pro", "enterprise"] as const;
+export const MODULE_REGISTRY_KINDS = ["module", "extension"] as const;
 export const ORG_MEMBER_STATUSES = ["invited", "active", "suspended"] as const;
 export const CLOUD_PROVIDERS = ["aws", "azure", "gcp"] as const;
 export const CLOUD_ACCOUNT_STATUSES = ["pending", "connected", "error", "disconnected"] as const;

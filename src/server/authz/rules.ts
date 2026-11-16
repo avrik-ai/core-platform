@@ -9,11 +9,11 @@ import { z } from "zod";
 const value = z.string().trim().min(1).max(200);
 const id = z.uuid();
 
-export const conditionSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("attribute"), name: z.string().min(1).max(63), values: z.array(value).min(1).max(20) }),
-  z.object({ kind: z.literal("tag"), key: value, values: z.array(value).min(1).max(20) }),
-  z.object({ kind: z.literal("createdByMe") }),
-]);
+/**
+ * A condition: its kind, and the fields that kind defines (feature 012, research R7). core-platform ships no kinds;
+ * extensions register them, and each kind's own schema checks the fields (rule-kinds.ts).
+ */
+export const conditionSchema = z.looseObject({ kind: z.string().regex(/^[a-z][a-zA-Z0-9-]{0,62}$/) });
 
 export const ruleSchema = z.object({
   effect: z.enum(["allow", "deny"]),

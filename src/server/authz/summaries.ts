@@ -6,6 +6,7 @@
 import "server-only";
 
 import { stableJson } from "./builtins";
+import { conditionCovers, conditionProblems, conditionWords } from "./rule-kinds";
 import type { GuardrailSettings, PermissionCondition, PermissionRule } from "./rules";
 import { type AuthzDefinition, actionsInGroup, type DefinedResourceType } from "./schema";
 
@@ -45,18 +46,6 @@ function valueLabel(type: DefinedResourceType | undefined, attribute: string, va
   return type?.attributes[attribute]?.values?.find((option) => option.value === value)?.label ?? value;
 }
 
-function conditionWords(condition: PermissionCondition, type: DefinedResourceType | undefined): string {
-  if (condition.kind === "attribute") {
-    const name = type?.attributes[condition.name]?.label ?? condition.name;
-    return `${name} is ${joinWords(
-      condition.values.map((value) => valueLabel(type, condition.name, value)),
-      "or",
-    )}`;
-  }
-  if (condition.kind === "tag") return `tag ${condition.key} is ${joinWords(condition.values, "or")}`;
-  return "they created it";
-}
-
 function scopeWords(
   rule: PermissionRule,
   type: DefinedResourceType | undefined,
@@ -94,14 +83,8 @@ export function summarizeRule(
   ];
   const conditions = rule.conditions ?? [];
   if (conditions.length > 0)
-    parts.push(`, where ${joinWords(conditions.map((condition) => conditionWords(condition, type)))}`);
-  let sentence = `${parts.join("")}.`;
-  const attributes = conditions.filter((condition) => condition.kind === "attribute");
-  for (const condition of attributes) {
-    const name = lower(type?.attributes[condition.name]?.label ?? condition.name);
-    sentence += ` This applies only to ${plural(type, rule.resourceType)} with ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}.`;
-  }
-  return sentence;
+    parts.push(`, where ${joinWords(conditions.map((condition) => conditionWords(definition, condition, type)))}`);
+  return `${parts.join("")}.`;
 }
 
 export type SetDraft = {
@@ -187,21 +170,13 @@ function expandActions(definition: AuthzDefinition, rule: PermissionRule): Set<s
   return out;
 }
 
-function conditionSubset(narrow: PermissionCondition[], broad: PermissionCondition[]): boolean {
-  // Every condition of `broad` (the Deny) is implied by `narrow` (the Allow).
-  return broad.every((condition) =>
-    narrow.some((other) => {
-      if (condition.kind !== other.kind) return false;
-      if (condition.kind === "createdByMe") return true;
-      if (condition.kind === "attribute" && other.kind === "attribute") {
-        return condition.name === other.name && other.values.every((value) => condition.values.includes(value));
-      }
-      if (condition.kind === "tag" && other.kind === "tag") {
-        return condition.key === other.key && other.values.every((value) => condition.values.includes(value));
-      }
-      return false;
-    }),
-  );
+/** Every condition of `broad` (the Deny) is implied by one of `narrow` (the Allow), through its rule kind. */
+function conditionSubset(
+  definition: AuthzDefinition,
+  narrow: PermissionCondition[],
+  broad: PermissionCondition[],
+): boolean {
+  return broad.every((condition) => narrow.some((other) => conditionCovers(definition, condition, other)));
 }
 
 function scopeCovers(deny: PermissionRule, allow: PermissionRule): boolean {
@@ -259,40 +234,8 @@ export function problemsFor(
         }
       }
     }
-    const seen = new Map<string, string[]>();
     for (const condition of rule.conditions ?? []) {
-      if (condition.kind === "attribute") {
-        const attribute = type.attributes[condition.name];
-        if (!attribute) {
-          problems.push(`${n}: ${plural(type, type.name)} have no "${condition.name}" to test.`);
-          continue;
-        }
-        const allowed = attribute.values?.map((option) => option.value);
-        for (const value of condition.values) {
-          if (allowed && !allowed.includes(value))
-            problems.push(`${n}: "${value}" isn't a possible ${lower(attribute.label)}.`);
-        }
-        const key = `attribute:${condition.name}`;
-        const previous = seen.get(key);
-        if (previous && !previous.some((value) => condition.values.includes(value))) {
-          problems.push(
-            `${n} can never match: ${lower(attribute.label)} can't be ${joinWords(previous, "or")} and ${joinWords(condition.values, "or")} at once.`,
-          );
-        }
-        seen.set(key, condition.values);
-      } else if (condition.kind === "tag") {
-        if (!type.tags) problems.push(`${n}: ${plural(type, type.name)} don't have tags.`);
-        const key = `tag:${condition.key}`;
-        const previous = seen.get(key);
-        if (previous && !previous.some((value) => condition.values.includes(value))) {
-          problems.push(
-            `${n} can never match: tag ${condition.key} can't be ${joinWords(previous, "or")} and ${joinWords(condition.values, "or")} at once.`,
-          );
-        }
-        seen.set(key, condition.values);
-      } else if (type.module === "platform") {
-        problems.push(`${n}: ${plural(type, type.name)} don't record who created them.`);
-      }
+      for (const problem of conditionProblems(definition, condition, type)) problems.push(`${n}: ${problem}.`);
     }
   });
   if (problems.length > 0) return problems;
@@ -306,7 +249,7 @@ export function problemsFor(
       if (
         [...allowed].every((id) => denied.has(id)) &&
         scopeCovers(deny, allow) &&
-        conditionSubset(allow.conditions ?? [], deny.conditions ?? [])
+        conditionSubset(definition, allow.conditions ?? [], deny.conditions ?? [])
       ) {
         problems.push(
           `Rule ${i + 1} allows only what rule ${j + 1} denies, so it can never take effect. Remove one of them.`,

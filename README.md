@@ -10,6 +10,7 @@ and pull requests with a DCO sign-off on every commit. [CONTRIBUTING.md](CONTRIB
 
 core-platform is the open-source edition, under Apache-2.0. Enterprise features, such as enterprise SSO and SCIM, live in
 the separate commercial edition, core-platform-ee, which builds on this package (constitution Principle VI).
+[docs/editions.md](docs/editions.md) lists which features are in which edition.
 
 ## Testing
 
@@ -134,10 +135,11 @@ for Go and Python services, AWS Lambda, and how the schema changes between versi
 
 ## Authentication
 
-`@avrik/core-platform/server` signs people in with a password, Google, GitHub, Microsoft or their organization's SSO,
-and authenticates services with API keys, personal tokens and short-lived tokens. `@avrik/core-platform/platform` has
-the sign-in screens, and the `go/` module verifies tokens in Go. [docs/auth.md](docs/auth.md) covers mounting the
-handlers, the options, SSO and SCIM setup with the CLI, and verifying tokens in Go and Python.
+`@avrik/core-platform/server` signs people in with a password, Google, GitHub or Microsoft, enforces sign-in
+requirements for an org's domains, and authenticates services with API keys, personal tokens and short-lived tokens.
+`@avrik/core-platform/platform` has the sign-in screens, and the `go/` module verifies tokens in Go.
+[docs/auth.md](docs/auth.md) covers mounting the handlers, the options, sign-in requirements, and verifying tokens in Go
+and Python.
 
 | Command | Purpose |
 | --- | --- |
@@ -148,6 +150,8 @@ handlers, the options, SSO and SCIM setup with the CLI, and verifying tokens in 
 | `UPDATE_AUTHZ_FIXTURES=1 pnpm test:db tests/db/authz/fixtures.test.ts` | Regenerate the shared authorization fixtures |
 | `UPDATE_LICENSE_FIXTURES=1 pnpm test tests/unit/license/fixtures.test.ts` | Regenerate the shared license fixtures |
 | `pnpm core-platform authz …` | The authorization operator CLI (docs/authz.md) |
+| `pnpm core-platform signin requirements list\|remove` | List and lift sign-in requirements (docs/auth.md) |
+| `pnpm check:editions` | Fails when anything names, imports or depends on the enterprise edition (docs/editions.md) |
 | `pnpm core-platform org …`, `pnpm core-platform apps enable-module …` | The org and App operator CLI: create and restore orgs, housekeeping, turn modules on in Apps (docs/directory.md) |
 | `pnpm core-platform license …`, `pnpm core-platform entitlements …` | The licensing operator CLI: the installation's license key, and billing grants (docs/licensing.md) |
 | `pnpm console` | The reference console on port 3200, against `DATABASE_URL` (docs/console.md) |
@@ -274,7 +278,7 @@ Maintainers:
 
 1. Add a changeset to any change under `src/` or `bin/` with `pnpm changeset`. `pnpm ci:local` fails without one.
 2. `pnpm check:api` compares the public API and token names with the committed copies in `api/`. A removed or
-   changed line fails unless the changeset is major. It can't see behavior changes, so reviewers check those.
+   changed line fails unless the changeset is major, or nothing has been released yet (constitution Principle V). It can't see behavior changes, so reviewers check those.
 3. After an intended API change, run `pnpm api:update` and commit the result.
 4. Breaking changes need migration notes in the changeset.
 

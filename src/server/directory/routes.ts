@@ -968,7 +968,7 @@ function meRoutes(internals: DirectoryInternals, directory: Directory) {
         sessionOnly: true,
         api: {
           summary: "Get your current org's shared settings",
-          description: "Read-only: what affects every member, such as licensed modules and single sign-on.",
+          description: "Read-only: what affects every member, such as licensed modules and sign-in requirements.",
           auth: "session",
           responses: { 200: orgViewSchema },
           errors: READ,

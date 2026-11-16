@@ -276,14 +276,10 @@ describe("accounts", () => {
     it("is refused into or out of a domain that requires SSO", async () => {
       const setup = createTestAuth(database());
       const org = await make.org();
-      await make.insert("org_domains", {
-        id: crypto.randomUUID(),
-        org_id: org.id,
-        domain: "sso-only.example.com",
-        verification_token: "token-0000000000000000",
-        verified_at: new Date(),
-        sso_required: true,
-      });
+      await database().query(
+        "insert into core_platform.sign_in_requirements (id, org_id, domain, provider) values (gen_random_uuid(), $1, $2, 'sso')",
+        [org.id, "sso-only.example.com"],
+      );
       const person = await verifiedPerson(setup, "free@example.com");
       const response = await person.post("/change-email", { newEmail: "free@sso-only.example.com" });
       expect(response.status).toBe(403);

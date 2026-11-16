@@ -7,6 +7,7 @@ import {
   changedShippedMigrations,
   destructiveStatements,
   firstMigrationProblem,
+  HANDOVER_TABLES,
   type Journal,
   readBase,
 } from "../../scripts/check-migrations.ts";
@@ -136,5 +137,31 @@ describe("readBase", () => {
   it("fails clearly instead of passing when there's no history to compare with", () => {
     process.env.CORE_PLATFORM_GIT_DIR = "/nonexistent/.git";
     expect(readBase()).toEqual({ error: expect.stringMatching(/CORE_PLATFORM_GIT_DIR/) });
+  });
+});
+
+describe("handover statements (feature 012)", () => {
+  const handover = (sql: string) =>
+    destructiveStatements([{ tag: "0021_editions", sql: `-- handover: moves them\n${sql}` }]);
+
+  it("accepts moving or dropping only the eleven tables and their guards", () => {
+    expect(
+      handover(
+        "DO $$ DECLARE moved text[] := ARRAY['org_domains', 'scim_users']; BEGIN EXECUTE format('DROP TABLE core_platform.%I', 'x'); END $$;",
+      ),
+    ).toEqual([]);
+    expect(handover('DROP FUNCTION IF EXISTS "core_platform"."reject_domain_in_use"();')).toEqual([]);
+    expect(
+      handover('DROP TRIGGER IF EXISTS "sso_providers_check_domains" ON "core_platform"."sso_providers";'),
+    ).toEqual([]);
+  });
+
+  it("refuses anything else marked as a handover", () => {
+    expect(handover("DO $$ DECLARE moved text[] := ARRAY['users']; BEGIN END $$;")[0]?.reason).toMatch(
+      /hands over users/,
+    );
+    expect(handover('DROP TABLE "core_platform"."orgs";')[0]?.reason).toMatch(/removes orgs/);
+    expect(handover("DO $$ BEGIN END $$;")[0]?.reason).toMatch(/must list the tables/);
+    expect(HANDOVER_TABLES).toHaveLength(11);
   });
 });

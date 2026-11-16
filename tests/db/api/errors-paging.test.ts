@@ -44,10 +44,6 @@ const WHOLE = [
   "GET /apps/:id/people",
   "GET /apps/:id/modules",
   "GET /org/modules",
-  "GET /org/domains",
-  "GET /org/sso/domains",
-  "GET /org/sso/providers",
-  "GET /org/scim/tokens",
   "GET /cloud/usable",
   "GET /me/tokens",
   "GET /me/orgs",
@@ -285,7 +281,7 @@ describe("the API's error and paging shapes", () => {
       };
       const checked: string[] = [];
       for (const route of describedRoutes(auth())) {
-        if (route.method !== "GET" || route.path.startsWith("/scim/")) continue;
+        if (route.method !== "GET") continue;
         const path = route.path.replace(/:(\w+)/g, (_, name: string) => ids[name] ?? MISSING);
         for (const answer of [await call("GET", path, { token }), await get(path)]) {
           const label = `GET ${route.path} (${answer.status})`;

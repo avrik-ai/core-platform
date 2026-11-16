@@ -50,8 +50,9 @@ import {
   TooltipProvider,
 } from "../../ui/index";
 import { requireSession, resolveSessionIdentity } from "../auth/identity";
-import { getEnabledProviders } from "../auth/social";
-import { bindAccess } from "../authz/access";
+import { getEnabledProviders, getSignInOptions } from "../auth/social";
+import { type Access, accessContext, bindAccess, snapshotFor } from "../authz/access";
+import { featureProblem } from "../authz/loader";
 import { accentForeground } from "../directory/accent";
 import { directoryInternalsOf } from "../directory/internals";
 import { getPreferences } from "../directory/me";
@@ -59,6 +60,7 @@ import { orgCreationAllowed, orgOwners } from "../directory/orgs";
 import type { ConsoleInternals } from "./internals";
 import { adminScreen, settingsScreen } from "./platform-pages";
 import { type Resolution, resolveRequest, type ShellData } from "./resolve";
+import type { AdminItem } from "./routes";
 import type { SearchParams } from "./types";
 
 type PathParams = Promise<{ path?: string[] }>;
@@ -289,6 +291,51 @@ async function unavailableScreen(
   );
 }
 
+/**
+ * An extension's Admin page (feature 012, research R10, FR-026). Without a license for its feature, a page declared
+ * "upgrade" shows the upgrade screen, and one declared "read-only" opens with the read-only notice; its `change` actions
+ * are refused by the license gate either way, and it gets the license state to disable its controls.
+ */
+async function extensionAdminScreen(
+  internals: ConsoleInternals,
+  access: Access,
+  org: { id: string; slug: string; name: string },
+  route: AdminItem,
+  searchParams: SearchParams,
+  shell: ShellData,
+): Promise<ReactNode> {
+  const { id, feature, item } = route.extension as NonNullable<AdminItem["extension"]>;
+  const snapshot = await snapshotFor(accessContext(access).internals, org.id);
+  const licensed = !feature || featureProblem(snapshot, feature, "change") === null;
+  if (!licensed && item.unlicensed === "upgrade") {
+    return (
+      <ModuleUnavailableScreen
+        module={feature ?? id}
+        label={route.label}
+        variant="upgrade"
+        {...(internals.brand.links?.sales ? { salesHref: internals.brand.links.sales } : {})}
+        manageHref={shell.canManageLicense ? licenseHref(shell) : null}
+      />
+    );
+  }
+  const Page = (await item.load()).default;
+  const page = (
+    <Page
+      context={{ access, org, module: id, href: (path: string) => `/${org.slug}/admin/${route.path}/${path}` }}
+      params={{}}
+      searchParams={searchParams}
+      license={{ feature, licensed, canChange: licensed }}
+    />
+  );
+  if (licensed) return page;
+  return (
+    <>
+      <ReadOnlyNotice label={route.label} manageHref={shell.canManageLicense ? licenseHref(shell) : null} />
+      {page}
+    </>
+  );
+}
+
 /** The read-only notice above a read-only module's pages (feature 009, FR-016). */
 function readOnly(
   shell: ShellData,
@@ -312,7 +359,12 @@ function readOnly(
 function identityScreen(internals: ConsoleInternals, resolution: Extract<Resolution, { outcome: "identity" }>) {
   switch (resolution.screen) {
     case "sign-in":
-      return <SignInScreen providers={getEnabledProviders(internals.auth)} />;
+      return (
+        <SignInScreen
+          providers={getEnabledProviders(internals.auth)}
+          signInOptions={getSignInOptions(internals.auth)}
+        />
+      );
     case "sign-up":
       return <SignUpScreen />;
     case "verify-email":
@@ -407,6 +459,7 @@ async function renderAllowed(
     case "settings":
       return settingsScreen(route.item.path);
     case "admin":
+      if (route.item.extension) return extensionAdminScreen(internals, access, org, route.item, searchParams, shell);
       return adminScreen(internals, access, org, route.item.path);
     case "module-admin": {
       const Page = (await route.item.load()).default;

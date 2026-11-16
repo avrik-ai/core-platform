@@ -5,6 +5,7 @@
  */
 import "server-only";
 
+import type { SignInOption } from "../extensions/types";
 import type { CorePlatformAuth } from "./create-auth";
 import { type AuthEnvironment, type AuthParts, authUser, internalsOf } from "./internals";
 
@@ -14,6 +15,13 @@ export type SocialProviderId = "google" | "github" | "microsoft";
 export function getEnabledProviders(auth: CorePlatformAuth): SocialProviderId[] {
   const configured = internalsOf(auth).environment.socialProviders;
   return (["google", "github", "microsoft"] as const).filter((id) => Boolean(configured[id]));
+}
+
+/** Feature 012: the sign-in options the extensions' providers declare, for SignInScreen's `signInOptions`. */
+export function getSignInOptions(auth: CorePlatformAuth): SignInOption[] {
+  return internalsOf(auth).environment.extensions.flatMap((extension) =>
+    extension.signIn.providers.flatMap((provider) => (provider.option ? [provider.option] : [])),
+  );
 }
 
 export function socialParts(environment: AuthEnvironment, parts: AuthParts) {

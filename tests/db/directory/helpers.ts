@@ -14,6 +14,7 @@ import {
   createCorePlatformDirectory,
 } from "../../../src/server/directory/create-directory.ts";
 import { demoApp, demoModule, paidApp, paidModule } from "../../auth-app/lib/demo-module.ts";
+import { testKindsExtension } from "../../extensions/test-extension.ts";
 import { createTestAuth, memoryMailer, type SentMail } from "../auth/helpers.ts";
 import { asUser, userIdentity } from "../authz/helpers.ts";
 import { factories } from "../factories.ts";
@@ -60,7 +61,7 @@ export function createTestDirectory(
   extraModules: ModuleAuthorization[] = [],
 ): TestDirectory {
   const mail = failingMailer();
-  const { auth } = createTestAuth(database, { mailer: mail, ...authOptions });
+  const { auth } = createTestAuth(database, { mailer: mail, extensions: [testKindsExtension], ...authOptions });
   const authz = createCorePlatformAuthz(auth, { modules: [demoModule, paidModule, ...extraModules] });
   const directory = createCorePlatformDirectory(authz, { modules: [demoApp, paidApp], ...options });
   return { directory, authz, mail };
@@ -87,37 +88,24 @@ export function inviteToken(mail: TestDirectory["mail"], to: string): string {
   return decodeURIComponent(new URL(link).pathname.split("/").at(-1) ?? "");
 }
 
-/** Marks members and teams as provisioned by one of the org's SCIM connections (research R7). */
+/** Marks members and teams as managed by a provisioning connection (feature 012, research R6). */
 export async function scimManage(
   database: () => TestDatabase,
   orgId: unknown,
   input: { users?: unknown[]; teams?: unknown[] },
 ) {
-  const make = factories(database);
-  const token = await make.insert("scim_tokens", {
-    id: newId(),
-    org_id: orgId,
-    name: `IdP ${newId().slice(-6)}`,
-    token_prefix: `scim_${newId().slice(-10)}`,
-    token_hash: `hash:${newId()}${newId()}`,
-  });
+  const connection = `testext:conn-${newId().slice(-12)}`;
   for (const userId of input.users ?? []) {
-    const key = newId();
-    await database().query(
-      `insert into core_platform.scim_users (id, connection_id, provisioning_domain_id, user_id, connection_user_key,
-         user_name, user_name_key, primary_email, work_email_value_index, email_value_index, display_name,
-         formatted_name, serialized_emails, order_key, active, created_at, updated_at)
-       values ($1, $2, $3, $4, $5, $6, $6, $7, $7, $7, 'Managed', 'Managed', '[]', $5, true, now(), now())`,
-      [key, String(token.id), String(orgId), userId, `key-${key}`, `user-${key}`, `${key}@example.com`],
-    );
+    await database().query("update core_platform.org_members set managed_by = $1 where org_id = $2 and user_id = $3", [
+      connection,
+      orgId,
+      userId,
+    ]);
   }
   for (const teamId of input.teams ?? []) {
-    await database().query(
-      "insert into core_platform.team_scim_links (team_id, org_id, scim_token_id, scim_group_id) values ($1, $2, $3, $4)",
-      [teamId, orgId, token.id, `group-${newId()}`],
-    );
+    await database().query("update core_platform.teams set managed_by = $1 where id = $2", [connection, teamId]);
   }
-  return token;
+  return { id: connection };
 }
 
 export async function auditActions(database: () => TestDatabase, orgId: unknown): Promise<string[]> {

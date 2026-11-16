@@ -34,8 +34,8 @@ export type CorePlatformAuthz = {
 };
 
 export function createCorePlatformAuthz(auth: CorePlatformAuth, options: CorePlatformAuthzOptions): CorePlatformAuthz {
-  const definition = buildDefinition(options.modules);
   const auth003 = internalsOf(auth);
+  const definition = buildDefinition(options.modules, auth003.environment.extensions);
   if (options.cache?.slices) configureSlots(options.cache.slices);
   const internals: AuthzInternals = {
     auth,

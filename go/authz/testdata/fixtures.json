@@ -13,7 +13,7 @@
           "b05cd990-0713-5576-b0e4-ade686abf86d": "forbid (principal, action, resource)\nwhen { context has credentialApp && !(resource in context.credentialApp) };",
           "cd3c11d5-ef46-55ed-a103-7e519fe12346": "permit (\n  principal in platform::PermissionSet::\"e1ee0b96-3b6b-5f2a-a462-1f155d928a1a\",\n  action in platform::Action::\"demo:project:*\",\n  resource is demo::Project\n);",
           "3e21dc8b-925f-55a2-ae7f-446aef8af91f": "permit (\n  principal in platform::PermissionSet::\"66820495-422b-5236-8ca8-57d2380532a0\",\n  action in [platform::Action::\"demo:project:read\", platform::Action::\"demo:project:delete\"],\n  resource is demo::Project\n);",
-          "0b8ad7ef-80f4-5d16-b35d-3c86ed6a939c": "forbid (\n  principal,\n  action in platform::Action::\"demo:project:delete\",\n  resource is demo::Project\n)\nwhen { resource in platform::Org::\"0f71afe4-d47f-5c7d-b7a4-0cfb464295b7\" && resource has environment && resource.environment == \"production\" }\nunless { principal in platform::Role::\"ca9027f9-2d8e-5df4-80f8-37186e10d6a0\" };"
+          "0b8ad7ef-80f4-5d16-b35d-3c86ed6a939c": "forbid (\n  principal,\n  action in platform::Action::\"demo:project:delete\",\n  resource is demo::Project\n)\nwhen { resource in platform::Org::\"0f71afe4-d47f-5c7d-b7a4-0cfb464295b7\" && (resource has environment && resource.environment == \"production\") }\nunless { principal in platform::Role::\"ca9027f9-2d8e-5df4-80f8-37186e10d6a0\" };"
         },
         "system": [
           "49507b75-0f80-5c32-94da-959b7a693e7a",
@@ -390,16 +390,6 @@
           },
           {
             "id": "platform:settings:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
-            "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
@@ -998,16 +988,6 @@
             ]
           },
           {
-            "id": "platform:sso:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
@@ -1212,9 +1192,9 @@
         "policies": {
           "49507b75-0f80-5c32-94da-959b7a693e7a": "forbid (principal, action, resource)\nunless { resource in context.org };",
           "b05cd990-0713-5576-b0e4-ade686abf86d": "forbid (principal, action, resource)\nwhen { context has credentialApp && !(resource in context.credentialApp) };",
-          "104b1877-2ce3-5684-b0d6-90ecd49cbbfd": "permit (\n  principal in platform::PermissionSet::\"59e53595-c9ff-5bb4-ab38-44a2048b87a5\",\n  action in platform::Action::\"demo:document:read\",\n  resource is demo::Document\n)\nwhen { resource.hasTag(\"team\") && [\"data\", \"ml\"].contains(resource.getTag(\"team\")) };",
-          "5e2a3822-4ac7-5032-b2ae-353177dc06bd": "permit (\n  principal in platform::PermissionSet::\"35fb82e2-0130-55bc-bc7c-c3ca4fe24362\",\n  action in platform::Action::\"demo:document:delete\",\n  resource is demo::Document\n)\nwhen { resource has createdBy && resource.createdBy == principal };",
-          "4adccd47-c571-578c-8edc-a3d16619c02e": "permit (\n  principal in platform::PermissionSet::\"b12fa22d-5267-5986-810c-d476933a61f1\",\n  action in platform::Action::\"demo:project:update\",\n  resource is demo::Project\n)\nwhen { resource has environment && [\"sandbox\", \"production\"].contains(resource.environment) };",
+          "104b1877-2ce3-5684-b0d6-90ecd49cbbfd": "permit (\n  principal in platform::PermissionSet::\"59e53595-c9ff-5bb4-ab38-44a2048b87a5\",\n  action in platform::Action::\"demo:document:read\",\n  resource is demo::Document\n)\nwhen { (resource.hasTag(\"team\") && [\"data\", \"ml\"].contains(resource.getTag(\"team\"))) };",
+          "5e2a3822-4ac7-5032-b2ae-353177dc06bd": "permit (\n  principal in platform::PermissionSet::\"35fb82e2-0130-55bc-bc7c-c3ca4fe24362\",\n  action in platform::Action::\"demo:document:delete\",\n  resource is demo::Document\n)\nwhen { (resource has createdBy && resource.createdBy == principal) };",
+          "4adccd47-c571-578c-8edc-a3d16619c02e": "permit (\n  principal in platform::PermissionSet::\"b12fa22d-5267-5986-810c-d476933a61f1\",\n  action in platform::Action::\"demo:project:update\",\n  resource is demo::Project\n)\nwhen { (resource has environment && [\"sandbox\", \"production\"].contains(resource.environment)) };",
           "66a5aba3-2abe-557e-9d68-79bf491ed31e": "permit (\n  principal in platform::PermissionSet::\"3d646696-8fc0-5b67-aa95-0a100d778e41\",\n  action in platform::Action::\"demo:read-all\",\n  resource is demo::Project\n)\nwhen { resource == demo::Project::\"p-chosen\" };"
         },
         "system": [
@@ -1604,16 +1584,6 @@
           },
           {
             "id": "platform:settings:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
-            "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
@@ -2298,16 +2268,6 @@
           },
           {
             "id": "platform:settings:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
-            "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
@@ -3020,16 +2980,6 @@
             ]
           },
           {
-            "id": "platform:sso:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
@@ -3568,16 +3518,6 @@
             ]
           },
           {
-            "id": "platform:sso:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
@@ -4095,16 +4035,6 @@
             ]
           },
           {
-            "id": "platform:sso:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
@@ -4613,16 +4543,6 @@
           },
           {
             "id": "platform:settings:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
-            "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
@@ -5151,16 +5071,6 @@
             ]
           },
           {
-            "id": "platform:sso:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
@@ -5665,16 +5575,6 @@
           },
           {
             "id": "platform:settings:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
-            "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
@@ -6280,16 +6180,6 @@
             ]
           },
           {
-            "id": "platform:sso:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
@@ -6853,16 +6743,6 @@
             ]
           },
           {
-            "id": "platform:sso:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
             "id": "platform:team:manage",
             "parents": [
               "platform:org:*"
@@ -7379,16 +7259,6 @@
           },
           {
             "id": "platform:settings:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
-            "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],
@@ -7916,16 +7786,6 @@
           },
           {
             "id": "platform:settings:manage",
-            "parents": [
-              "platform:org:*"
-            ],
-            "level": "admin",
-            "appliesTo": [
-              "platform::Org"
-            ]
-          },
-          {
-            "id": "platform:sso:manage",
             "parents": [
               "platform:org:*"
             ],

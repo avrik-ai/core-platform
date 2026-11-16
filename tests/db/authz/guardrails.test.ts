@@ -22,7 +22,7 @@ describe("guardrails", () => {
   const noProdDeletes = demoRule({
     effect: "deny",
     actions: ["demo:project:delete"],
-    conditions: [{ kind: "attribute", name: "environment", values: ["production"] }],
+    conditions: [{ kind: "match", name: "environment", values: ["production"] }],
   });
 
   async function ownerWorld() {

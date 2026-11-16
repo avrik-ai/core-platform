@@ -382,16 +382,6 @@
         ]
       },
       {
-        "id": "platform:sso:manage",
-        "parents": [
-          "platform:org:*"
-        ],
-        "level": "admin",
-        "appliesTo": [
-          "platform::Org"
-        ]
-      },
-      {
         "id": "platform:team:manage",
         "parents": [
           "platform:org:*"

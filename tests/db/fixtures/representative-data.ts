@@ -421,7 +421,8 @@ export type RowSnapshot = Record<string, Record<string, unknown>[]>;
 export async function snapshotRows(database: TestDatabase): Promise<RowSnapshot> {
   const tables = await database.query<{ name: string }>(`
     select table_schema || '.' || table_name as name from information_schema.tables
-     where table_schema in ('core_platform', 'insights', 'compliance') and table_name not like '\\_\\_%'
+     where table_schema in ('core_platform', 'core_platform_handover', 'insights', 'compliance')
+       and table_name not like '\\_\\_%'
      order by 1`);
   const snapshot: RowSnapshot = {};
   for (const { name } of tables) {

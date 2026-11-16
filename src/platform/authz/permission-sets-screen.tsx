@@ -42,13 +42,19 @@ import {
   Textarea,
 } from "../../ui/index";
 import { useAccess } from "./access-provider";
-import { AuthzApiError, type Definition, type Directory, type ScreenProps, useApi, useLoad } from "./api";
+import {
+  AuthzApiError,
+  type Definition,
+  type Directory,
+  type RuleKindView,
+  type ScreenProps,
+  useApi,
+  useLoad,
+} from "./api";
 import { LoadError, Loading, Problems } from "./parts";
 
-type Condition =
-  | { kind: "attribute"; name: string; values: string[] }
-  | { kind: "tag"; key: string; values: string[] }
-  | { kind: "createdByMe" };
+/** A condition: its kind and the fields that kind defines (feature 012). Kinds come from the definition. */
+type Condition = { kind: string; [field: string]: unknown };
 type Rule = {
   effect: "allow" | "deny";
   module: string;
@@ -127,13 +133,25 @@ function RuleEditor(props: {
   const actions = module?.actions.filter((action) => action.resourceTypes.includes(rule.resourceType)) ?? [];
   const id = (part: string) => `rule-${index}-${part}`;
   const set = (patch: Partial<Rule>) => props.onChange({ ...rule, ...patch });
-  const attribute = rule.conditions.find((c) => c.kind === "attribute") as
-    | Extract<Condition, { kind: "attribute" }>
-    | undefined;
-  const tag = rule.conditions.find((c) => c.kind === "tag") as Extract<Condition, { kind: "tag" }> | undefined;
-  const createdByMe = rule.conditions.some((c) => c.kind === "createdByMe");
-  const withCondition = (kind: Condition["kind"], next: Condition | null) =>
+  const kinds = definition.ruleKinds ?? [];
+  // Conditions whose fields aren't all filled in yet, kept here until they are, so filling one field doesn't lose
+  // another (feature 012).
+  const [drafts, setDrafts] = useState<Record<string, Condition>>({});
+  const available = new Set(kinds.map((kind) => kind.kind));
+  const conditionOf = (kind: string) => rule.conditions.find((c) => c.kind === kind);
+  const withCondition = (kind: string, next: Condition | null) =>
     set({ conditions: [...rule.conditions.filter((c) => c.kind !== kind), ...(next ? [next] : [])] });
+  /** Sets one field of a kind's condition, keeping the condition only once every field has a value. */
+  const setField = (kind: RuleKindView, name: string, value: string | string[]) => {
+    const next: Condition = { ...(drafts[kind.kind] ?? conditionOf(kind.kind) ?? {}), kind: kind.kind, [name]: value };
+    setDrafts((current) => ({ ...current, [kind.kind]: next }));
+    const complete = kind.fields.every(
+      (field) =>
+        field.type === "none" ||
+        (Array.isArray(next[field.name]) ? (next[field.name] as string[]).length > 0 : Boolean(next[field.name])),
+    );
+    withCondition(kind.kind, complete ? next : null);
+  };
 
   if (props.readOnly) {
     return (
@@ -296,90 +314,76 @@ function RuleEditor(props: {
               </Field>
             ) : null}
           </div>
-          <fieldset className="grid gap-3 sm:grid-cols-2">
-            <legend className="mb-1 text-sm font-medium">Conditions (all must hold)</legend>
-            {type?.attributes.length ? (
-              <Field>
-                <FieldLabel htmlFor={id("attribute")}>{`${type.attributes[0]?.label} is`}</FieldLabel>
-                {type.attributes[0]?.values ? (
-                  <NativeSelect
-                    id={id("attribute")}
-                    value={attribute?.values[0] ?? ""}
-                    onChange={(e) =>
-                      withCondition(
-                        "attribute",
-                        e.target.value
-                          ? { kind: "attribute", name: type.attributes[0]?.name as string, values: [e.target.value] }
-                          : null,
-                      )
-                    }
-                  >
-                    <NativeSelectOption value="">Any</NativeSelectOption>
-                    {type.attributes[0]?.values.map((option) => (
-                      <NativeSelectOption key={option.value} value={option.value}>
-                        {option.label}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                ) : (
-                  <Input
-                    id={id("attribute")}
-                    value={attribute?.values.join(", ") ?? ""}
-                    onChange={(e) =>
-                      withCondition(
-                        "attribute",
-                        splitList(e.target.value).length
-                          ? {
-                              kind: "attribute",
-                              name: type.attributes[0]?.name as string,
-                              values: splitList(e.target.value),
+          {kinds.length > 0 || rule.conditions.length > 0 ? (
+            <fieldset className="grid gap-3 sm:grid-cols-2">
+              <legend className="mb-1 text-sm font-medium">Conditions (all must hold)</legend>
+              {rule.conditions
+                .filter((condition) => !available.has(condition.kind))
+                .map((condition) => (
+                  <p key={condition.kind} className="text-muted-foreground text-sm" data-testid="unavailable-condition">
+                    An unavailable condition ({condition.kind}), kept as it is.
+                  </p>
+                ))}
+              {kinds.map((kind) => {
+                const current = drafts[kind.kind] ?? conditionOf(kind.kind);
+                if (kind.fields.every((field) => field.type === "none")) {
+                  return (
+                    <div key={kind.kind} className="flex items-center gap-2">
+                      <Checkbox
+                        id={id(`kind-${kind.kind}`)}
+                        checked={Boolean(current)}
+                        onCheckedChange={(checked) => withCondition(kind.kind, checked ? { kind: kind.kind } : null)}
+                      />
+                      <Label htmlFor={id(`kind-${kind.kind}`)}>{kind.label}</Label>
+                    </div>
+                  );
+                }
+                return (
+                  <div key={kind.kind} className="grid grid-cols-2 gap-2">
+                    {kind.fields.map((field) => {
+                      const fieldId = id(`kind-${kind.kind}-${field.name}`);
+                      const value = current?.[field.name];
+                      if (field.type === "attribute") {
+                        return (
+                          <Field key={field.name}>
+                            <FieldLabel htmlFor={fieldId}>{`${kind.label}: ${field.label}`}</FieldLabel>
+                            <NativeSelect
+                              id={fieldId}
+                              value={typeof value === "string" ? value : ""}
+                              onChange={(e) => setField(kind, field.name, e.target.value)}
+                            >
+                              <NativeSelectOption value="">Any</NativeSelectOption>
+                              {(type?.attributes ?? []).map((option) => (
+                                <NativeSelectOption key={option.name} value={option.name}>
+                                  {option.label}
+                                </NativeSelectOption>
+                              ))}
+                            </NativeSelect>
+                          </Field>
+                        );
+                      }
+                      return (
+                        <Field key={field.name}>
+                          <FieldLabel htmlFor={fieldId}>{`${kind.label}: ${field.label}`}</FieldLabel>
+                          <Input
+                            id={fieldId}
+                            value={Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : ""}
+                            onChange={(e) =>
+                              setField(
+                                kind,
+                                field.name,
+                                field.type === "values" ? splitList(e.target.value) : e.target.value,
+                              )
                             }
-                          : null,
-                      )
-                    }
-                  />
-                )}
-              </Field>
-            ) : null}
-            {type?.tags && rule.module !== "platform" ? (
-              <div className="grid grid-cols-2 gap-2">
-                <Field>
-                  <FieldLabel htmlFor={id("tag-key")}>Tag</FieldLabel>
-                  <Input
-                    id={id("tag-key")}
-                    value={tag?.key ?? ""}
-                    onChange={(e) =>
-                      withCondition(
-                        "tag",
-                        e.target.value ? { kind: "tag", key: e.target.value, values: tag?.values ?? [] } : null,
-                      )
-                    }
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor={id("tag-values")}>is</FieldLabel>
-                  <Input
-                    id={id("tag-values")}
-                    value={tag?.values.join(", ") ?? ""}
-                    onChange={(e) =>
-                      tag && withCondition("tag", { kind: "tag", key: tag.key, values: splitList(e.target.value) })
-                    }
-                    disabled={!tag}
-                  />
-                </Field>
-              </div>
-            ) : null}
-            {rule.module !== "platform" ? (
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id={id("mine")}
-                  checked={createdByMe}
-                  onCheckedChange={(checked) => withCondition("createdByMe", checked ? { kind: "createdByMe" } : null)}
-                />
-                <Label htmlFor={id("mine")}>Only resources the person created</Label>
-              </div>
-            ) : null}
-          </fieldset>
+                          />
+                        </Field>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </fieldset>
+          ) : null}
         </FieldGroup>
       </CardContent>
     </Card>

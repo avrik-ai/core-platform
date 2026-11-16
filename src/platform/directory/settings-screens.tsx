@@ -782,8 +782,13 @@ export function OrganizationScreen(props: SettingsProps = {}) {
         </dd>
         <dt className="text-muted-foreground">Address</dt>
         <dd>{data.slug}</dd>
-        <dt className="text-muted-foreground">Single sign-on</dt>
-        <dd>{data.requiresSso ? "Required" : "Not required"}</dd>
+        {data.requiresSso ? (
+          <>
+            {/* Shown only when the org has a sign-in requirement (feature 012, FR-005). */}
+            <dt className="text-muted-foreground">Single sign-on</dt>
+            <dd>Required</dd>
+          </>
+        ) : null}
         <dt className="text-muted-foreground">Plan</dt>
         <dd data-testid="org-plan">{PLAN_LABELS[data.plan ?? "free"]}</dd>
         <dt className="text-muted-foreground">Licensed modules</dt>

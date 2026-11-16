@@ -14,14 +14,20 @@ import { engineFaults } from "../../../src/server/authz/engine.ts";
 import { authzInternalsOf } from "../../../src/server/authz/internals.ts";
 import type { PermissionRule } from "../../../src/server/authz/rules.ts";
 import { demoModule } from "../../auth-app/lib/demo-module.ts";
+import type { Extension } from "../../../src/server/extensions/types.ts";
+import { testKindsExtension } from "../../extensions/test-extension.ts";
 import { createTestAuth, type TestAuth } from "../auth/helpers.ts";
 import { factories } from "../factories.ts";
 import type { TestDatabase } from "../helpers.ts";
 
 export type TestAuthz = TestAuth & { authz: CorePlatformAuthz };
 
-export function createTestAuthz(database: TestDatabase, options: { modules?: ModuleAuthorization[] } = {}): TestAuthz {
-  const setup = createTestAuth(database);
+export function createTestAuthz(
+  database: TestDatabase,
+  options: { modules?: ModuleAuthorization[]; extensions?: readonly Extension[] } = {},
+): TestAuthz {
+  // Feature 012: the test condition kinds, which the authorization tests' rules use.
+  const setup = createTestAuth(database, { extensions: options.extensions ?? [testKindsExtension] });
   const authz = createCorePlatformAuthz(setup.auth, { modules: options.modules ?? [demoModule] });
   return { ...setup, authz };
 }

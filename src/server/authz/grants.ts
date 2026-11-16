@@ -9,11 +9,13 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { permissionSets, permissionSetVersions } from "../../db/schema/authz";
 import type { RequestIdentity } from "../auth/identity";
+import type { ResourceWitness } from "../extensions/types";
 import { builtinId } from "./builtins";
 import { decide } from "./engine";
 import type { AuthzInternals } from "./internals";
 import { type LocatedResource, loadRequest, locationProblem, type PrincipalRef } from "./loader";
-import { type PermissionRule, ruleSchema } from "./rules";
+import { conditionWitnesses } from "./rule-kinds";
+import { type PermissionCondition, type PermissionRule, ruleSchema } from "./rules";
 import type { AuthzDefinition } from "./schema";
 import { actionsInGroup, ancestorsOf } from "./schema";
 import { type AuthzBundle, indexBundle, type OrgSnapshot } from "./snapshot";
@@ -52,25 +54,50 @@ function concreteActions(definition: AuthzDefinition, rule: PermissionRule): str
   ].filter(ofType);
 }
 
-/** Every combination of the values a rule's conditions require: one witness per combination. */
-function witnessValues(rule: PermissionRule): Combo[] {
-  let combos: Combo[] = [{ attributes: {}, tags: {}, createdBy: null }];
-  for (const condition of rule.conditions ?? []) {
-    if (condition.kind === "createdByMe") {
-      combos = combos.map((combo) => ({ ...combo, createdBy: SOMEONE_ELSE }));
-      continue;
-    }
-    const next: typeof combos = [];
-    for (const combo of combos) {
-      for (const value of condition.values) {
-        if (condition.kind === "attribute")
-          next.push({ ...combo, attributes: { ...combo.attributes, [condition.name]: value } });
-        else next.push({ ...combo, tags: { ...combo.tags, [condition.key]: value } });
-      }
-    }
-    combos = next.slice(0, MAX_COMBOS);
+/**
+ * Merges a condition's witness into a combination, or null when they conflict (feature 012: through each condition's
+ * rule kind). `creator` is who "created by the principal" names in the combination.
+ */
+function merge(combo: Combo, witness: ResourceWitness, creator: string): Combo | null {
+  const attributes = { ...combo.attributes };
+  for (const [name, value] of Object.entries(witness.attributes ?? {})) {
+    if (attributes[name] !== undefined && attributes[name] !== value) return null;
+    attributes[name] = value;
+  }
+  const tags = { ...combo.tags };
+  for (const [key, value] of Object.entries(witness.tags ?? {})) {
+    if (tags[key] !== undefined && tags[key] !== value) return null;
+    tags[key] = value;
+  }
+  let createdBy = combo.createdBy;
+  if (witness.createdByPrincipal) {
+    if (createdBy !== null && createdBy !== creator) return null;
+    createdBy = creator;
+  }
+  return { attributes, tags, createdBy };
+}
+
+/** The combinations of `start` that meet every condition, `creator` standing for "created by the principal". */
+function combine(
+  definition: AuthzDefinition,
+  start: Combo,
+  conditions: PermissionCondition[],
+  creator: string,
+): Combo[] {
+  let combos = [start];
+  for (const condition of conditions) {
+    const options = conditionWitnesses(definition, condition);
+    combos = combos
+      .flatMap((combo) => options.map((witness) => merge(combo, witness, creator)))
+      .filter((combo): combo is Combo => combo !== null)
+      .slice(0, MAX_COMBOS);
   }
   return combos;
+}
+
+/** Every combination of the values a rule's conditions require: one witness per combination. */
+function witnessValues(definition: AuthzDefinition, rule: PermissionRule): Combo[] {
+  return combine(definition, { attributes: {}, tags: {}, createdBy: null }, rule.conditions ?? [], SOMEONE_ELSE);
 }
 
 /**
@@ -78,27 +105,23 @@ function witnessValues(rule: PermissionRule): Combo[] {
  * grant's own conditions exclude the Deny, for example a grant limited to environment "dev" and a Deny on "production".
  * `admin` is who "created by me" means in the Deny.
  */
-function denyCombos(combo: Combo, conditions: PermissionRule["conditions"], admin: string): Combo[] {
-  let combos = [combo];
-  for (const condition of conditions ?? []) {
-    if (condition.kind === "createdByMe") {
-      // A grant limited to the grantee's own resources never reaches the admin's.
-      if (combo.createdBy !== null) return [];
-      combos = combos.map((c) => ({ ...c, createdBy: admin }));
-      continue;
-    }
-    const field = condition.kind === "attribute" ? "attributes" : "tags";
-    const name = condition.kind === "attribute" ? condition.name : condition.key;
-    const fixed = combo[field][name];
-    if (fixed !== undefined) {
-      if (!condition.values.includes(fixed)) return [];
-      continue;
-    }
-    combos = combos
-      .flatMap((c) => condition.values.map((value) => ({ ...c, [field]: { ...c[field], [name]: value } })))
-      .slice(0, MAX_COMBOS);
-  }
-  return combos;
+function denyCombos(
+  definition: AuthzDefinition,
+  combo: Combo,
+  conditions: PermissionRule["conditions"],
+  admin: string,
+): Combo[] {
+  return combine(definition, combo, conditions ?? [], admin);
+}
+
+/** Whether a witness's values meet a condition: some resource value that satisfies it is among them. */
+function meetsCondition(definition: AuthzDefinition, values: Combo, condition: PermissionCondition): boolean {
+  return conditionWitnesses(definition, condition).some(
+    (witness) =>
+      Object.entries(witness.attributes ?? {}).every(([name, value]) => values.attributes[name] === value) &&
+      Object.entries(witness.tags ?? {}).every(([key, value]) => values.tags[key] === value) &&
+      (!witness.createdByPrincipal || values.createdBy === SOMEONE_ELSE),
+  );
 }
 
 /**
@@ -189,12 +212,7 @@ function grantDenies(
     }
     if (rule.scope.kind === "apps" && (witness.app === null || !rule.scope.appIds.includes(witness.app))) return false;
     if (rule.scope.kind === "resources" && !rule.scope.resourceIds.includes(witness.id)) return false;
-    return (rule.conditions ?? []).every((condition) => {
-      if (condition.kind === "createdByMe") return witness.values.createdBy === SOMEONE_ELSE;
-      const value =
-        condition.kind === "attribute" ? witness.values.attributes[condition.name] : witness.values.tags[condition.key];
-      return value !== undefined && condition.values.includes(value);
-    });
+    return (rule.conditions ?? []).every((condition) => meetsCondition(definition, witness.values, condition));
   });
 }
 
@@ -252,7 +270,7 @@ export function missingGrants(
         const witnesses = new Map<string, { app: string | null; id: string; values: Combo }>();
         const add = (witnessApp: string | null, id: string, values: Combo) =>
           witnesses.set(JSON.stringify([witnessApp, id, values]), { app: witnessApp, id, values });
-        const combos = witnessValues(rule);
+        const combos = witnessValues(definition, rule);
         for (const values of combos) for (const id of idsIn(app)) add(app, id, values);
         // And the ones among them each of the admin's Deny rules reaches, which an Allow alone doesn't show (R11).
         for (const { rule: deny, apps } of denies) {
@@ -274,7 +292,7 @@ export function missingGrants(
               ? denyIds.filter((id) => live(id) && (location === null || id === location))
               : null;
           for (const combo of combos) {
-            for (const values of denyCombos(combo, deny.conditions, principal.id)) {
+            for (const values of denyCombos(definition, combo, deny.conditions, principal.id)) {
               if (denyAppIds) for (const id of denyAppIds) add(id, id, values);
               else for (const denyApp of denyApps) for (const id of idsIn(denyApp, denyIds)) add(denyApp, id, values);
             }

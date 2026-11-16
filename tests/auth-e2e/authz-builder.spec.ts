@@ -15,7 +15,11 @@ async function buildSet(page: Page, name: string, type: "Project" | "Document", 
   await sheet.getByLabel(action, { exact: true }).check();
   await sheet.getByLabel("Scope", { exact: true }).selectOption("apps");
   await sheet.getByLabel("Sales", { exact: true }).check();
-  if (sandboxOnly) await sheet.getByLabel("Environment is", { exact: true }).selectOption("sandbox");
+  // Feature 012: conditions come from the test extension's rule kinds.
+  if (sandboxOnly) {
+    await sheet.getByLabel("Attribute is: Attribute", { exact: true }).selectOption("environment");
+    await sheet.getByLabel("Attribute is: Values", { exact: true }).fill("sandbox");
+  }
   await sheet.getByRole("button", { name: "Review changes" }).click();
   await expect(sheet.getByTestId("summary")).toContainText(`Allow: ${action}, in App Sales`);
   await expect(sheet.getByTestId("changes")).toContainText("Added:");
@@ -72,7 +76,8 @@ test("an Org Owner adds a guardrail with an exemption, then rolls a set back", a
   await sheet.getByLabel("Name", { exact: true }).fill("No production deletes");
   await sheet.getByLabel("Module", { exact: true }).selectOption({ label: "Demo" });
   await sheet.getByLabel("Delete projects", { exact: true }).check();
-  await sheet.getByLabel("Environment is", { exact: true }).selectOption("production");
+  await sheet.getByLabel("Attribute is: Attribute", { exact: true }).selectOption("environment");
+  await sheet.getByLabel("Attribute is: Values", { exact: true }).fill("production");
   const exempt = sheet.getByLabel("Demo Admin", { exact: true });
   await expect(exempt).toBeEnabled();
   await exempt.check();

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { comparePublicApi } from "../../scripts/check-public-api.ts";
+import { comparePublicApi, neverReleased } from "../../scripts/check-public-api.ts";
 
 const report = (lines: string[]) => lines.join("\n");
 const baseline = {
@@ -109,5 +109,23 @@ describe("comparePublicApi", () => {
       reports: { ui: `// a comment\n\n${baseline.reports.ui}\n// (undocumented)` },
     };
     expect(comparePublicApi(baseline, current, "none").problems).toEqual([]);
+  });
+
+  it("passes a removed line before the first release, still listing it as removed (feature 012)", () => {
+    const current = { ...baseline, reports: { ui: report(["export type Size = 'sm' | 'lg';"]) } };
+    const result = comparePublicApi(baseline, current, "minor", true);
+    expect(result.problems).toEqual([]);
+    expect(result.removed).toEqual([expect.stringContaining("Button")]);
+    expect(comparePublicApi(baseline, current, "minor", false).problems).toHaveLength(1);
+  });
+});
+
+describe("neverReleased", () => {
+  it("is true only at 0.0.0 with no release tag", () => {
+    expect(neverReleased("0.0.0", [])).toBe(true);
+    expect(neverReleased("0.0.0", ["some-other-tag"])).toBe(true);
+    expect(neverReleased("0.0.0", ["@avrik/core-platform@0.1.0"])).toBe(false);
+    expect(neverReleased("0.0.0", ["go/v0.1.0"])).toBe(false);
+    expect(neverReleased("0.1.0", [])).toBe(false);
   });
 });

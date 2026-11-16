@@ -88,6 +88,10 @@ export function moduleProblem(
   now: number = Date.now(),
 ): string | null {
   const module = action.slice(0, action.indexOf(":"));
+  // Feature 012: an extension's action is gated by its licensed feature. Without a license, its security settings stay
+  // viewable and removable, and only changing them is refused (FR-026, research R10).
+  const extension = snapshot.extensionActions.get(action);
+  if (extension) return featureProblem(snapshot, extension.feature, extension.use, now);
   if (module === "platform" || module === "") return null;
   if (snapshot.paidModules?.has(module)) {
     // 1. Not entitled, or locked.
@@ -111,6 +115,22 @@ export function moduleProblem(
   }
   if (appId === null) return null;
   return snapshot.appModules.get(appId)?.has(module) ? null : "module-off";
+}
+
+/** The license refusal for an extension action, or null. `read` and `remove` always work. */
+export function featureProblem(
+  snapshot: OrgSnapshot,
+  feature: string,
+  use: "read" | "remove" | "change",
+  now: number = Date.now(),
+): string | null {
+  if (use !== "change" || !snapshot.paidModules) return null;
+  if (!snapshot.entitlements.has(feature)) return "module-not-entitled";
+  const terms = snapshot.licensing.get(feature);
+  if (terms?.lockedAt !== null && terms?.lockedAt !== undefined && now >= terms.lockedAt) return "module-not-entitled";
+  if (terms?.readOnlyAt !== null && terms?.readOnlyAt !== undefined && now >= terms.readOnlyAt)
+    return "module-read-only";
+  return null;
 }
 
 /** Loader steps 2 to 4: the roles that apply to the principal where the resource is. */

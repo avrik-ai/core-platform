@@ -13,21 +13,12 @@ import { apiKeys } from "../db/schema/access";
 import { orgs, users } from "../db/schema/identity";
 import {
   type AdminContext,
-  addOrgDomain,
-  addSsoProvider,
   CorePlatformAdminError,
   createPersonalToken,
-  createScimToken,
   listPersonalTokens,
-  listScimTokens,
-  listSsoProviders,
-  removeOrgDomain,
-  removeSsoProvider,
   revokePersonalToken,
-  revokeScimToken,
-  setSsoRequired,
-  verifyOrgDomain,
 } from "../server/auth/admin";
+import { liftRequirement, listRequirements } from "../server/auth/requirements";
 import { AUTH_USAGE } from "./auth-usage";
 import { EXIT_CODES } from "./db-usage";
 
@@ -41,17 +32,8 @@ const COMMANDS: Record<string, Spec> = {
   "auth token create": { options: ["org", "user", "name", "expires"] },
   "auth token list": { options: ["user"] },
   "auth token revoke": { options: ["id"] },
-  "sso domain add": { options: ["org"], positional: "domain" },
-  "sso domain verify": { options: ["org"], positional: "domain" },
-  "sso domain require": { options: ["org", "off?"], positional: "domain" },
-  "sso domain remove": { options: ["org"], positional: "domain" },
-  "sso provider add-oidc": { options: ["org", "id", "issuer", "client-id", "client-secret", "domain"] },
-  "sso provider add-saml": { options: ["org", "id", "metadata", "domain"] },
-  "sso provider list": { options: ["org"] },
-  "sso provider remove": { options: ["org", "id"] },
-  "scim token create": { options: ["org", "name"] },
-  "scim token list": { options: ["org"] },
-  "scim token revoke": { options: ["org", "id"] },
+  "signin requirements list": { options: ["org", "json?"] },
+  "signin requirements remove": { options: ["org", "domain", "yes?"] },
 };
 
 export type AuthCommand = {
@@ -123,6 +105,17 @@ async function orgBySlug(db: CorePlatformDatabase, slug: string) {
   return org;
 }
 
+/** An org by slug or id, for the sign-in requirement commands (contracts/cli.md of feature 012). */
+async function orgBySlugOrId(db: CorePlatformDatabase, value: string) {
+  const bySlug = await orgBySlug(db, value);
+  if (bySlug || !z.uuid().safeParse(value).success) return bySlug;
+  const [org] = await db
+    .select({ id: orgs.id })
+    .from(orgs)
+    .where(and(eq(orgs.id, value), isNull(orgs.removedAt)));
+  return org;
+}
+
 async function userByEmail(db: CorePlatformDatabase, email: string) {
   const [user] = await db
     .select({ id: users.id })
@@ -187,166 +180,73 @@ async function run(command: AuthCommand, admin: AdminContext, context: AuthCliCo
       return EXIT_CODES.ok;
     }
   }
-  if (command.command.startsWith("sso ")) return runSso(command, admin, context);
-  if (command.command.startsWith("scim ")) return runScim(command, admin, context);
+  if (command.command.startsWith("signin ")) return runSignIn(command, admin, context);
   context.error(AUTH_USAGE);
   return EXIT_CODES.usage;
 }
 
-async function runScim(command: AuthCommand, admin: AdminContext, context: AuthCliContext): Promise<number> {
+/**
+ * Sign-in requirements whose provider is gone can only be lifted here (feature 012, FR-012a). Lifting one is audited
+ * as the operator CLI, a `system` actor.
+ */
+async function runSignIn(command: AuthCommand, admin: AdminContext, context: AuthCliContext): Promise<number> {
   const { options } = command;
-  const org = await orgBySlug(admin.db, options.org);
+  const org = await orgBySlugOrId(admin.db, options.org);
   if (!org) throw new NotFound();
-  switch (command.command) {
-    case "scim token create": {
-      const { id, token, baseUrl } = await createScimToken(admin, { orgId: org.id, name: options.name });
-      context.log(`Created SCIM token ${id}. Give your identity provider these; the token is shown only once:`);
-      context.log(`  Base URL: ${baseUrl}`);
-      context.log(`  Token:    ${token}`);
+  if (command.command === "signin requirements list") {
+    const requirements = await listRequirements(admin.db, org.id);
+    if (command.flags.has("json")) {
+      context.log(
+        JSON.stringify(
+          requirements.map((requirement) => ({
+            domain: requirement.domain,
+            provider: requirement.provider,
+            setBy: requirement.setBy,
+            setAt: requirement.setAt.toISOString(),
+          })),
+        ),
+      );
       return EXIT_CODES.ok;
     }
-    case "scim token list": {
-      const tokens = await listScimTokens(admin, { orgId: org.id });
-      if (tokens.length === 0) context.log("No SCIM tokens.");
-      for (const token of tokens) {
-        const used = token.lastUsedAt ? `last used ${token.lastUsedAt.toISOString()}` : "never used";
-        context.log([token.id, token.prefix, token.revokedAt ? "revoked" : "active", token.name, used].join("  "));
-      }
-      return EXIT_CODES.ok;
+    if (requirements.length === 0) context.log("No sign-in requirements.");
+    for (const requirement of requirements) {
+      context.log(
+        [requirement.domain, requirement.provider, requirement.setBy ?? "-", requirement.setAt.toISOString()].join(
+          "  ",
+        ),
+      );
     }
-    case "scim token revoke": {
-      if (!isUuid(options.id)) throw new NotFound();
-      await revokeScimToken(admin, { orgId: org.id, id: options.id });
-      context.log(`Revoked SCIM token ${options.id}.`);
-      return EXIT_CODES.ok;
-    }
+    return EXIT_CODES.ok;
   }
-  context.error(AUTH_USAGE);
-  return EXIT_CODES.usage;
-}
-
-/** Reads SAML metadata from a file or an https URL. */
-async function readMetadata(source: string): Promise<string> {
-  if (/^https:\/\//.test(source)) {
-    const response = await fetch(source);
-    if (!response.ok) throw new CorePlatformAdminError("invalid", `Couldn't fetch ${source}: HTTP ${response.status}`);
-    return response.text();
+  const domain = options.domain.trim().toLowerCase();
+  if (!command.flags.has("yes")) {
+    context.error(
+      `Lifting the requirement lets people in ${domain} sign in with a password again. Pass --yes to lift it.`,
+    );
+    return EXIT_CODES.usage;
   }
-  const { readFile } = await import("node:fs/promises");
-  return readFile(source, "utf8").catch(() => {
-    throw new CorePlatformAdminError("invalid", `Couldn't read ${source}`);
+  const lifted = await liftRequirement(admin.db, {
+    orgId: org.id,
+    domain,
+    actor: { type: "system", label: "operator CLI" },
+    source: "cli",
   });
-}
-
-async function runSso(command: AuthCommand, admin: AdminContext, context: AuthCliContext): Promise<number> {
-  const { options } = command;
-  const org = await orgBySlug(admin.db, options.org);
-  if (!org) throw new NotFound();
-  const orgId = org.id;
-  const domain = command.positional ?? "";
-  // Only the provider commands take --domain.
-  const domains = ("domain" in options ? options.domain : "")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
-  switch (command.command) {
-    case "sso domain add": {
-      const record = await addOrgDomain(admin, { orgId, domain });
-      context.log(
-        `Create this DNS TXT record, then run: core-platform sso domain verify --org ${options.org} ${domain}`,
-      );
-      context.log(`  Name:  ${record.txtName}`);
-      context.log(`  Value: ${record.txtValue}`);
-      return EXIT_CODES.ok;
-    }
-    case "sso domain verify": {
-      if ((await verifyOrgDomain(admin, { orgId, domain })) === "verified") {
-        context.log(`${domain} is verified.`);
-        return EXIT_CODES.ok;
-      }
-      context.error(`The TXT record for ${domain} wasn't found yet. DNS changes can take a while; try again later.`);
-      return EXIT_CODES.failed;
-    }
-    case "sso domain require": {
-      const required = !command.flags.has("off");
-      await setSsoRequired(admin, { orgId, domain, required });
-      context.log(required ? `SSO is now required for ${domain}.` : `SSO is no longer required for ${domain}.`);
-      return EXIT_CODES.ok;
-    }
-    case "sso domain remove": {
-      const result = await removeOrgDomain(admin, { orgId, domain });
-      if (result === "not-found") throw new NotFound();
-      if (result === "in-use") {
-        context.error(`${domain} is used by an SSO connection. Remove the connection first.`);
-        return EXIT_CODES.refused;
-      }
-      context.log(`Removed ${domain}.`);
-      return EXIT_CODES.ok;
-    }
-    case "sso provider add-oidc": {
-      await addSsoProvider(admin, {
-        orgId,
-        providerId: options.id,
-        domains,
-        oidc: { issuer: options.issuer, clientId: options["client-id"], clientSecret: options["client-secret"] },
-      });
-      context.log(
-        `Added the OIDC connection ${options.id}. Its redirect URI is ${admin.baseURL}/api/auth/sso/callback/${options.id}`,
-      );
-      return EXIT_CODES.ok;
-    }
-    case "sso provider add-saml": {
-      await addSsoProvider(admin, {
-        orgId,
-        providerId: options.id,
-        domains,
-        saml: { metadata: await readMetadata(options.metadata) },
-      });
-      context.log(`Added the SAML connection ${options.id}.`);
-      context.log(`  ACS URL:   ${admin.baseURL}/api/auth/sso/saml2/sp/acs/${options.id}`);
-      context.log(`  Entity ID: ${admin.baseURL}/api/auth/sso/saml2/sp/metadata?providerId=${options.id}`);
-      return EXIT_CODES.ok;
-    }
-    case "sso provider list": {
-      const providers = await listSsoProviders(admin, { orgId });
-      if (providers.length === 0) context.log("No SSO connections.");
-      for (const provider of providers) {
-        context.log(
-          [
-            provider.providerId,
-            provider.protocol,
-            provider.issuer,
-            provider.domains.join(","),
-            provider.domainVerified ? "verified" : "domain not verified",
-          ].join("  "),
-        );
-      }
-      return EXIT_CODES.ok;
-    }
-    case "sso provider remove": {
-      await removeSsoProvider(admin, { orgId, providerId: options.id });
-      context.log(`Removed the SSO connection ${options.id}.`);
-      return EXIT_CODES.ok;
-    }
+  if (!lifted) {
+    context.error(`No requirement for ${domain} in ${options.org}`);
+    return EXIT_CODES.notFound;
   }
-  context.error(AUTH_USAGE);
-  return EXIT_CODES.usage;
+  context.log(`Lifted the sign-in requirement for ${domain}.`);
+  return EXIT_CODES.ok;
 }
 
 export async function runAuthCommand(command: AuthCommand, context: AuthCliContext): Promise<number> {
   const pool = context.db ? undefined : new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
   const db = context.db ?? (drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
-  if ((command.command.startsWith("sso provider add") || command.command === "scim token create") && !command.baseUrl) {
-    context.error("This command needs --base-url or CORE_PLATFORM_BASE_URL: the installation's URL.");
-    return EXIT_CODES.usage;
-  }
   const admin: AdminContext = {
     db,
     baseURL: (command.baseUrl ?? "").replace(/\/$/, ""),
     source: "cli",
     actor: { type: "system", label: "core-platform CLI" },
-    // As the console's: an internal identity provider's origin, which isn't a public https address.
-    trustedOrigins: process.env.CORE_PLATFORM_TRUSTED_ORIGINS?.split(",").filter(Boolean) ?? [],
   };
   try {
     return await run(command, admin, context);
@@ -357,7 +257,7 @@ export async function runAuthCommand(command: AuthCommand, context: AuthCliConte
     }
     if (error instanceof CorePlatformAdminError) {
       context.error(error.message);
-      return error.code === "sso-required" || error.code === "taken" ? EXIT_CODES.refused : EXIT_CODES.usage;
+      return error.code === "sso-required" ? EXIT_CODES.refused : EXIT_CODES.usage;
     }
     context.error(error instanceof Error ? error.message : String(error));
     return EXIT_CODES.failed;

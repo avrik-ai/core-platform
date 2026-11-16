@@ -6,10 +6,10 @@ import "server-only";
 
 import { APIError } from "better-auth/api";
 
-import { ssoRequiredDomain } from "./domains";
 import { changeEmailConfirmation, resetPasswordEmail, verificationEmail } from "./emails";
 import type { AuthEnvironment, AuthParts } from "./internals";
 import { trackLink } from "./links";
+import { requirementFor } from "./requirements";
 
 type LinkData = { user: { id: string; email: string }; url: string; token: string };
 
@@ -89,8 +89,8 @@ export function accountParts(environment: AuthEnvironment, parts: AuthParts) {
     if (ctx.path === "/change-email" && typeof ctx.body?.newEmail === "string") {
       const current = ctx.context.session?.user?.email as string | undefined;
       const sso =
-        (current ? await ssoRequiredDomain(environment.db, current) : null) ??
-        (await ssoRequiredDomain(environment.db, ctx.body.newEmail));
+        (current ? await requirementFor(environment.db, current) : null) ??
+        (await requirementFor(environment.db, ctx.body.newEmail));
       if (sso) {
         throw new APIError("FORBIDDEN", {
           code: "SSO_REQUIRED",

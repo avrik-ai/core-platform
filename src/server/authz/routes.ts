@@ -239,6 +239,11 @@ export function definitionView(internals: AuthzInternals) {
           ...(group.resourceType ? { resourceType: group.resourceType } : {}),
         })),
     })),
+    ruleKinds: [...definition.ruleKinds.values()].map((kind) => ({
+      kind: kind.kind,
+      label: kind.label,
+      fields: kind.fields.map((field) => ({ name: field.name, label: field.label, type: field.type })),
+    })),
   };
 }
 

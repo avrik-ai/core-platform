@@ -59,7 +59,6 @@ export {
   type ModulePage,
 } from "./module/define-module";
 export { OrgTenantScreen, type OrgTenantScreenProps } from "./security/org-tenant-screen";
-export { SingleSignOnScreen, type SingleSignOnScreenProps } from "./security/single-sign-on-screen";
 export { Breadcrumbs, type Crumb } from "./shell/breadcrumbs";
 export { CommandPalette, type PaletteItem } from "./shell/command-palette";
 export { ConsoleContextProvider, type ConsoleContextValue, useConsoleContext } from "./shell/console-context";

@@ -29,7 +29,6 @@ import { TeamsScreen } from "../../platform/directory/teams-screen";
 import { ServiceAccountsScreen } from "../../platform/keys/service-accounts-screen";
 import { LicenseScreen } from "../../platform/license/license-screen";
 import { OrgTenantScreen } from "../../platform/security/org-tenant-screen";
-import { SingleSignOnScreen } from "../../platform/security/single-sign-on-screen";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/index";
 import type { Access } from "../authz/access";
 import type { ConsoleInternals } from "./internals";
@@ -72,10 +71,6 @@ export const ADMIN_SCREENS: Record<string, AdminScreen> = {
   "org/tenant": {
     capabilities: [],
     render: (org) => <OrgTenantScreen paths={{ general: `/${org.slug}/admin/general` }} />,
-  },
-  "security/sso": {
-    capabilities: [],
-    render: (org) => <SingleSignOnScreen paths={{ tenant: `/${org.slug}/admin/org/tenant` }} />,
   },
   "org/users": {
     capabilities: ["platform:user:manage", "platform:role:assign", "platform:team:read"],

@@ -16,8 +16,6 @@ export {
   listAuditRecords,
 } from "./audit/records";
 export { type AuditRetention, applyAuditRetention, getAuditRetention } from "./audit/retention";
-/** The connection settings addSsoConnection and updateSsoConnection take (feature 003's types). */
-export type { OidcProviderConfig, SamlProviderConfig } from "./auth/admin";
 export {
   type CorePlatformAuth,
   type CorePlatformAuthOptions,
@@ -33,7 +31,7 @@ export {
 } from "./auth/identity";
 export { consoleMailer, type Mailer, type MailMessage } from "./auth/mailer";
 export { type SwitchOrgResult, switchOrg } from "./auth/orgs";
-export { getEnabledProviders, type SocialProviderId } from "./auth/social";
+export { getEnabledProviders, getSignInOptions, type SocialProviderId } from "./auth/social";
 export {
   type Access,
   type AuditRecorder,
@@ -270,21 +268,4 @@ export { assignSeat, releaseSeat } from "./license/seats";
 export type { LicenseNotice } from "./license/shell";
 export type { LicenseStage } from "./license/stage";
 export { type JsonWebKeySet, type LicenseCheck, type LicenseRefusal, verifyLicense } from "./license/verify";
-export type { ConnectionCheck } from "./security/connection-test";
-export { addDomain, listOrgDomains, type OrgDomainRow, removeDomain, verifyDomain } from "./security/domains";
-export {
-  createScimConnection,
-  listScimConnections,
-  revokeScimConnection,
-  type ScimConnectionRow,
-} from "./security/scim";
-export {
-  addSsoConnection,
-  listSsoConnections,
-  removeSsoConnection,
-  type SsoConnectionRow,
-  setDomainSsoRequired,
-  testSsoConnection,
-  updateSsoConnection,
-} from "./security/sso";
 export { type OrgTenant, orgTenant } from "./security/tenant";

@@ -373,14 +373,10 @@ describe("keys, personal tokens and short-lived tokens", () => {
   describe("SSO-required orgs (FR-022c)", () => {
     async function ssoOrg(setup: TestAuth) {
       const base = await world(setup);
-      await make.insert("org_domains", {
-        id: crypto.randomUUID(),
-        org_id: base.org.id,
-        domain: `sso-${String(base.org.id).slice(-12)}.example.com`,
-        verification_token: "token-0000000000000000",
-        verified_at: new Date(),
-        sso_required: true,
-      });
+      await database().query(
+        "insert into core_platform.sign_in_requirements (id, org_id, domain, provider) values (gen_random_uuid(), $1, $2, 'sso')",
+        [base.org.id, `sso-${String(base.org.id).slice(-12)}.example.com`],
+      );
       return base;
     }
 

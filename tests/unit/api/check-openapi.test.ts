@@ -38,6 +38,11 @@ describe("verdict", () => {
     expect(verdict({ breaking: true, output: "removed" }, "major")).toBeNull();
     expect(verdict({ breaking: true, output: "removed" }, "minor")).toMatch(/breaking changes/);
   });
+
+  it("lets breaking changes through before the first release (feature 012)", () => {
+    expect(verdict({ breaking: true, output: "removed" }, "minor", true)).toBeNull();
+    expect(verdict({ breaking: true, output: "removed" }, "minor", false)).toMatch(/breaking changes/);
+  });
 });
 
 describe.skipIf(!docker)("compareDocuments", () => {

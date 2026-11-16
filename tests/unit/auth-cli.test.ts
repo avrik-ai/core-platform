@@ -58,8 +58,9 @@ describe("parseAuthArgs", () => {
 
   it("recognizes the authentication command groups", () => {
     expect(isAuthCommand(["auth", "token"])).toBe(true);
-    expect(isAuthCommand(["sso", "domain"])).toBe(true);
-    expect(isAuthCommand(["scim", "token"])).toBe(true);
+    expect(isAuthCommand(["signin", "requirements"])).toBe(true);
+    expect(isAuthCommand(["sso", "domain"])).toBe(false);
+    expect(isAuthCommand(["scim", "token"])).toBe(false);
     expect(isAuthCommand(["migrate"])).toBe(false);
   });
 });
