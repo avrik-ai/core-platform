@@ -199,13 +199,7 @@ async function main() {
     cpSync(join(root, "tests/consumer/server/auth.ts"), join(app, "lib/auth.ts"));
     run(
       "pnpm",
-      [
-        "add",
-        `better-auth@${DEV_DEPENDENCIES["better-auth"]}`,
-        `@better-auth/sso@${DEV_DEPENDENCIES["@better-auth/sso"]}`,
-        `@better-auth/scim@${DEV_DEPENDENCIES["@better-auth/scim"]}`,
-        `@types/pg@${DEV_DEPENDENCIES["@types/pg"]}`,
-      ],
+      ["add", `better-auth@${DEV_DEPENDENCIES["better-auth"]}`, `@types/pg@${DEV_DEPENDENCIES["@types/pg"]}`],
       app,
     );
     run("pnpm", ["exec", "tsc", "--noEmit", "--noUncheckedIndexedAccess", "--exactOptionalPropertyTypes"], app);

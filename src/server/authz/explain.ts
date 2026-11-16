@@ -23,6 +23,7 @@ import {
   locationProblem,
   moduleProblem,
 } from "./loader";
+import { conditionWitnesses } from "./rule-kinds";
 import { type PermissionRule, ruleSchema } from "./rules";
 import { actionsInGroup } from "./schema";
 import type { OrgSnapshot } from "./snapshot";
@@ -338,10 +339,12 @@ async function effectiveFor(
                   tags: Record<string, string>;
                   createdBy: string | null;
                 } = { attributes: {}, tags: {}, createdBy: null };
+                // The first resource value each condition's rule kind offers (feature 012, research R7).
                 for (const condition of rule.conditions ?? []) {
-                  if (condition.kind === "attribute") values.attributes[condition.name] = condition.values[0] as string;
-                  else if (condition.kind === "tag") values.tags[condition.key] = condition.values[0] as string;
-                  else values.createdBy = target.principal.id;
+                  const [witness] = conditionWitnesses(definition, condition);
+                  Object.assign(values.attributes, witness?.attributes ?? {});
+                  Object.assign(values.tags, witness?.tags ?? {});
+                  if (witness?.createdByPrincipal) values.createdBy = target.principal.id;
                 }
                 const ids = rule.scope.kind === "resources" ? rule.scope.resourceIds : ["effective"];
                 const appsToTry =

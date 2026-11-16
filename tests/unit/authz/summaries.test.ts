@@ -16,8 +16,9 @@ import {
   warningsFor,
 } from "../../../src/server/authz/summaries.ts";
 import { demoModule } from "../../auth-app/lib/demo-module.ts";
+import { testExtension } from "../../extensions/test-extension.ts";
 
-const definition = buildDefinition([demoModule]);
+const definition = buildDefinition([demoModule], [testExtension]);
 const APP = "0191a000-0000-7000-8000-0000000000a1";
 const ROLE = "0191a000-0000-7000-8000-0000000000f1";
 const names = { apps: { [APP]: "Sales" }, roles: { [ROLE]: "Database Admin" } };
@@ -60,14 +61,14 @@ describe("summaries", () => {
       definition,
       rule({
         conditions: [
-          { kind: "attribute", name: "environment", values: ["sandbox", "production"] },
-          { kind: "tag", key: "team", values: ["data"] },
-          { kind: "createdByMe" },
+          { kind: "match", name: "environment", values: ["sandbox", "production"] },
+          { kind: "label", key: "team", values: ["data"] },
+          { kind: "owner" },
         ],
       }),
     );
     expect(text).toBe(
-      "Allow: View projects, everywhere this role is assigned, where Environment is Sandbox or Production, tag team is data and they created it. This applies only to projects with an environment.",
+      "Allow: View projects, everywhere this role is assigned, where Environment is Sandbox or Production, tag team is data and they created it.",
     );
     noCedar(text);
   });
@@ -76,16 +77,14 @@ describe("summaries", () => {
     const deny = rule({
       effect: "deny",
       actions: ["demo:project:delete"],
-      conditions: [{ kind: "attribute", name: "environment", values: ["production"] }],
+      conditions: [{ kind: "match", name: "environment", values: ["production"] }],
     });
     const lines = summarizeSet(
       definition,
       { kind: "guardrail", rules: [deny], guardrail: { apps: "all", exemptRoleIds: [ROLE] } },
       names,
     );
-    expect(lines[0]).toBe(
-      "Deny: Delete projects, in the whole org, where Environment is Production. This applies only to projects with an environment.",
-    );
+    expect(lines[0]).toBe("Deny: Delete projects, in the whole org, where Environment is Production.");
     expect(lines[1]).toBe("Exempt roles: Database Admin. Everyone else is denied by this guardrail.");
     expect(
       summarizeSet(
@@ -124,22 +123,13 @@ describe("summaries", () => {
     expect(problems([rule({ actions: ["demo:document:read"] })])).toEqual([
       'Rule 1: "View documents" doesn\'t apply to projects.',
     ]);
-    expect(problems([rule({ conditions: [{ kind: "attribute", name: "colour", values: ["red"] }] })])).toEqual([
-      'Rule 1: projects have no "colour" to test.',
+    expect(problems([rule({ conditions: [{ kind: "match", name: "colour", values: ["red"] }] })])).toEqual([
+      'Rule 1: there\'s no "colour" to test.',
     ]);
-    expect(problems([rule({ conditions: [{ kind: "attribute", name: "environment", values: ["moon"] }] })])).toEqual([
-      'Rule 1: "moon" isn\'t a possible environment.',
+    // Feature 012: each condition's problems come from its rule kind, and an unregistered kind is one.
+    expect(problems([rule({ conditions: [{ kind: "spaceship" }] })])).toEqual([
+      "Rule 1: spaceship isn't an available condition.",
     ]);
-    expect(
-      problems([
-        rule({
-          conditions: [
-            { kind: "attribute", name: "environment", values: ["sandbox"] },
-            { kind: "attribute", name: "environment", values: ["production"] },
-          ],
-        }),
-      ]),
-    ).toEqual(["Rule 1 can never match: environment can't be sandbox and production at once."]);
     expect(problems([rule()], "guardrail")).toEqual(["Rule 1: guardrails can only deny."]);
     expect(problems([rule(), rule({ effect: "deny" })])).toEqual([
       "Rule 1 allows only what rule 2 denies, so it can never take effect. Remove one of them.",

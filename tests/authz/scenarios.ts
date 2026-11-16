@@ -129,7 +129,7 @@ export const SCENARIOS: Scenario[] = [
           rule({
             effect: "deny",
             actions: ["demo:project:delete"],
-            conditions: [{ kind: "attribute", name: "environment", values: ["production"] }],
+            conditions: [{ kind: "match", name: "environment", values: ["production"] }],
           }),
         ],
       },
@@ -236,20 +236,18 @@ export const SCENARIOS: Scenario[] = [
           rule({
             resourceType: "Document",
             actions: ["demo:document:read"],
-            conditions: [{ kind: "tag", key: "team", values: ["data", "ml"] }],
+            conditions: [{ kind: "label", key: "team", values: ["data", "ml"] }],
           }),
         ],
       },
       own: {
-        rules: [
-          rule({ resourceType: "Document", actions: ["demo:document:delete"], conditions: [{ kind: "createdByMe" }] }),
-        ],
+        rules: [rule({ resourceType: "Document", actions: ["demo:document:delete"], conditions: [{ kind: "owner" }] })],
       },
       envs: {
         rules: [
           rule({
             actions: ["demo:project:update"],
-            conditions: [{ kind: "attribute", name: "environment", values: ["sandbox", "production"] }],
+            conditions: [{ kind: "match", name: "environment", values: ["sandbox", "production"] }],
           }),
         ],
       },

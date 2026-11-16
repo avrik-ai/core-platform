@@ -242,12 +242,6 @@ export const PLATFORM_AUTHORIZATION: ModuleAuthorization = {
       resourceType: org,
       level: "owner",
     },
-    "platform:sso:manage": {
-      label: "Manage single sign-on",
-      description: "Configure SSO connections, domains and SCIM.",
-      resourceType: org,
-      level: "admin",
-    },
     "platform:auth:manage": {
       label: "Manage authentication",
       description: "Change sign-in methods and session settings.",
@@ -297,14 +291,13 @@ export const PLATFORM_AUTHORIZATION: ModuleAuthorization = {
     },
     "security-admin": {
       label: "Security Admin",
-      description: "Roles, permissions, single sign-on, authentication settings and the audit log.",
+      description: "Roles, permissions, authentication settings and the audit log.",
       actions: [
         "platform:role:read",
         "platform:role:manage",
         "platform:role:assign",
         "platform:policy:read",
         "platform:policy:manage",
-        "platform:sso:manage",
         "platform:auth:manage",
         "platform:audit:read",
         "platform:user:read",

@@ -16,16 +16,14 @@ const SECURITY: Record<RouteAuth, Record<string, string[]>[]> = {
   any: [{ session: [] }, { bearer: [] }],
   session: [{ session: [] }, { bearer: [] }],
   backend: [{ backend: [] }],
-  scim: [{ scim: [] }],
   none: [],
 };
 
 const TAG_DESCRIPTIONS: Record<string, string> = {
   auth: "Short-lived tokens and the keys that verify them (feature 003).",
-  scim: "SCIM 2.0 provisioning, as RFC 7644 defines it (feature 003).",
   authz: "Roles, permission sets, assignments, decisions and backend bundles (feature 004).",
   directory: "Orgs, members, invitations, teams, Apps and a person's own settings (feature 005).",
-  security: "Domains, single sign-on and SCIM tokens (feature 007).",
+  security: "The org tenant (feature 007).",
   cloud: "Cloud accounts and access to them (feature 006).",
   "service-accounts": "Service accounts and their API keys (feature 008).",
   audit: "The audit log, its export and retention (feature 008).",
@@ -143,7 +141,6 @@ export function buildDocument(routes: DescribedRoute[], version: string): Docume
           description: "A service account key or personal token (acp_…), or a short-lived token from POST /auth/token.",
         },
         backend: { type: "http", scheme: "bearer", description: "An installation's backend credential (acb_…)." },
-        scim: { type: "http", scheme: "bearer", description: "An org's SCIM token." },
       },
     },
     paths: paths as never,

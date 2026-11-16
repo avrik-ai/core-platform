@@ -52,11 +52,12 @@ export function createTestConsole(
   database: TestDatabase,
   modules: Module[] = testModules(),
   /** `cloud` adds the simulated provider; `licensing` is feature 009's console option. */
-  options: { cloud?: boolean; licensing?: ConsoleOptions["licensing"] } = {},
+  options: { cloud?: boolean; licensing?: ConsoleOptions["licensing"]; extensions?: ConsoleOptions["extensions"] } = {},
 ): TestConsole {
   const mail = memoryMailer();
   const cp = createConsole({
     ...(options.licensing ? { licensing: options.licensing } : {}),
+    ...(options.extensions ? { extensions: options.extensions } : {}),
     brand: defineBrand({ name: "Test Console" }),
     landing: load,
     modules,

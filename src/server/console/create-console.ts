@@ -18,8 +18,10 @@ import type { Metadata, Viewport } from "next";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { ConsoleDeclarationError, type Loader, type Module } from "../../platform/module/define-module";
 import type { Brand } from "../../ui/brand/define-brand";
+import { describedRoutes } from "../api/describe";
 import { type CorePlatformAudit, createCorePlatformAudit } from "../audit/create-audit";
 import { type CorePlatformAuth, type CorePlatformAuthOptions, createCorePlatformAuth } from "../auth/create-auth";
+import { internalsOf } from "../auth/internals";
 import { type Access, bindAccess, getAccess } from "../authz/access";
 import { type CorePlatformAuthz, createCorePlatformAuthz } from "../authz/create-authz";
 import type { ModuleAuthorization } from "../authz/declarations";
@@ -30,6 +32,10 @@ import {
   type CorePlatformDirectoryOptions,
   createCorePlatformDirectory,
 } from "../directory/create-directory";
+import { createProvisioningApi } from "../directory/provisioning";
+import { checkExtensionRoutes, checkExtensions } from "../extensions/compose";
+import { ExtensionDeclarationError } from "../extensions/errors";
+import type { Extension } from "../extensions/types";
 import { type CorePlatformKeys, createCorePlatformKeys } from "../keys/create-keys";
 import {
   type CorePlatformLicensing,
@@ -40,7 +46,7 @@ import { brandEmailOptions, moduleAccents } from "./brand";
 import { probeFor } from "./gates";
 import { type ConsoleInternals, registerConsole } from "./internals";
 import { consoleProxy } from "./proxy";
-import { buildRouteTable, type ConsoleRoute, RESERVED_APP_SLUGS, reservedOrgSlugs } from "./routes";
+import { buildRouteTable, type ConsoleRoute, platformAdminPaths, RESERVED_APP_SLUGS, reservedOrgSlugs } from "./routes";
 import { startConsole } from "./start";
 import type { LandingPageProps, SearchParams } from "./types";
 
@@ -66,6 +72,8 @@ export type ConsoleOptions = {
   cloud?: Omit<CorePlatformCloudOptions, "paths">;
   /** Feature 009: license keys and paid modules (contracts/server.md). */
   licensing?: LicensingOptions;
+  /** Feature 012: extensions from defineExtension, composed when the console is built. */
+  extensions?: readonly Extension[];
 };
 
 type PathParams = Promise<{ path?: string[] }>;
@@ -133,15 +141,24 @@ const render = () => import("./render");
 
 export function createConsole(options: ConsoleOptions): Console {
   if (options.modules.length === 0) throw new ConsoleDeclarationError(null, "a console needs at least one module.");
-  const table = buildRouteTable(options.modules, { cloud: options.cloud !== undefined });
+  const table = buildRouteTable(options.modules, {
+    cloud: options.cloud !== undefined,
+    extensions: options.extensions ?? [],
+  });
   const authorization: ModuleAuthorization[] = options.modules.map((module) =>
     module.license ? { ...module.authorization, license: module.license } : module.authorization,
   );
 
+  const extensions = options.extensions ?? [];
+  checkExtensions(extensions, {
+    moduleIds: options.modules.map((module) => module.id),
+    platformAdminPaths: platformAdminPaths(),
+  });
   const auth = createCorePlatformAuth({
     ...options.auth,
     db: options.database,
     brand: brandEmailOptions(options.brand, options.auth.baseURL),
+    extensions,
   });
   const authz = createCorePlatformAuthz(auth, { modules: authorization });
   for (const module of options.modules) checkActions(module, authz.definition);
@@ -171,6 +188,26 @@ export function createConsole(options: ConsoleOptions): Console {
   const audit = createCorePlatformAudit(directory);
 
   const licensing = createCorePlatformLicensing(directory, options.licensing);
+  // Feature 012: extension routes, checked against every platform route, then served before the platform's route
+  // groups, which would otherwise answer them (research R9). They stay out of core-platform's API document.
+  checkExtensionRoutes(
+    extensions,
+    describedRoutes(auth).map((route) => `${route.method.toUpperCase()} ${route.path}`),
+  );
+  internalsOf(auth).parts.apiRoutes.unshift(...extensions.flatMap((extension) => extension.routes));
+  // Every action an extension's Admin item names must be declared.
+  for (const item of table.admin) {
+    if (item.extension && !authz.definition.actions.has(item.action)) {
+      throw new ExtensionDeclarationError(
+        item.extension.id,
+        `the Admin item "${item.label}" requires ${item.action}, which nothing declares`,
+      );
+    }
+  }
+  // Feature 012: each extension's directory provisioning gets its own provisioning API.
+  for (const extension of extensions) {
+    extension.provisioning?.connect(createProvisioningApi(options.database, extension));
+  }
 
   const internals: ConsoleInternals = {
     brand: options.brand,

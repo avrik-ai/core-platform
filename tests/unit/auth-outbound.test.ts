@@ -12,7 +12,6 @@ import {
   outboundUrlProblem,
   resolveOutboundHostsWith,
 } from "../../src/server/auth/outbound.ts";
-import { testConnectionSettings } from "../../src/server/security/connection-test.ts";
 
 afterEach(() => {
   resolveOutboundHostsWith(null);
@@ -119,17 +118,5 @@ describe("fetchOutboundJson", () => {
     await expect(fetchOutboundJson("https://idp.example.com/x")).rejects.toThrow(/^HTTP 500$/);
     vi.stubGlobal("fetch", async () => new Response("<html>secret internal page</html>"));
     await expect(fetchOutboundJson("https://idp.example.com/x")).rejects.toThrow(/^the answer isn't JSON$/);
-  });
-});
-
-describe("testing an OIDC connection", () => {
-  it("refuses a discovery document or key set at a private address", async () => {
-    vi.stubGlobal("fetch", vi.fn());
-    const [metadata] = await testConnectionSettings({
-      protocol: "oidc",
-      issuer: "https://169.254.169.254",
-      discoveryEndpoint: "https://169.254.169.254/latest/meta-data/iam",
-    });
-    expect(metadata).toMatchObject({ ok: false, message: expect.stringMatching(/isn't a public address/) });
   });
 });

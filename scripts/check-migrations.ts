@@ -6,6 +6,8 @@
  * 3. A new migration removes, renames or tightens something, unless the pending changeset is major. A statement that
  *    only looks destructive, such as replacing a check constraint to allow a new value, can be marked with a
  *    `-- additive: <reason>` comment line directly above it.
+ *    Feature 012's hand-over of the enterprise tables is marked `-- handover: <reason>` instead, and accepted only
+ *    when it touches those eleven tables and their guards (specs/012-editions-extension-points/research.md, R11).
  * 4. The first migration lost its `CREATE SCHEMA IF NOT EXISTS` (research R6).
  * 5. A new migration builds an index on a table an earlier migration created. Migrations run in one transaction, so
  *    the build blocks writes to the table until the whole run commits, and on audit_log every request waits (code
@@ -40,6 +42,45 @@ const DESTRUCTIVE: { pattern: RegExp; reason: string }[] = [
   { pattern: /\bCREATE\s+UNIQUE\s+INDEX\b/i, reason: "adds a uniqueness requirement to an existing table" },
 ];
 
+/** The tables feature 012 hands over to the enterprise edition (research R11). */
+export const HANDOVER_TABLES = [
+  "org_domains",
+  "sso_providers",
+  "scim_tokens",
+  "team_scim_links",
+  "scim_connection_bindings",
+  "scim_subjects",
+  "scim_users",
+  "scim_groups",
+  "scim_group_members",
+  "scim_projection_grants",
+  "scim_identity_tombstones",
+];
+const HANDOVER_OBJECTS = new Set([
+  ...HANDOVER_TABLES,
+  "check_sso_provider_domains",
+  "reject_domain_in_use",
+  "sso_providers_check_domains",
+  "org_domains_reject_in_use",
+]);
+
+/** Why a `-- handover:` statement isn't allowed, or null when it touches only the handed-over tables and guards. */
+export function handoverProblem(code: string): string | null {
+  if (/\bDO\s+\$\$/i.test(code)) {
+    const listed = [...(code.match(/ARRAY\[([^\]]*)\]/i)?.[1] ?? "").matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+    if (listed.length === 0) return "a handover block must list the tables it moves";
+    const other = listed.find((name) => !HANDOVER_TABLES.includes(name as string));
+    return other ? `hands over ${other}, which isn't one of feature 012's tables` : null;
+  }
+  const targets = [
+    ...code.matchAll(
+      /\b(?:DROP\s+(?:TABLE|TRIGGER|FUNCTION|SCHEMA)(?:\s+IF\s+EXISTS)?)\s+(?:"core_platform"\.)?"?([a-z_]+)"?/gi,
+    ),
+  ].map((match) => match[1] as string);
+  const other = targets.find((name) => !HANDOVER_OBJECTS.has(name));
+  return other ? `removes ${other}, which isn't one of feature 012's tables or their guards` : null;
+}
+
 function statements(sql: string): string[] {
   return sql
     .split("--> statement-breakpoint")
@@ -69,6 +110,12 @@ export function destructiveStatements(newMigrations: Migration[]): Finding[] {
     for (const statement of statements(migration.sql)) {
       if (/^--\s*additive:\s*\S/m.test(statement)) continue;
       const code = statement.replace(/^--.*$/gm, "");
+      if (/^--\s*handover:\s*\S/m.test(statement)) {
+        const problem = handoverProblem(code);
+        if (problem)
+          findings.push({ tag: migration.tag, statement: code.trim().split("\n")[0] ?? "", reason: problem });
+        continue;
+      }
       const table = targetTable(code);
       // Constraints and indexes on a table created in the same change are part of creating it.
       if (table && created.has(table) && !/\bDROP\s+(TABLE|COLUMN)\b|\bRENAME\b/i.test(code)) continue;

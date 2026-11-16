@@ -10,18 +10,7 @@ import { orgMembers, orgs, users } from "./identity";
 import { apiKeyRate, apiKeyRefusals, installationSettings } from "./keys";
 import { installation, licenseNotices, licenses, moduleSeats } from "./license";
 import { moduleRegistry } from "./modules";
-import {
-  scimConnectionBindings,
-  scimGroupMembers,
-  scimGroups,
-  scimIdentityTombstones,
-  scimProjectionGrants,
-  scimSubjects,
-  scimTokens,
-  scimUsers,
-  teamScimLinks,
-} from "./scim";
-import { orgDomains, ssoProviders } from "./sso";
+import { signInRequirements } from "./sign-in-requirements";
 import { teamMembers, teams } from "./teams";
 
 export { corePlatform } from "./columns";
@@ -48,7 +37,6 @@ export {
   licenses,
   moduleRegistry,
   moduleSeats,
-  orgDomains,
   orgMembers,
   orgs,
   permissionSets,
@@ -58,20 +46,11 @@ export {
   roleAssignments,
   rolePermissionSets,
   roles,
-  scimConnectionBindings,
-  scimGroupMembers,
-  scimGroups,
-  scimIdentityTombstones,
-  scimProjectionGrants,
-  scimSubjects,
-  scimTokens,
-  scimUsers,
   serviceAccounts,
   sessions,
   signInFailures,
-  ssoProviders,
+  signInRequirements,
   teamMembers,
-  teamScimLinks,
   teams,
   users,
   verifications,
@@ -107,8 +86,7 @@ export type AuditRecord = typeof auditLog.$inferSelect;
 export type NewAuditRecord = typeof auditLog.$inferInsert;
 export type Session = typeof sessions.$inferSelect;
 export type Account = typeof accounts.$inferSelect;
-export type OrgDomain = typeof orgDomains.$inferSelect;
-export type SsoProvider = typeof ssoProviders.$inferSelect;
+export type SignInRequirementRow = typeof signInRequirements.$inferSelect;
 export type Invitation = typeof invitations.$inferSelect;
 export type Image = typeof images.$inferSelect;
 export type ModuleRegistryEntry = typeof moduleRegistry.$inferSelect;

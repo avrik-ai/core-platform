@@ -1,14 +1,15 @@
 /** Seats (feature 009 task T050, research R8, FR-029 to FR-034). */
 import { describe, expect, it } from "vitest";
 
-import { reconcileConnection } from "../../../src/server/auth/scim.ts";
 import { assignRole } from "../../../src/server/authz/admin.ts";
 import { builtinId } from "../../../src/server/authz/builtins.ts";
 import { inviteMembers } from "../../../src/server/directory/invitations.ts";
 import { leaveOrg, removeMember } from "../../../src/server/directory/members.ts";
+import { createProvisioningApi } from "../../../src/server/directory/provisioning.ts";
 import { addTeamMembers, createTeam } from "../../../src/server/directory/teams.ts";
 import { licenseView } from "../../../src/server/license/keys-store.ts";
 import { assignSeat, releaseSeat } from "../../../src/server/license/seats.ts";
+import { testExtension } from "../../extensions/test-extension.ts";
 import { builtInRole, userIdentity, worlds } from "../authz/helpers.ts";
 import { factories } from "../factories.ts";
 import { migratedDatabase } from "../helpers.ts";
@@ -95,21 +96,19 @@ describe("seats", () => {
     ]);
   });
 
-  it("releases seats when SCIM reconciliation deactivates someone, and lists them", async () => {
+  it("releases seats when provisioning ends someone's membership, and lists them (feature 012)", async () => {
     const { org, asOwner, member } = await withSeats(5);
     const user = await member();
     await assignSeat(asOwner(), { moduleId: "reports", userId: String(user.id) });
-    // The identity provider deleted the person: reconciliation removes their membership (feature 007).
-    const connection = { id: crypto.randomUUID() };
-    await database().query(
-      `insert into core_platform.scim_identity_tombstones
-         (id, connection_id, provisioning_domain_id, external_id, external_id_key, user_id, profile, deleted_at)
-       values (gen_random_uuid()::text, $1, 'domain', 'ext-1', $1 || ':ext-1', $2, '{}', now())`,
-      [connection.id, user.id],
-    );
-    const changes = await reconcileConnection(database().db as never, { id: connection.id, orgId: String(org.id) });
+    // The identity provider deleted the person: provisioning ends their membership.
+    const provisioning = createProvisioningApi(database().db as never, testExtension);
+    await provisioning.endMember(String(org.id), String(user.id), "testext:conn-1");
     expect(await seatsOf(org.id)).toEqual([]);
-    expect(JSON.stringify(changes)).toContain("releasedSeats");
+    const [record] = await database().query(
+      "select details from core_platform.audit_log where org_id = $1 and action = 'platform:provisioning:member-ended'",
+      [org.id],
+    );
+    expect(JSON.stringify(record)).toContain("releasedSeats");
   });
 
   it("never refuses invitations, role assignments or team changes because of seats (FR-031)", async () => {

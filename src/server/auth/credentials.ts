@@ -11,7 +11,7 @@ import type { CorePlatformDatabase } from "../../db/migrate";
 import { apiKeys, serviceAccounts } from "../../db/schema/access";
 import { apps } from "../../db/schema/apps";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
-import { orgDomains } from "../../db/schema/sso";
+import { signInRequirements } from "../../db/schema/sign-in-requirements";
 import { consumeKeyRate } from "../keys/rate";
 import type { RequestIdentity } from "./identity";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
@@ -19,8 +19,6 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 const LOWER = "abcdefghijklmnopqrstuvwxyz0123456789";
 const ALPHANUMERIC = `${LOWER}ABCDEFGHIJKLMNOPQRSTUVWXYZ`;
 const KEY_FORMAT = /^acp_([a-z0-9]{8})_([A-Za-z0-9]{32})$/;
-/** SCIM tokens look like keys, with their own prefix, so neither can be mistaken for the other. */
-const SCIM_FORMAT = /^scim_([a-z0-9]{8})_([A-Za-z0-9]{32})$/;
 /** A personal token in an SSO-required org stops working this long after its owner's last SSO sign-in (FR-022c). */
 export const SSO_FRESHNESS_DAYS = 30;
 
@@ -35,7 +33,7 @@ export function hashKey(key: string): string {
 }
 
 /** A new key: shown once, then only its prefix and hash are kept. 32 base62 characters is about 190 random bits. */
-export function generateKey(kind: "acp" | "scim" | "acb" = "acp"): { key: string; prefix: string; hash: string } {
+export function generateKey(kind: "acp" | "acb" = "acp"): { key: string; prefix: string; hash: string } {
   const prefix = `${kind}_${randomString(LOWER, 8)}`;
   const key = `${prefix}_${randomString(ALPHANUMERIC, 32)}`;
   return { key, prefix, hash: hashKey(key) };
@@ -47,24 +45,18 @@ export function parseKey(value: string): { prefix: string } | null {
   return match ? { prefix: `acp_${match[1]}` } : null;
 }
 
-/** The stored prefix of a well-formed SCIM token, or null. */
-export function parseScimToken(value: string): { prefix: string } | null {
-  const match = SCIM_FORMAT.exec(value);
-  return match ? { prefix: `scim_${match[1]}` } : null;
-}
-
 export function hashesMatch(expected: string, actual: string): boolean {
   const a = Buffer.from(expected, "utf8");
   const b = Buffer.from(actual, "utf8");
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Whether any of the org's verified domains requires SSO. */
+/** Whether any of the org's domains has a sign-in requirement (feature 012, research R5). */
 export async function orgRequiresSso(db: CorePlatformDatabase, orgId: string): Promise<boolean> {
   const [row] = await db
-    .select({ id: orgDomains.id })
-    .from(orgDomains)
-    .where(and(eq(orgDomains.orgId, orgId), eq(orgDomains.ssoRequired, true), isNotNull(orgDomains.verifiedAt)))
+    .select({ id: signInRequirements.id })
+    .from(signInRequirements)
+    .where(eq(signInRequirements.orgId, orgId))
     .limit(1);
   return Boolean(row);
 }

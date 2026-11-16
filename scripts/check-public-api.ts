@@ -59,7 +59,7 @@ export function widens(before: string, after: string): boolean {
   return grew;
 }
 
-export function comparePublicApi(baseline: ApiSnapshot, current: ApiSnapshot, bump: VersionBump) {
+export function comparePublicApi(baseline: ApiSnapshot, current: ApiSnapshot, bump: VersionBump, unreleased = false) {
   const removed: string[] = [];
   const additions: string[] = [];
   const widened: string[] = [];
@@ -88,7 +88,26 @@ export function comparePublicApi(baseline: ApiSnapshot, current: ApiSnapshot, bu
   for (const token of baseline.tokens) if (!currentTokens.has(token)) removed.push(`token: ${token}`);
   for (const token of current.tokens) if (!baselineTokens.has(token)) additions.push(`token: ${token}`);
 
-  return { problems: bump === "major" ? [] : removed, removed, additions, widened };
+  return { problems: bump === "major" || unreleased ? [] : removed, removed, additions, widened };
+}
+
+/**
+ * Whether the package has never been released (feature 012, research R12): its version is still 0.0.0 and no release
+ * tag exists, neither `@avrik/core-platform@*` (written by the version step) nor `go/v*` (the Go module's). Until then,
+ * constitution Principle V (2.0.1) lets pending changesets remove or change any part of the contract.
+ */
+export function neverReleased(version: string, tags: readonly string[]): boolean {
+  return version === "0.0.0" && !tags.some((tag) => tag.startsWith("@avrik/core-platform@") || tag.startsWith("go/v"));
+}
+
+/** neverReleased for this checkout. History comes from CORE_PLATFORM_GIT_DIR when it's set, as in `pnpm ci:local`. */
+export function isUnreleased(): boolean {
+  const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string };
+  const gitDir = process.env.CORE_PLATFORM_GIT_DIR;
+  const args = ["tag", "--list", "@avrik/core-platform@*", "go/v*"];
+  const result = spawnSync("git", gitDir ? ["--git-dir", gitDir, ...args] : args, { cwd: root, encoding: "utf8" });
+  if (result.status !== 0) return false;
+  return neverReleased(version, result.stdout.split("\n").filter(Boolean));
 }
 
 function run(command: string, args: string[]) {
@@ -218,7 +237,14 @@ function main() {
   }
 
   const bump = pendingBump();
-  const { problems, additions, removed, widened } = comparePublicApi(baseline, current, bump);
+  const unreleased = isUnreleased();
+  const { problems, additions, removed, widened } = comparePublicApi(baseline, current, bump, unreleased);
+  if (unreleased && bump !== "major" && removed.length > 0) {
+    console.log(
+      "check-public-api: these lines were removed before the first release, which Principle V allows (removed, unreleased):\n",
+    );
+    for (const line of removed) console.log(`  - ${line}`);
+  }
   if (widened.length > 0) {
     console.log("check-public-api: these lines only add values to a union, for reviewers to judge:\n");
     for (const line of widened) console.log(`  ~ ${line}`);

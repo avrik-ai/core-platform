@@ -12,7 +12,7 @@
  * Usage: node scripts/check-openapi.ts
  */
 
-import { pendingBump, type VersionBump } from "./check-public-api.ts";
+import { isUnreleased, pendingBump, type VersionBump } from "./check-public-api.ts";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -67,8 +67,8 @@ export function compareDocuments(base: string, current: string): Breaking {
 }
 
 /** The verdict for a comparison: breaking changes need a major changeset. */
-export function verdict(result: Breaking, bump: VersionBump): string | null {
-  if (!result.breaking || bump === "major") return null;
+export function verdict(result: Breaking, bump: VersionBump, unreleased = false): string | null {
+  if (!result.breaking || bump === "major" || unreleased) return null;
   return `The API has breaking changes, and the pending changesets aren't major (FR-027):\n${result.output}`;
 }
 
@@ -86,7 +86,13 @@ function main() {
     return;
   }
   const result = compareDocuments(base, readFileSync(resolve(root, DOCUMENT), "utf8"));
-  const problem = verdict(result, pendingBump());
+  const unreleased = isUnreleased();
+  const problem = verdict(result, pendingBump(), unreleased);
+  if (unreleased && result.breaking) {
+    console.log(
+      `check-openapi: these changes break the API before the first release, which Principle V allows (removed, unreleased):\n${result.output}`,
+    );
+  }
   if (!problem && /\bwarning\b/.test(result.output) && !/\b0 warning\b/.test(result.output)) {
     console.log(
       `check-openapi: changes for reviewers to judge, such as a new value in a response enum:\n${result.output}`,

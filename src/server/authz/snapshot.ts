@@ -21,7 +21,10 @@ import { effectiveApps, effectiveSeats } from "../license/derive";
 import type { LicensePublicKey } from "../license/keys";
 import { type GrantRow, orgLicensing } from "../license/org-licensing";
 import type { LicenseRefusal } from "../license/verify";
+import { type CompileTarget, compileRule } from "./compiler";
 import type { ActionLevel } from "./declarations";
+import { ruleAvailable, storedRule } from "./rule-kinds";
+import { guardrailSchema } from "./rules";
 import type { AuthzDefinition } from "./schema";
 
 export const BUNDLE_FORMAT = 1;
@@ -87,6 +90,11 @@ export type AuthzBundle = {
    */
   paidModules?: string[];
   /**
+   * Feature 012: actions extensions declare, with their licensed feature and what they're for (research R10). Only
+   * the console uses it; backends ignore it.
+   */
+  extensionActions?: Record<string, { feature: string; use: "read" | "remove" | "change" }>;
+  /**
    * The org's entitlements: module id → when its actions stop being allowed by a consumer that predates feature 009,
    * as an ISO time, or null for none. Since feature 009 this is the read-only start (research R7), so older consumers
    * fail closed.
@@ -137,6 +145,8 @@ export type OrgSnapshot = {
   appModules: Map<string, Set<string>>;
   /** Null when the bundle has no `paidModules`, so no entitlement gate applies. */
   paidModules: Set<string> | null;
+  /** Feature 012: extension actions with a licensed feature. */
+  extensionActions: Map<string, { feature: string; use: "read" | "remove" | "change" }>;
   /** Module id → expiry in milliseconds, or null for no expiry. */
   entitlements: Map<string, number | null>;
   /** Feature 009: module id → its licensing terms, in milliseconds. */
@@ -187,6 +197,7 @@ export function indexBundle(bundle: AuthzBundle): OrgSnapshot {
     apps: new Set(bundle.apps),
     appModules: new Map(Object.entries(bundle.appModules ?? {}).map(([app, modules]) => [app, new Set(modules)])),
     paidModules: bundle.paidModules ? new Set(bundle.paidModules) : null,
+    extensionActions: new Map(Object.entries(bundle.extensionActions ?? {})),
     entitlements: new Map(
       Object.entries(bundle.entitlements ?? {}).map(([module, expires]) => [
         module,
@@ -258,6 +269,40 @@ export async function readVersions(db: CorePlatformDatabase, orgId: string): Pro
   const org = Number(rows.find((row) => row.key !== "builtins")?.version ?? 0);
   const builtins = Number(rows.find((row) => row.key === "builtins")?.version ?? 0);
   return { org, builtins, key: `${org}.${builtins}` };
+}
+
+/**
+ * The Cedar to evaluate for a stored rule (feature 012, research R7, FR-022). A rule that's fully available keeps its
+ * stored text. One whose condition kind, action or resource type isn't available fails closed: an Allow is left out
+ * (null), and a Deny applies without its conditions, which denies at least as much. A Deny that can't even be compiled
+ * without them keeps its stored text, which still denies.
+ */
+export function effectivePolicyText(
+  definition: AuthzDefinition,
+  set: { id: string; kind: string; orgId: string | null; guardrail: unknown },
+  orgId: string,
+  stored: unknown,
+  text: string,
+): string | null {
+  if (ruleAvailable(definition, stored)) return text;
+  const rule = storedRule(stored) ?? (stored as { effect?: string } | undefined);
+  if (rule?.effect !== "deny") return null;
+  const parsed = storedRule(stored);
+  if (!parsed) return text;
+  try {
+    const target: CompileTarget =
+      set.kind === "guardrail"
+        ? {
+            kind: "guardrail",
+            setId: set.id,
+            orgId: set.orgId ?? orgId,
+            guardrail: guardrailSchema.parse(set.guardrail ?? { apps: "all", exemptRoleIds: [] }),
+          }
+        : { kind: "role", setId: set.id };
+    return compileRule(definition, { ...parsed, conditions: [] }, target);
+  } catch {
+    return text;
+  }
 }
 
 /** Reads an org's data into a bundle. `ruleLabel` names a rule for explanations. */
@@ -382,10 +427,20 @@ export async function loadBundle(
         .sort((a, b) => a.id.localeCompare(b.id))
         .map((row) => [row.id, [...row.enabledModules].sort()]),
     ),
-    paidModules: [...definition.modules.values()]
-      .filter((module) => module.declaration.license?.required === true)
-      .map((module) => module.id)
-      .sort(),
+    paidModules: [
+      ...[...definition.modules.values()]
+        .filter((module) => module.declaration.license?.required === true)
+        .map((module) => module.id),
+      ...definition.features.keys(),
+    ].sort(),
+    extensionActions: Object.fromEntries(
+      [...definition.actions.values()]
+        .filter((action) => action.extension?.feature)
+        .map((action) => [
+          action.id,
+          { feature: action.extension?.feature as string, use: action.extension?.use ?? "change" },
+        ]),
+    ),
     entitlements: Object.fromEntries(
       Object.entries(licensing.licensing).map(([module, terms]) => [module, terms.readOnlyAt]),
     ),
@@ -427,8 +482,11 @@ export async function loadBundle(
   for (const policy of generated.sort((a, b) => (a.ruleIndex ?? 0) - (b.ruleIndex ?? 0))) {
     const set = setById.get(policy.versionId as string);
     if (!set) continue;
-    bundle.policies[policy.id] = policy.text;
     const rules = (set.rules as unknown[]) ?? [];
+    const text = effectivePolicyText(definition, set, orgId, rules[policy.ruleIndex ?? 0], policy.text);
+    // An Allow whose condition kind, action or resource type is gone grants nothing (feature 012, FR-022).
+    if (text === null) continue;
+    bundle.policies[policy.id] = text;
     const rule = rules[policy.ruleIndex ?? 0] as
       | { module?: string; resourceType?: string; actions?: string[] | "all" }
       | undefined;

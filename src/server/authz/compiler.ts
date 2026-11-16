@@ -4,6 +4,8 @@
  */
 import "server-only";
 
+import { CompileError } from "./compiler-error";
+import { compileCondition } from "./rule-kinds";
 import type { GuardrailSettings, PermissionRule } from "./rules";
 import { type AuthzDefinition, type DefinedResourceType, typeGroupId } from "./schema";
 
@@ -29,12 +31,7 @@ export function entity(type: string, id: string): string {
 
 export const action = (id: string) => entity("platform::Action", id);
 
-export class CompileError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "CompileError";
-  }
-}
+export { CompileError };
 
 export type CompileTarget =
   | { kind: "role"; setId: string }
@@ -57,32 +54,13 @@ function actionClause(definition: AuthzDefinition, rule: PermissionRule, type: D
   return `action in [${rule.actions.map(action).join(", ")}]`;
 }
 
-function conditionClauses(rule: PermissionRule, type: DefinedResourceType | null): string[] {
-  const clauses: string[] = [];
-  for (const condition of rule.conditions) {
-    if (condition.kind === "attribute") {
-      if (!type || !(condition.name in type.attributes)) throw new CompileError(`unknown attribute ${condition.name}`);
-      const values = condition.values.map(cedarString);
-      const test =
-        values.length === 1
-          ? `resource.${condition.name} == ${values[0]}`
-          : `[${values.join(", ")}].contains(resource.${condition.name})`;
-      clauses.push(`resource has ${condition.name} && ${test}`);
-    } else if (condition.kind === "tag") {
-      if (!type?.tags) throw new CompileError("this resource type has no tags");
-      const key = cedarString(condition.key);
-      const values = condition.values.map(cedarString);
-      const test =
-        values.length === 1
-          ? `resource.getTag(${key}) == ${values[0]}`
-          : `[${values.join(", ")}].contains(resource.getTag(${key}))`;
-      clauses.push(`resource.hasTag(${key}) && ${test}`);
-    } else {
-      if (!type || type.module === "platform") throw new CompileError("this resource type has no creator");
-      clauses.push("resource has createdBy && resource.createdBy == principal");
-    }
-  }
-  return clauses;
+/** Each condition through its rule kind (feature 012, research R7). Unknown kinds don't compile. */
+function conditionClauses(
+  definition: AuthzDefinition,
+  rule: PermissionRule,
+  type: DefinedResourceType | null,
+): string[] {
+  return rule.conditions.map((condition) => compileCondition(definition, condition, type));
 }
 
 function scopeClause(rule: PermissionRule, type: DefinedResourceType | null): string | null {
@@ -115,7 +93,7 @@ export function compileRule(definition: AuthzDefinition, rule: PermissionRule, t
   }
   const scope = scopeClause(rule, type);
   if (scope) when.push(scope);
-  when.push(...conditionClauses(rule, type));
+  when.push(...conditionClauses(definition, rule, type));
 
   const unless: string[] = [];
   if (rule.except && rule.except.length > 0) {

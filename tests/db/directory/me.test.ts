@@ -113,9 +113,8 @@ describe("the person's own settings", () => {
   it("refuses a token from a password session in an org that requires single sign-on", async () => {
     const { org, user } = await world();
     await database().query(
-      `insert into core_platform.org_domains (id, org_id, domain, verification_token, verified_at, sso_required)
-       values (gen_random_uuid(), $1, $2, $3, now(), true)`,
-      [org.id, `sso-${String(org.id).slice(-8)}.example.com`, `token-${org.id}`],
+      "insert into core_platform.sign_in_requirements (id, org_id, domain, provider) values (gen_random_uuid(), $1, $2, 'sso')",
+      [org.id, `sso-${String(org.id).slice(-8)}.example.com`],
     );
     expect(
       await code(createMyToken(identityFor(user, org.id), auth(), { name: "CLI", expiresAt: inDays(10) })),

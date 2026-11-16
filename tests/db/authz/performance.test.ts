@@ -42,13 +42,13 @@ describe("performance", () => {
         demoRule({ actions: ["demo:project:read"] }),
         demoRule({
           actions: ["demo:project:update"],
-          conditions: [{ kind: "attribute", name: "environment", values: ["sandbox"] }],
+          conditions: [{ kind: "match", name: "environment", values: ["sandbox"] }],
         }),
         demoRule({ resourceType: "Document", actions: ["demo:document:read"] }),
         demoRule({
           effect: "deny",
           actions: ["demo:project:delete"],
-          conditions: [{ kind: "tag", key: "locked", values: ["yes"] }],
+          conditions: [{ kind: "label", key: "locked", values: ["yes"] }],
         }),
       ];
       roles.push([roleId, orgId, `Role ${i}`]);

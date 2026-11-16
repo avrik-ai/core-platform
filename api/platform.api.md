@@ -644,6 +644,7 @@ export function SignInScreen(props: SignInScreenProps): JSX.Element;
 // @public (undocumented)
 export type SignInScreenProps = AuthScreenProps & {
     providers?: SocialProvider[];
+    signInOptions?: SignInOptionView[];
     children?: ReactNode;
 };
 
@@ -653,17 +654,6 @@ export function SignUpScreen(props: SignUpScreenProps): JSX.Element;
 // @public (undocumented)
 export type SignUpScreenProps = AuthScreenProps & {
     selfSignUp?: boolean;
-};
-
-// @public (undocumented)
-export function SingleSignOnScreen(props?: SingleSignOnScreenProps): JSX.Element;
-
-// @public (undocumented)
-export type SingleSignOnScreenProps = {
-    apiBase?: string;
-    paths?: {
-        tenant?: string;
-    };
 };
 
 // @public
@@ -721,6 +711,7 @@ export function VerifyEmailScreen(props: AuthScreenProps): JSX.Element;
 
 // Warnings were encountered during analysis:
 //
+// types/platform/auth/sign-in-screen.d.ts:10:5 - (ae-forgotten-export) The symbol "SignInOptionView" needs to be exported by the entry point index.d.ts
 // types/platform/directory/app-settings-screen.d.ts:10:9 - (ae-forgotten-export) The symbol "FieldProblem" needs to be exported by the entry point index.d.ts
 // types/platform/license/api.d.ts:23:9 - (ae-forgotten-export) The symbol "LicenseStageName" needs to be exported by the entry point index.d.ts
 // types/platform/module/define-module.d.ts:44:5 - (ae-forgotten-export) The symbol "ModulePageProps" needs to be exported by the entry point index.d.ts

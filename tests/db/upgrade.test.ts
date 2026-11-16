@@ -5,11 +5,12 @@
  * Baselines: every released tag (v*), the merge base with main, and every earlier prefix of the current migrations.
  * History comes from CORE_PLATFORM_GIT_DIR when it's set, because `pnpm ci:local` tests a copy with no history.
  */
-import { is } from "drizzle-orm";
+import { getTableName, is } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { PgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
+import { HANDOVER_TABLES } from "../../scripts/check-migrations.ts";
 import { migrateCorePlatform } from "../../src/db/migrate.ts";
 import { loadRepresentativeData, type RowSnapshot, snapshotRows } from "./fixtures/representative-data.ts";
 import { createDatabase, dropDatabase, type TestDatabase } from "./helpers.ts";
@@ -92,7 +93,11 @@ function expectRowsKept(before: RowSnapshot, after: RowSnapshot) {
     // role_permission_sets by its role and permission set.
     const key = (row: Record<string, unknown>) =>
       row.id ?? row.account_key ?? row.key ?? (row.role_id ? `${row.role_id}/${row.permission_set_id}` : undefined);
-    const afterById = new Map((after[table] ?? []).map((row) => [key(row), row]));
+    // Feature 012 hands the enterprise tables over to core_platform_handover, rows and all (research R11).
+    const moved = table.replace(/^core_platform\./, "core_platform_handover.");
+    const afterRows =
+      after[table] ?? (HANDOVER_TABLES.includes(table.replace(/^core_platform\./, "")) ? after[moved] : undefined);
+    const afterById = new Map((afterRows ?? []).map((row) => [key(row), row]));
     for (const row of rows) {
       const now = afterById.get(key(row));
       expect(now, `${table} ${String(key(row))} after the upgrade`).toBeDefined();
@@ -133,7 +138,11 @@ describe("upgrading the platform", () => {
           await expectOldDefinitionsWork(baseline.schemaRef, database);
         }
         const written = await loadRepresentativeData(database);
-        expect(written).toBeGreaterThanOrEqual(Object.keys(before).length);
+        // The tables feature 012 handed over aren't written to in core_platform any more.
+        const stillHere = Object.keys(before).filter(
+          (table) => !HANDOVER_TABLES.includes(table.replace(/^core_platform\./, "")),
+        );
+        expect(written).toBeGreaterThanOrEqual(stillHere.length);
       } finally {
         rmSync(folder, { recursive: true, force: true });
         await dropDatabase(database);
@@ -161,6 +170,8 @@ async function expectOldDefinitionsWork(ref: string, database: TestDatabase) {
     for (const [name, table] of Object.entries(schema)) {
       // Only tables: the schema module also exports the corePlatform schema object.
       if (!is(table, PgTable)) continue;
+      // Feature 012 moved these out of core_platform before the first release (Principle V, 2.0.1).
+      if (HANDOVER_TABLES.includes(getTableName(table))) continue;
       await expect(db.select().from(table).limit(1), `select from ${name}`).resolves.toBeDefined();
     }
   } finally {

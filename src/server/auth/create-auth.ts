@@ -15,6 +15,7 @@ import { sessions } from "../../db/schema/auth";
 import { users } from "../../db/schema/identity";
 import { errorResponse, RateLimitedError } from "../api/errors";
 import { registerOpenApiRoute } from "../api/openapi-route";
+import type { Extension } from "../extensions/types";
 import { accountParts } from "./accounts";
 import { auditParts } from "./auth-audit";
 import type { BrandEmailOptions } from "./emails";
@@ -25,10 +26,9 @@ import { linkParts } from "./links";
 import type { Mailer } from "./mailer";
 import { orgParts } from "./orgs";
 import { passwordParts } from "./passwords";
-import { scimParts } from "./scim";
+import { requirementParts } from "./requirement-parts";
 import { sessionExpired } from "./session-limits";
 import { socialParts } from "./social";
-import { ssoParts } from "./sso";
 import { tokenParts } from "./tokens";
 
 export type CorePlatformAuthOptions = {
@@ -58,6 +58,11 @@ export type CorePlatformAuthOptions = {
    * trusted, so behind a proxy, name the header it sets or the proxies to trust (docs/auth.md).
    */
   ipAddress?: { headers?: string[]; trustedProxies?: string[] };
+  /**
+   * Feature 012: extensions, from defineExtension. createConsole passes its own; pass them here only when using auth
+   * without the console shell, such as in tests.
+   */
+  extensions?: readonly Extension[];
 };
 
 type RouteHandlers = Record<"GET" | "POST" | "PUT" | "PATCH" | "DELETE", RouteHandler>;
@@ -178,8 +183,10 @@ function buildParts(environment: AuthEnvironment): AuthParts {
   limitParts(environment, parts);
   auditParts(environment, parts);
 
-  // US6: SSO, before social sign-in's email check, since SSO vouches for the email.
-  ssoParts(environment, parts);
+  // Feature 012: sign-in requirements, then the extensions' sign-in providers, before social sign-in's email check,
+  // since a provider vouches for the email (research R4, R5).
+  requirementParts(environment, parts);
+  providerParts(environment, parts);
 
   // US2: social sign-in.
   socialParts(environment, parts);
@@ -190,10 +197,33 @@ function buildParts(environment: AuthEnvironment): AuthParts {
   // US4: short-lived tokens, and API keys and personal tokens in authenticateRequest.
   tokenParts(environment, parts);
 
-  // US7: SCIM provisioning.
-  scimParts(environment, parts);
-
   return parts;
+}
+
+/**
+ * The extensions' sign-in providers (feature 012, research R4): their Better Auth plugins and callbacks, and hooks that
+ * can only refuse. Their session hooks run inside core's requirement check (requirements.ts), so none can skip it.
+ */
+function providerParts(environment: AuthEnvironment, parts: AuthParts) {
+  for (const provider of environment.extensions.flatMap((extension) => extension.signIn.providers)) {
+    if (provider.plugins?.length || provider.disabledPaths?.length) {
+      parts.options.push({ plugins: provider.plugins ?? [], disabledPaths: provider.disabledPaths ?? [] });
+    }
+    for (const hook of provider.before ?? []) {
+      // A provider's request hook may refuse by throwing, but can't change the request.
+      parts.before.push(async (ctx) => {
+        await hook(ctx);
+      });
+    }
+    const userCreate = provider.userCreate;
+    if (userCreate) {
+      parts.databaseHooks.userCreateBefore.push(async (user, context) =>
+        (await userCreate(user, context)) === false ? false : user,
+      );
+    }
+    if (provider.orgEntryCheck) parts.orgEntryChecks.push(provider.orgEntryCheck);
+    parts.apiRoutes.push(...(provider.apiRoutes ?? []));
+  }
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -240,8 +270,15 @@ export function betterAuthOptions(environment: AuthEnvironment, parts: AuthParts
     baseURL: environment.baseURL,
     secret: environment.secret,
     trustedOrigins: environment.trustedOrigins,
-    // Transactions keep multi-step writes atomic, and the SCIM plugin requires them.
-    database: drizzleAdapter(environment.db, { provider: "pg", schema: AUTH_SCHEMA, transaction: true }),
+    // Transactions keep multi-step writes atomic, and some extension plugins require them.
+    database: drizzleAdapter(environment.db, {
+      provider: "pg",
+      schema: {
+        ...AUTH_SCHEMA,
+        ...Object.assign({}, ...environment.extensions.map((extension) => extension.authSchema)),
+      },
+      transaction: true,
+    }),
     session: {
       // Better Auth slides expiresAt by this much on activity. The absolute and idle limits are checked by the
       // session-limits hook, from createdAt and from expiresAt minus this lifetime (research R4).
@@ -350,6 +387,7 @@ export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePl
       verifyEmail: options.pages?.verifyEmail ?? "/verify-email",
     },
     instance: {},
+    extensions: options.extensions ?? [],
   };
   const parts = buildParts(environment);
   registerOpenApiRoute(parts);

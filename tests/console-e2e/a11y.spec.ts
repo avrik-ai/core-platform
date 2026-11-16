@@ -149,13 +149,10 @@ for (const mode of ["light", "dark"] as const) {
       }
     });
 
-    test("Org tenant and Single sign-on and SCIM", async ({ page }) => {
+    test("Org tenant", async ({ page }) => {
       await signInFast(page, "owner");
       await page.goto("/demo/admin/org/tenant");
       await expect(page.getByTestId("org-tenant-screen")).toBeVisible();
-      await axe(page);
-      await page.goto("/demo/admin/security/sso");
-      await expect(page.getByTestId("single-sign-on-screen")).toBeVisible();
       await axe(page);
     });
   });

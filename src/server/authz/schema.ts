@@ -5,6 +5,8 @@
  */
 import "server-only";
 
+import { ExtensionDeclarationError } from "../extensions/errors";
+import type { ActionUse, Extension, RuleKind } from "../extensions/types";
 import {
   type ActionLevel,
   type BuiltInRoleDeclaration,
@@ -40,6 +42,8 @@ export type DefinedAction = {
   level: ActionLevel;
   /** Direct parents: the resource type groups and declared groups. */
   parents: string[];
+  /** Feature 012: set for actions an extension declares, with its licensed feature and what the action is for. */
+  extension?: { id: string; feature: string | null; use: ActionUse };
 };
 
 export type DefinedGroup = {
@@ -81,6 +85,10 @@ export type AuthzDefinition = {
   events: Map<string, DefinedEvent>;
   /** Every Cedar resource type, "insights::DataSource" → its definition. */
   resourceTypesByCedar: Map<string, DefinedResourceType>;
+  /** Feature 012: the condition kinds extensions register, by kind. */
+  ruleKinds: Map<string, RuleKind>;
+  /** Feature 012: extensions' licensed features, by feature id, such as "enterprise". */
+  features: Map<string, { extension: string; version: string }>;
   /** Cedar's JSON schema form. */
   schema: Record<string, unknown>;
 };
@@ -132,16 +140,38 @@ function checkModule(declaration: ModuleAuthorization) {
  * Combines the platform's declaration and the modules' into one definition. Throws AuthzDeclarationError for a
  * clash or an invalid declaration (FR-019).
  */
-export function buildDefinition(modules: ModuleAuthorization[]): AuthzDefinition {
-  const declarations = [PLATFORM_AUTHORIZATION, ...modules];
+export function buildDefinition(
+  modules: ModuleAuthorization[],
+  extensions: readonly Extension[] = [],
+): AuthzDefinition {
+  const declarations = [platformWith(extensions), ...modules];
   const definition: AuthzDefinition = {
     modules: new Map(),
     actions: new Map(),
     groups: new Map(),
     events: new Map(),
     resourceTypesByCedar: new Map(),
+    ruleKinds: new Map(),
+    features: new Map(),
     schema: {},
   };
+  for (const extension of extensions) {
+    if (extension.feature) {
+      if (definition.features.has(extension.feature)) {
+        throw new ExtensionDeclarationError(
+          extension.id,
+          `the licensed feature "${extension.feature}" is declared twice`,
+        );
+      }
+      definition.features.set(extension.feature, { extension: extension.id, version: extension.version });
+    }
+    for (const kind of extension.ruleKinds) {
+      if (definition.ruleKinds.has(kind.kind)) {
+        throw new ExtensionDeclarationError(extension.id, `the rule kind "${kind.kind}" is declared twice`);
+      }
+      definition.ruleKinds.set(kind.kind, kind);
+    }
+  }
   for (const declaration of declarations) {
     checkModule(declaration);
     if (definition.modules.has(declaration.id)) {
@@ -270,8 +300,53 @@ export function buildDefinition(modules: ModuleAuthorization[]): AuthzDefinition
       defineEvent(definition, declaration.id, eventId, event);
     }
   }
+  for (const extension of extensions) {
+    for (const [actionId, action] of Object.entries(extension.authorization.actions)) {
+      const defined = definition.actions.get(actionId);
+      if (defined) defined.extension = { id: extension.id, feature: extension.feature, use: action.use };
+    }
+  }
   definition.schema = cedarSchema(definition);
   return definition;
+}
+
+/**
+ * The platform's declaration with the extensions' actions added (feature 012, research R3). Signed extensions may
+ * declare `platform:` actions; each joins the built-in roles it names, and Org Owner and Org Admin get it through their
+ * "everything" rules. A clash with the platform or another extension, or an unknown role, is refused.
+ */
+function platformWith(extensions: readonly Extension[]): ModuleAuthorization {
+  if (extensions.length === 0) return PLATFORM_AUTHORIZATION;
+  const actions: ModuleAuthorization["actions"] = { ...PLATFORM_AUTHORIZATION.actions };
+  const owners = new Map<string, string>(Object.keys(actions).map((id) => [id, "the platform"]));
+  const roles: NonNullable<ModuleAuthorization["builtInRoles"]> = Object.fromEntries(
+    Object.entries(PLATFORM_AUTHORIZATION.builtInRoles ?? {}).map(([key, role]) => [
+      key,
+      { ...role, actions: [...role.actions] },
+    ]),
+  );
+  for (const extension of extensions) {
+    for (const [actionId, action] of Object.entries(extension.authorization.actions)) {
+      const owner = owners.get(actionId);
+      if (owner) {
+        throw new ExtensionDeclarationError(extension.id, `the action "${actionId}" is also declared by ${owner}`);
+      }
+      owners.set(actionId, `the extension "${extension.id}"`);
+      const { use: _use, roles: members, ...declared } = action;
+      actions[actionId] = declared;
+      for (const key of members ?? []) {
+        const role = roles[key];
+        if (!role) {
+          throw new ExtensionDeclarationError(
+            extension.id,
+            `the action "${actionId}" names the built-in role "${key}", which the platform doesn't declare`,
+          );
+        }
+        if (!role.allExcept) role.actions.push(actionId);
+      }
+    }
+  }
+  return { ...PLATFORM_AUTHORIZATION, actions, builtInRoles: roles };
 }
 
 function defineEvent(definition: AuthzDefinition, moduleId: string, eventId: string, event: EventDeclaration) {

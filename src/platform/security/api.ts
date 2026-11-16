@@ -6,12 +6,6 @@
  */
 export { messagesOf, useDirectoryApi as useSecurityApi } from "../directory/api";
 
-export type OrgDomainRow = {
-  domain: string;
-  verifiedAt: string | null;
-  ssoRequired: boolean;
-  record: { name: string; value: string };
-};
 export type OrgTenant = {
   id: string;
   name: string;
@@ -20,20 +14,3 @@ export type OrgTenant = {
   createdAt: string;
   owners: { userId: string; name: string; email: string }[];
 };
-export type SsoConnectionRow = {
-  id: string;
-  protocol: "oidc" | "saml";
-  issuer: string;
-  domains: string[];
-  clientId: string | null;
-  base: string;
-};
-export type ScimConnectionRow = {
-  id: string;
-  name: string;
-  prefix: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-  revokedAt: string | null;
-};
-export type ConnectionCheck = { name: string; ok: boolean; message: string };

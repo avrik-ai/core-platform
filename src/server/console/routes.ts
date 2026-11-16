@@ -12,6 +12,8 @@ import {
 } from "../../platform/module/define-module";
 import type { PathParams } from "../../platform/module/match";
 import { pickMatch } from "../../platform/module/match";
+import { extensionAdminPath } from "../extensions/compose";
+import type { Extension, ExtensionAdminItem } from "../extensions/types";
 
 export type SettingsItem = { label: string; path: string };
 
@@ -36,10 +38,30 @@ export type AdminItem = {
   alternative?: string;
   /** Served only when the console is given that feature's options: `cloud` for feature 006's cloud accounts. */
   requires?: "cloud";
+  /** Feature 012: an extension's Admin page, with its loader and what it shows without a license. */
+  extension?: { id: string; feature: string | null; item: ExtensionAdminItem };
 };
 
 /** The optional platform features a console was given, which decide the Admin items it serves. */
-export type ConsoleFeatures = { cloud?: boolean };
+export type ConsoleFeatures = { cloud?: boolean; extensions?: readonly Extension[] };
+
+const EXTENSION_GROUPS = { general: "General Settings", organization: "Organization", security: "Security" } as const;
+
+/** The Admin items extensions add to the platform's groups (feature 012, research R8). */
+export function extensionAdminItems(extensions: readonly Extension[]): AdminItem[] {
+  return extensions.flatMap((extension) =>
+    extension.admin.map(
+      (item): AdminItem => ({
+        group: EXTENSION_GROUPS[item.group],
+        label: item.label,
+        path: extensionAdminPath(item),
+        action: item.action,
+        provided: true,
+        extension: { id: extension.id, feature: extension.feature, item },
+      }),
+    ),
+  );
+}
 
 /**
  * The Admin menu: the design doc's Navigation table, with addresses relative to `/{org}/admin`. Items whose screens a
@@ -83,13 +105,6 @@ export const ADMIN_MENU: readonly AdminItem[] = [
   },
   {
     group: "Security",
-    label: "Single sign-on and SCIM",
-    path: "security/sso",
-    action: "platform:sso:manage",
-    provided: true,
-  },
-  {
-    group: "Security",
     label: "Authentication",
     path: "security/authentication",
     action: "platform:auth:manage",
@@ -115,6 +130,11 @@ export const ADMIN_MENU: readonly AdminItem[] = [
 ];
 
 export const ADMIN_GROUPS: readonly AdminGroup[] = ["General Settings", "Organization", "Security", "Cloud Settings"];
+
+/** Every platform Admin path, served or not, which extension Admin items can't reuse (feature 012). */
+export function platformAdminPaths(): string[] {
+  return ADMIN_MENU.map((item) => item.path);
+}
 
 export type IdentityScreen =
   | "sign-in"
@@ -195,7 +215,10 @@ export function buildRouteTable(modules: readonly Module[], features: ConsoleFea
     if (byId.has(module.id)) throw new ConsoleDeclarationError(module.id, "the console has two modules with this id.");
     byId.set(module.id, module);
   }
-  const admin = ADMIN_MENU.filter((item) => item.provided && (item.requires !== "cloud" || features.cloud === true));
+  const admin = [
+    ...ADMIN_MENU.filter((item) => item.provided && (item.requires !== "cloud" || features.cloud === true)),
+    ...extensionAdminItems(features.extensions ?? []),
+  ];
   const routes: ConsoleRoute[] = [
     ...IDENTITY.map(
       (entry): ConsoleRoute => ({

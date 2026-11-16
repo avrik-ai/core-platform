@@ -240,6 +240,20 @@ export async function syncBuiltIns(
         await tx.insert(moduleRegistry).values({ id: newId(), moduleId: module.id, version: module.version, ...row });
       }
     }
+    // Feature 012 (research R10): each extension's licensed feature is registered like a module, so license keys,
+    // billing grants and the License and modules screen treat it as one. It has no actions or resource types of its own.
+    for (const [feature, { version }] of definition.features) {
+      const existing = registered.find((row) => row.moduleId === feature);
+      if (existing?.kind === "extension" && existing.version === version) continue;
+      changed = true;
+      if (existing) {
+        await tx.update(moduleRegistry).set({ version, kind: "extension" }).where(eq(moduleRegistry.id, existing.id));
+      } else {
+        await tx
+          .insert(moduleRegistry)
+          .values({ id: newId(), moduleId: feature, version, kind: "extension", actions: [], resourceTypes: [] });
+      }
+    }
 
     const system = await tx
       .select({ id: policies.id, key: policies.systemKey, text: policies.cedarText })

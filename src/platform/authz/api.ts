@@ -35,6 +35,14 @@ export type Definition = {
     /** Feature 011: the events the module records. Older consoles leave it out. */
     events?: { id: string; label: string; description: string; resourceTypes: string[] }[];
   }[];
+  /** Feature 012: the kinds of condition rules can carry, from extensions. Older consoles leave it out. */
+  ruleKinds?: RuleKindView[];
+};
+
+export type RuleKindView = {
+  kind: string;
+  label: string;
+  fields: { name: string; label: string; type: "attribute" | "tagKey" | "values" | "none" }[];
 };
 
 export type Directory = {

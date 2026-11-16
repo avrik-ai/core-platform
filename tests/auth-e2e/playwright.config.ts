@@ -8,8 +8,6 @@ import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../..");
 const port = Number(process.env.AUTH_E2E_PORT ?? 3100);
-/** Where sso.spec.ts runs its mock OIDC identity provider. */
-export const IDP_PORT = 3199;
 const server = new URL(process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/postgres");
 server.pathname = "/core_platform_auth_e2e";
 const mailFile = join(root, "tests/.tmp/auth-e2e-mail.jsonl");
@@ -54,8 +52,9 @@ export default defineConfig({
       CORE_PLATFORM_AUTH_SECRET: "auth-e2e-secret-that-is-at-least-32-characters",
       // GitHub only, so the tests can check that unconfigured providers aren't offered.
       CORE_PLATFORM_GITHUB_CLIENT_ID: "auth-e2e-github",
-      // The mock identity provider that sso.spec.ts starts on this port.
-      CORE_PLATFORM_TRUSTED_ORIGINS: `http://127.0.0.1:${IDP_PORT}`,
+      // Feature 012: the test extension, with its test-signed certificate, in this production build.
+      CORE_PLATFORM_TEST_EXTENSIONS: "1",
+      CORE_PLATFORM_ALLOW_TEST_LICENSES: "1",
       CORE_PLATFORM_GITHUB_CLIENT_SECRET: "auth-e2e-github-secret",
       // Creating orgs from the console is on for these tests (005 FR-022a); tests/db/directory covers it off.
       ALLOW_ORG_CREATION: "1",

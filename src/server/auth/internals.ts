@@ -9,17 +9,8 @@ import type { createAuthMiddleware } from "better-auth/api";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { accounts, jwks, rateLimits, sessions, verifications } from "../../db/schema/auth";
 import { users } from "../../db/schema/identity";
-import {
-  scimConnectionBindings,
-  scimGroupMembers,
-  scimGroups,
-  scimIdentityTombstones,
-  scimProjectionGrants,
-  scimSubjects,
-  scimUsers,
-} from "../../db/schema/scim";
-import { ssoProviders } from "../../db/schema/sso";
 import type { DescribedRoute, RouteApi } from "../api/describe";
+import type { Extension } from "../extensions/types";
 import type { BrandEmailOptions } from "./emails";
 import type { RequestIdentity } from "./identity";
 import type { Mailer } from "./mailer";
@@ -32,14 +23,6 @@ export const AUTH_SCHEMA = {
   verification: verifications,
   jwks,
   rateLimit: rateLimits,
-  ssoProvider: ssoProviders,
-  scimConnectionBinding: scimConnectionBindings,
-  scimSubject: scimSubjects,
-  scimUser: scimUsers,
-  scimGroup: scimGroups,
-  scimGroupMember: scimGroupMembers,
-  scimProjectionGrant: scimProjectionGrants,
-  scimIdentityTombstone: scimIdentityTombstones,
 };
 
 export type RouteHandler = (request: Request) => Promise<Response>;
@@ -62,6 +45,8 @@ export type AuthEnvironment = {
   pages: { signIn: string; chooseOrg: string; noOrg: string; verifyEmail: string };
   /** Set once Better Auth is created, for hooks that call its API. */
   instance: { current?: BetterAuthInstance };
+  /** Feature 012: the console's extensions, checked by defineExtension. */
+  extensions: readonly Extension[];
 };
 
 /** The context Better Auth passes to hooks. */

@@ -19,9 +19,17 @@ import { ErrorAlert, SubmitButton, TextField, TextLink } from "./form-parts";
 export type SignInScreenProps = AuthScreenProps & {
   /** The social providers to offer: what getEnabledProviders(auth) returns (FR-009). */
   providers?: SocialProvider[];
+  /**
+   * Feature 012: ways to sign in that extensions add, such as single sign-on: what getSignInOptions(auth) returns. Each
+   * asks for the email and posts it to its path under the auth base path. None by default.
+   */
+  signInOptions?: SignInOptionView[];
   /** Extra ways to sign in, such as social providers and SSO, shown under the form. */
   children?: ReactNode;
 };
+
+/** A sign-in option an extension declares, as data (feature 012, research R4). */
+export type SignInOptionView = { label: string; asks: "email"; path: string };
 
 /** Email and password sign-in (FR-001). Errors never say whether an email is registered (FR-005). */
 export function SignInScreen(props: SignInScreenProps) {
@@ -31,16 +39,21 @@ export function SignInScreen(props: SignInScreenProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [next, setNext] = useState(props.afterSignInPath ?? "/");
-  const [ssoMode, setSsoMode] = useState(false);
+  const options = props.signInOptions ?? [];
+  const [ssoMode, setSsoMode] = useState<SignInOptionView | null>(null);
   const [ssoRequired, setSsoRequired] = useState(false);
   const basePath = props.authBasePath ?? "/api/auth";
 
-  /** Starts SSO for an email's domain, or for a provider an SSO_REQUIRED answer named (FR-015). */
-  async function startSso(body: { email?: string; providerId?: string }, callbackURL: string) {
+  /** Starts an option's sign-in for an email's domain, or for a provider an SSO_REQUIRED answer named (FR-015). */
+  async function startSso(
+    option: SignInOptionView,
+    body: { email?: string; providerId?: string },
+    callbackURL: string,
+  ) {
     setPending(true);
     setError(null);
     try {
-      const response = await fetch(`${basePath}/sign-in/sso`, {
+      const response = await fetch(`${basePath}${option.path}`, {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
@@ -74,7 +87,8 @@ export function SignInScreen(props: SignInScreenProps) {
     if (failure) setError(errorMessage({ code: failure }));
     // An SSO_REQUIRED answer's ssoUrl names the provider to use.
     const provider = searchParam("sso");
-    if (provider && !failure) void startSso({ providerId: provider }, target);
+    const option = options[0];
+    if (provider && option && !failure) void startSso(option, { providerId: provider }, target);
   }, [props.afterSignInPath]);
 
   async function signInWith(provider: SocialProvider) {
@@ -113,44 +127,50 @@ export function SignInScreen(props: SignInScreenProps) {
     window.location.assign(next);
   }
 
+  const active = ssoMode ?? (ssoRequired ? (options[0] ?? null) : null);
+  const requiredText = active
+    ? "Your organization requires single sign-on. Continue with your organization's identity provider."
+    : "Your organization requires single sign-on, which this console can't offer. Ask your organization's admins.";
   if (ssoMode || ssoRequired) {
     return (
       <AuthLayout
-        title="Sign in with SSO"
+        title={active?.label ?? "Single sign-on required"}
         description={
           ssoRequired
-            ? "Your organization requires single sign-on. Continue with your organization's identity provider."
+            ? requiredText
             : "Enter your work email, and we'll send you to your organization's identity provider."
         }
       >
-        <form
-          noValidate
-          className="flex flex-col gap-4"
-          aria-label="Sign in with SSO"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void startSso({ email }, next);
-          }}
-        >
-          <ErrorAlert message={error} />
-          <FieldGroup>
-            <TextField
-              id="sso-email"
-              label="Work email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </FieldGroup>
-          <SubmitButton pending={pending}>Continue with SSO</SubmitButton>
-        </form>
+        {active ? (
+          <form
+            noValidate
+            className="flex flex-col gap-4"
+            aria-label={active.label}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void startSso(active, { email }, next);
+            }}
+          >
+            <ErrorAlert message={error} />
+            <FieldGroup>
+              <TextField
+                id="sso-email"
+                label="Work email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </FieldGroup>
+            <SubmitButton pending={pending}>Continue</SubmitButton>
+          </form>
+        ) : null}
         <Button
           variant="ghost"
           className="w-full"
           onClick={() => {
-            setSsoMode(false);
+            setSsoMode(null);
             setSsoRequired(false);
             setError(null);
           }}
@@ -203,9 +223,17 @@ export function SignInScreen(props: SignInScreenProps) {
           ))}
         </div>
       )}
-      <Button variant="outline" className="w-full" disabled={pending} onClick={() => setSsoMode(true)}>
-        Sign in with SSO
-      </Button>
+      {options.map((option) => (
+        <Button
+          key={option.path}
+          variant="outline"
+          className="w-full"
+          disabled={pending}
+          onClick={() => setSsoMode(option)}
+        >
+          {option.label}
+        </Button>
+      ))}
       {props.children}
       <div className="text-muted-foreground flex flex-col gap-2 text-center text-sm">
         <TextLink href={paths.forgotPassword}>Forgot your password?</TextLink>
