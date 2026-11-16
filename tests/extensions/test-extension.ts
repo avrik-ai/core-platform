@@ -16,11 +16,14 @@ import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { z } from "zod";
 
-import { authorizeRequest } from "../../src/server/authz/access.ts";
-import { cedarString } from "../../src/server/authz/compiler.ts";
-import type { ProvisioningApi } from "../../src/server/directory/provisioning.ts";
-import { defineExtension } from "../../src/server/extensions/define-extension.ts";
-import type { RuleKind, SignInProvider } from "../../src/server/extensions/types.ts";
+import {
+  authorizeRequest,
+  cedarString,
+  defineExtension,
+  type ProvisioningApi,
+  type RuleKind,
+  type SignInProvider,
+} from "../../src/server/index.ts";
 import { testCertificate } from "./certificates.ts";
 
 const value = z.string().trim().min(1).max(200);
