@@ -1366,6 +1366,9 @@ export class CorePlatformMigrationError extends Error {
 }
 
 // @public
+export function corePlatformMigrationStatus(db: CorePlatformDatabase, options?: Pick<MigrateCorePlatformOptions, "migrationsFolder">): Promise<MigrationStatus>;
+
+// @public
 export type CorePlatformPoolOptions = {
     connectionString: string;
     max: number;
@@ -1576,6 +1579,15 @@ export type MigrateCorePlatformResult = {
 
 // @public (undocumented)
 export type MigrationErrorCode = "DATABASE_NEWER" | "LOCK_TIMEOUT" | "MIGRATION_FAILED";
+
+// @public (undocumented)
+export type MigrationStatus = {
+    applied: string[];
+    pending: string[];
+    newer?: {
+        count: number;
+    };
+};
 
 // @public (undocumented)
 export const moduleRegistry: PgTableWithColumns<    {

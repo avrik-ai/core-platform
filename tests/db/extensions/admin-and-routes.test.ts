@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { defineExtension } from "../../../src/server/extensions/define-extension.ts";
 import { testCertificate } from "../../extensions/certificates.ts";
-import { TEST_PROVISIONING_TOKEN, testExtension, testRouteAuthz } from "../../extensions/test-extension.ts";
+import { TEST_PROVISIONING_TOKEN, testExtension } from "../../extensions/test-extension.ts";
 import { builtInRole, worlds } from "../authz/helpers.ts";
 import { createTestConsole, resolveAs, signedIn, type TestConsole, testModules } from "../console/helpers.ts";
 import { migratedDatabase } from "../helpers.ts";
@@ -22,7 +22,6 @@ describe("an extension's Admin pages and routes", () => {
   let setup: TestConsole;
   beforeAll(async () => {
     setup = createTestConsole(database(), testModules(), { extensions: [testExtension] });
-    testRouteAuthz.current = setup.cp.authz;
     await setup.cp.authz.syncBuiltIns();
   });
 
@@ -46,14 +45,31 @@ describe("an extension's Admin pages and routes", () => {
     const admin = await personWith("platform:security-admin");
     const put = () => admin.person.request("/api/core-platform/v1/testext/settings", { method: "PUT", json: {} });
     expect((await put()).status).toBe(404);
-    await database().query(
-      `insert into core_platform.entitlements (id, org_id, module_id, expires_at, grace_days, read_only_days)
-       values (gen_random_uuid(), $1, 'test-enterprise', $2, 0, 30)`,
-      [admin.org.id, new Date(Date.now() + 100 * DAY)],
-    );
+    // A billing grant names the extension's feature like a paid module.
+    await setup.cp.licensing.grant({
+      orgId: String(admin.org.id),
+      moduleId: "test-enterprise",
+      endsAt: new Date(Date.now() + 100 * DAY),
+    });
+    await expect(
+      setup.cp.licensing.grant({ orgId: String(admin.org.id), moduleId: "not-a-feature" }),
+    ).rejects.toThrow();
     const licensed = await put();
     expect(licensed.status).toBe(200);
     expect(await licensed.json()).toEqual({ changed: true });
+  });
+
+  it("refuses a change made with a session cookie from another site", async () => {
+    const admin = await personWith("platform:security-admin");
+    const forged = await setup.cp.api.PUT(
+      new Request("http://localhost:3100/api/core-platform/v1/testext/settings", {
+        method: "PUT",
+        headers: { cookie: admin.person.headers().get("cookie") ?? "", origin: "https://elsewhere.example" },
+        body: "{}",
+      }),
+    );
+    expect(forged.status).toBe(403);
+    expect(await forged.json()).toMatchObject({ error: "forbidden_origin" });
   });
 
   it("provisions a member through its own route", async () => {

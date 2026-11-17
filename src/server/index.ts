@@ -4,7 +4,10 @@
  */
 import "server-only";
 
-export { RateLimitedError } from "./api/errors";
+// The extension API (feature 012, specs/012-editions-extension-points/contracts/extensions.md), reserved for
+// extensions signed by Avrik.
+export type { DescribedRoute, RouteApi } from "./api/describe";
+export { type ErrorCode, errorResponse, RateLimitedError } from "./api/errors";
 export { type CorePlatformAudit, createCorePlatformAudit } from "./audit/create-audit";
 export { type AuditExport, AuditExportTooLargeError, exportAuditRecords } from "./audit/export";
 export type { AuditFilters } from "./audit/query";
@@ -29,8 +32,10 @@ export {
   requireSession,
   unauthenticated,
 } from "./auth/identity";
+export type { AuthHook, AuthParts, OrgEntryInput } from "./auth/internals";
 export { consoleMailer, type Mailer, type MailMessage } from "./auth/mailer";
 export { type SwitchOrgResult, switchOrg } from "./auth/orgs";
+export { SignInRequirementError } from "./auth/requirements";
 export { getEnabledProviders, getSignInOptions, type SocialProviderId } from "./auth/social";
 export {
   type Access,
@@ -89,6 +94,7 @@ export { EventRefusedError } from "./authz/events";
 export { type EffectivePermissions, type Explanation, effectivePermissions, simulate } from "./authz/explain";
 export { type AuthorizationCase, authorizationMatrix } from "./authz/matrix";
 export type { GuardrailSettings, PermissionRule } from "./authz/rules";
+export type { DefinedResourceType } from "./authz/schema";
 export { type CloudTemporaryAccess, cloudAccess, type UsableCloudAccount, usableCloudAccounts } from "./cloud/access";
 export {
   type CloudAccountDetails,
@@ -243,19 +249,22 @@ export {
   type TeamRow,
   updateTeam,
 } from "./directory/teams";
-// The extension API (feature 012, specs/012-editions-extension-points/contracts/extensions.md), reserved for
-// extensions signed by Avrik.
+export type { ExtensionCertificate } from "./extensions/certificate";
 export { defineExtension } from "./extensions/define-extension";
-export { ExtensionDeclarationError } from "./extensions/errors";
+export { ExtensionDeclarationError, ExtensionServiceError, SecretUnreadableError } from "./extensions/errors";
+export { extensionServices } from "./extensions/services";
 export type {
   ActionUse,
   Extension,
   ExtensionActionDeclaration,
+  ExtensionActor,
   ExtensionAdminItem,
   ExtensionAuthorization,
   ExtensionDashboard,
   ExtensionDeclaration,
   ExtensionLicenseView,
+  ExtensionServices,
+  ExtensionUnlicensed,
   ProvisioningContribution,
   ResourceWitness,
   RuleCondition,

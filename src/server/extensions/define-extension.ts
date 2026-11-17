@@ -83,8 +83,8 @@ export function defineExtension(declaration: ExtensionDeclaration): Extension {
   const admin = declaration.admin ?? [];
   for (const item of admin) {
     if (!PATH.test(item.path)) refuse(`Admin item "${item.label}" needs a path matching ^[a-z0-9-]{1,63}$`);
-    if (item.unlicensed !== "read-only" && item.unlicensed !== "upgrade") {
-      refuse(`Admin item "${item.label}" needs unlicensed: "read-only" or "upgrade"`);
+    if (item.unlicensed !== "read-only" && item.unlicensed !== "upgrade" && typeof item.unlicensed !== "function") {
+      refuse(`Admin item "${item.label}" needs unlicensed: "read-only", "upgrade" or a function choosing one`);
     }
   }
   for (const repeated of duplicates(admin.map((item) => `${item.group}/${item.path}`))) {
@@ -106,6 +106,8 @@ export function defineExtension(declaration: ExtensionDeclaration): Extension {
   for (const model of Object.keys(declaration.authSchema ?? {})) {
     if (CORE_MODELS.has(model)) refuse(`authSchema can't map the core model "${model}"`);
   }
+  if (declaration.connect !== undefined && typeof declaration.connect !== "function")
+    refuse("connect must be a function");
 
   return Object.freeze({
     id,
@@ -120,5 +122,6 @@ export function defineExtension(declaration: ExtensionDeclaration): Extension {
     dashboards,
     routes,
     authSchema: declaration.authSchema ?? {},
+    connect: declaration.connect ?? null,
   });
 }

@@ -8,8 +8,11 @@ import "server-only";
 
 import type { ZodType } from "zod";
 
+import type { CorePlatformDatabase } from "../../db/migrate";
 import type { Loader } from "../../platform/module/define-module";
 import type { AuthHook, AuthParts, OrgEntryInput } from "../auth/internals";
+import type { Access } from "../authz/access";
+import type { CorePlatformAuthz } from "../authz/create-authz";
 import type { ActionDeclaration } from "../authz/declarations";
 import type { DefinedResourceType } from "../authz/schema";
 import type { ModuleAdminPageProps, ModulePageProps } from "../console/types";
@@ -119,10 +122,19 @@ export type ExtensionAdminItem = {
   path: string;
   label: string;
   action: string;
-  /** Without a license: open read-only with the upgrade notice, or show the upgrade screen (FR-026). */
-  unlicensed: "read-only" | "upgrade";
+  /**
+   * Without a license: open read-only with the upgrade notice, or show the upgrade screen (FR-026). A function chooses
+   * per org, such as the upgrade screen while nothing is set up and the read-only view once settings exist. It's called
+   * only when the feature isn't licensed; when it throws, the page opens read-only.
+   */
+  unlicensed: ExtensionUnlicensed;
   load: Loader<ModuleAdminPageProps & { license: ExtensionLicenseView }>;
 };
+
+export type ExtensionUnlicensed =
+  | "read-only"
+  | "upgrade"
+  | ((context: { orgId: string }) => Promise<"read-only" | "upgrade">);
 
 /** A home tab, like a module dashboard. */
 export type ExtensionDashboard = { id: string; label: string; action: string; load: Loader<ModulePageProps> };
@@ -132,6 +144,65 @@ export type ExtensionLicenseView = { feature: string | null; licensed: boolean; 
 
 /** What an extension registers with `provisioning` (research R6); it receives the API when the console is built. */
 export type ProvisioningContribution = { connect: (api: ProvisioningApi) => void };
+
+/** Who an extension acts as: the person or key behind a request, or the extension itself, named by a label. */
+export type ExtensionActor = Access | { system: string };
+
+/**
+ * What an extension's code uses to read and change core-platform data, given to `connect` once when the console (or
+ * `extensionServices`) is built. Each service is bound to the extension: it records audit actions only from the
+ * extension's own declarations, names only its own sign-in providers, and keeps its secrets apart from other
+ * extensions'.
+ */
+export type ExtensionServices = {
+  /** The console's database. Extensions write only their own schema; core-platform's data changes through these services. */
+  db: CorePlatformDatabase;
+  /** For `authorizeRequest` in routes. Null in one-off commands, which have no console. */
+  authz: CorePlatformAuthz | null;
+  requirements: {
+    /** The org's sign-in requirements, by domain. */
+    list(orgId: string): Promise<SignInRequirement[]>;
+    /**
+     * Requires sign-in through one of the extension's providers for a domain of the actor's current org (or `orgId`,
+     * for a system actor), audited. Throws SignInRequirementError: `invalid` for a provider that isn't the
+     * extension's or a domain another org requires, `lockout` when the person's own session wouldn't meet it.
+     */
+    set(actor: ExtensionActor, input: { domain: string; provider: string; orgId?: string }): Promise<void>;
+    /** Lifts it, audited. False when the org had no requirement for the domain. */
+    lift(actor: ExtensionActor, input: { domain: string; orgId?: string }): Promise<boolean>;
+  };
+  /** The same API `provisioning.connect` receives. */
+  provisioning: ProvisioningApi;
+  memberships: {
+    /**
+     * A first sign-in through one of the extension's providers: an active membership with no roles that the console
+     * can still remove (not managed), audited as `platform:signin:member-joined`. Refused for an email in a domain
+     * another org requires. For an existing member, it only records the sign-in.
+     */
+    join(orgId: string, userId: string, input: { provider: string }): Promise<{ joined: boolean }>;
+  };
+  audit: {
+    /** Records one of the extension's declared audit actions as an `admin_change`. Refuses any other action. */
+    record(
+      actor: ExtensionActor,
+      input: {
+        action: string;
+        orgId: string;
+        resource: { type: string; id: string };
+        details?: Record<string, unknown>;
+      },
+    ): Promise<void>;
+  };
+  secrets: {
+    /**
+     * AES-256-GCM with a key derived by HKDF-SHA256 from the console's auth secret, the extension's id and `purpose`
+     * (`^[a-z0-9-]{1,63}$`). The auth secret itself never leaves core-platform.
+     */
+    encrypt(purpose: string, plaintext: string): Promise<string>;
+    /** Throws SecretUnreadableError for text from another purpose, extension or auth secret, or that was changed. */
+    decrypt(purpose: string, ciphertext: string): Promise<string>;
+  };
+};
 
 export type ExtensionDeclaration = {
   /** `^[a-z][a-z0-9-]{1,30}$`; must equal the certificate's id. */
@@ -149,6 +220,8 @@ export type ExtensionDeclaration = {
   routes?: AuthParts["apiRoutes"];
   /** Better Auth models mapped to the extension's own tables, outside `core_platform`. */
   authSchema?: Record<string, unknown>;
+  /** Called once, when the console (or `extensionServices`) is built, before any request. */
+  connect?: (services: ExtensionServices) => void;
 };
 
 /** A checked extension, as `defineExtension` returns it. */
@@ -165,5 +238,6 @@ export type Extension = Readonly<
     dashboards: ExtensionDashboard[];
     routes: AuthParts["apiRoutes"];
     authSchema: Record<string, unknown>;
+    connect: ((services: ExtensionServices) => void) | null;
   }
 >;

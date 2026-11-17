@@ -57,6 +57,7 @@ import { accentForeground } from "../directory/accent";
 import { directoryInternalsOf } from "../directory/internals";
 import { getPreferences } from "../directory/me";
 import { orgCreationAllowed, orgOwners } from "../directory/orgs";
+import { unlicensedView } from "../extensions/license-view";
 import type { ConsoleInternals } from "./internals";
 import { adminScreen, settingsScreen } from "./platform-pages";
 import { type Resolution, resolveRequest, type ShellData } from "./resolve";
@@ -307,7 +308,7 @@ async function extensionAdminScreen(
   const { id, feature, item } = route.extension as NonNullable<AdminItem["extension"]>;
   const snapshot = await snapshotFor(accessContext(access).internals, org.id);
   const licensed = !feature || featureProblem(snapshot, feature, "change") === null;
-  if (!licensed && item.unlicensed === "upgrade") {
+  if (!licensed && (await unlicensedView(item, org.id)) === "upgrade") {
     return (
       <ModuleUnavailableScreen
         module={feature ?? id}

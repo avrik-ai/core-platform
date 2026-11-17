@@ -57,7 +57,9 @@ export function createCorePlatformLicensing(
     label: "license",
   });
 
-  const knownModule = (moduleId: string) => directoryInternals.modules.has(moduleId);
+  // Paid modules, and extensions' licensed features, which keys and grants name like modules (feature 012, R10).
+  const features = new Set(auth003.environment.extensions.flatMap((extension) => extension.feature ?? []));
+  const knownModule = (moduleId: string) => directoryInternals.modules.has(moduleId) || features.has(moduleId);
   const db = directoryInternals.db;
   return {
     async grant(input) {
