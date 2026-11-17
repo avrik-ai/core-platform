@@ -8,9 +8,11 @@ export { newId } from "./ids";
 export {
   type CorePlatformDatabase,
   CorePlatformMigrationError,
+  corePlatformMigrationStatus,
   type MigrateCorePlatformOptions,
   type MigrateCorePlatformResult,
   type MigrationErrorCode,
+  type MigrationStatus,
   migrateCorePlatform,
 } from "./migrate";
 export { type CorePlatformPoolOptions, corePlatformPoolOptions, type ErrorEmitter, watchPool } from "./pool";

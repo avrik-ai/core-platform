@@ -23,8 +23,8 @@ export type AuthAuditEvent = {
   resourceType?: string | undefined;
   resourceId?: string | undefined;
   details?: Record<string, unknown> | undefined;
-  /** "auth" for the handlers, "cli" for the operator CLI. */
-  source?: "auth" | "cli" | undefined;
+  /** "auth" for the handlers, "cli" for the operator CLI, or the id of the extension that recorded it. */
+  source?: string | undefined;
 };
 
 /** An HMAC of a lowercased email, so records and the sign-in limiter can match an address without storing it. */

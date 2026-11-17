@@ -301,6 +301,13 @@ export class AuditWriteError extends Error {
 // @public
 export function authenticateRequest(auth: CorePlatformAuth, request: Request): Promise<RequestIdentity | null>;
 
+// Warning: (ae-forgotten-export) The symbol "AuthHookContext" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type AuthHook = (ctx: AuthHookContext) => Promise<void | {
+    context: Record<string, unknown>;
+}>;
+
 // @public (undocumented)
 export type AuthorizationCase = {
     action: string;
@@ -318,6 +325,36 @@ export function authorizationMatrix(authz: object, input?: {
 export function authorizeRequest(authz: object, request: Request, action: string, resource: ResourceRef | ((access: Access) => Promise<ResourceRef | null>), scope?: RequestScope): Promise<{
     access: Access;
 } | Response>;
+
+// @public
+export type AuthParts = {
+    before: AuthHook[];
+    beforeLast: AuthHook[];
+    after: AuthHook[];
+    options: Record<string, unknown>[];
+    databaseHooks: {
+        userCreateBefore: ((user: Record<string, unknown>, context: unknown) => Promise<Record<string, unknown> | false>)[];
+        userCreateAfter: ((user: Record<string, unknown>, context: unknown) => Promise<void>)[];
+        userUpdateBefore: ((data: Record<string, unknown>, context: unknown) => Promise<void>)[];
+        sessionCreateBefore: ((session: Record<string, unknown>, context: unknown) => Promise<Record<string, unknown> | false>)[];
+        sessionCreateAfter: ((session: Record<string, unknown>, context: unknown) => Promise<void>)[];
+    };
+    apiRoutes: {
+        method: string;
+        path: string;
+        handle: RouteHandler;
+        tag?: string;
+        api?: RouteApi;
+        routes?: () => DescribedRoute[];
+    }[];
+    signUpChecks: ((input: {
+        email: string;
+        headers: Headers | undefined;
+    }) => Promise<boolean>)[];
+    orgEntryChecks: ((input: OrgEntryInput) => Promise<"ok" | "sso-required">)[];
+    ssoUrlFor: (orgId: string) => Promise<string | null>;
+    credentialResolvers: ((request: Request) => Promise<RequestIdentity | null | undefined>)[];
+};
 
 // @public (undocumented)
 export function awsProvider(options: AwsProviderOptions): CloudProvider;
@@ -922,6 +959,25 @@ export function createTeam(access: Access, input: z.input<typeof createInput_3>)
 export function defineAppModule(declaration: AppModule): AppModule;
 
 // @public (undocumented)
+export type DefinedResourceType = {
+    module: string;
+    name: string;
+    cedarType: string;
+    label: string;
+    description: string;
+    scope: "app" | "org-or-app";
+    attributes: Record<string, {
+        label: string;
+        description?: string;
+        values?: {
+            value: string;
+            label: string;
+        }[];
+    }>;
+    tags: boolean;
+};
+
+// @public (undocumented)
 export function defineExtension(declaration: ExtensionDeclaration): Extension;
 
 // @public
@@ -931,6 +987,14 @@ export function defineModuleAuthorization(declaration: ModuleAuthorization): Mod
 export function deleteCloudConnection(access: Access, input: {
     connectionId: string;
 }): Promise<void>;
+
+// @public
+export type DescribedRoute = {
+    method: string;
+    path: string;
+    tag: string;
+    api: RouteApi | undefined;
+};
 
 // @public
 export function disconnectCloudAccount(access: Access, input: {
@@ -959,6 +1023,14 @@ export function effectivePermissions(access: Access, input: {
     appId: string | null;
     module?: string;
 }): Promise<EffectivePermissions>;
+
+// Warning: (ae-forgotten-export) The symbol "ERROR_STATUS" needs to be exported by the entry point index.d.ts
+//
+// @public (undocumented)
+export type ErrorCode = keyof typeof ERROR_STATUS;
+
+// @public
+export function errorResponse(code: ErrorCode, message?: string, extra?: Record<string, unknown>, headers?: Record<string, string>): Response;
 
 // @public
 export type EventDeclaration = {
@@ -1003,6 +1075,7 @@ export type Extension = Readonly<Required<Pick<ExtensionDeclaration, "id" | "ver
     dashboards: ExtensionDashboard[];
     routes: AuthParts["apiRoutes"];
     authSchema: Record<string, unknown>;
+    connect: ((services: ExtensionServices) => void) | null;
 }>;
 
 // @public
@@ -1013,12 +1086,17 @@ export type ExtensionActionDeclaration = Omit<ActionDeclaration, "resourceType">
 };
 
 // @public
+export type ExtensionActor = Access | {
+    system: string;
+};
+
+// @public
 export type ExtensionAdminItem = {
     group: "general" | "organization" | "security";
     path: string;
     label: string;
     action: string;
-    unlicensed: "read-only" | "upgrade";
+    unlicensed: ExtensionUnlicensed;
     load: Loader<ModuleAdminPageProps & {
         license: ExtensionLicenseView;
     }>;
@@ -1028,6 +1106,17 @@ export type ExtensionAdminItem = {
 export type ExtensionAuthorization = {
     actions: Record<string, ExtensionActionDeclaration>;
     auditActions?: Record<string, string>;
+};
+
+// @public (undocumented)
+export type ExtensionCertificate = {
+    id: string;
+    version: string;
+    feature: string | null;
+    namespaces: ExtensionNamespace[];
+    issuedAt: Date;
+    kid: string;
+    test: boolean;
 };
 
 // @public
@@ -1053,6 +1142,7 @@ export type ExtensionDeclaration = {
     dashboards?: ExtensionDashboard[];
     routes?: AuthParts["apiRoutes"];
     authSchema?: Record<string, unknown>;
+    connect?: (services: ExtensionServices) => void;
 };
 
 // @public (undocumented)
@@ -1070,6 +1160,66 @@ export type ExtensionLicenseView = {
     licensed: boolean;
     canChange: boolean;
 };
+
+// @public
+export class ExtensionServiceError extends Error {
+    constructor(extension: string, message: string);
+    // (undocumented)
+    readonly extension: string;
+}
+
+// @public
+export type ExtensionServices = {
+    db: CorePlatformDatabase;
+    authz: CorePlatformAuthz | null;
+    requirements: {
+        list(orgId: string): Promise<SignInRequirement[]>;
+        set(actor: ExtensionActor, input: {
+            domain: string;
+            provider: string;
+            orgId?: string;
+        }): Promise<void>;
+        lift(actor: ExtensionActor, input: {
+            domain: string;
+            orgId?: string;
+        }): Promise<boolean>;
+    };
+    provisioning: ProvisioningApi;
+    memberships: {
+        join(orgId: string, userId: string, input: {
+            provider: string;
+        }): Promise<{
+            joined: boolean;
+        }>;
+    };
+    audit: {
+        record(actor: ExtensionActor, input: {
+            action: string;
+            orgId: string;
+            resource: {
+                type: string;
+                id: string;
+            };
+            details?: Record<string, unknown>;
+        }): Promise<void>;
+    };
+    secrets: {
+        encrypt(purpose: string, plaintext: string): Promise<string>;
+        decrypt(purpose: string, ciphertext: string): Promise<string>;
+    };
+};
+
+// @public
+export function extensionServices(options: {
+    database: CorePlatformDatabase;
+    secret: string;
+    extensions: readonly Extension[];
+}): Map<string, ExtensionServices>;
+
+// @public (undocumented)
+export type ExtensionUnlicensed = "read-only" | "upgrade" | ((context: {
+    orgId: string;
+}) => Promise<"read-only" | "upgrade">);
 
 // @public
 export function getAccess(authz: object, scope?: RequestScope): Promise<Access>;
@@ -1638,6 +1788,13 @@ export function orgDeletion(identity: RequestIdentity, directory: CorePlatformDi
 }>;
 
 // @public (undocumented)
+export type OrgEntryInput = {
+    userId: string;
+    orgId: string;
+    ssoProviderId: string | null;
+};
+
+// @public (undocumented)
 export type OrgSettings = {
     id: string;
     name: string;
@@ -2070,6 +2227,19 @@ export function rotateMyToken(identity: RequestIdentity, directory: CorePlatform
     } | undefined;
 }>;
 
+// @public (undocumented)
+export type RouteApi = {
+    summary: string;
+    description?: string;
+    tags?: string[];
+    auth: RouteAuth;
+    params?: z.ZodObject;
+    query?: z.ZodObject;
+    body?: z.ZodType;
+    responses: Partial<Record<200 | 201 | 202 | 204 | 304, RouteResponse>>;
+    errors?: ErrorCode[];
+};
+
 // Warning: (ae-forgotten-export) The symbol "RouteMatch" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
@@ -2147,6 +2317,11 @@ export function searchPeopleForApp(access: Access, input: {
     email: null;
     image: null;
 })[]>;
+
+// @public
+export class SecretUnreadableError extends Error {
+    constructor();
+}
 
 // @public
 export type ServiceAccountAssignment = {
@@ -2268,6 +2443,13 @@ export type SignInRequirement = {
     setBy: string | null;
     setAt: Date;
 };
+
+// @public (undocumented)
+export class SignInRequirementError extends Error {
+    constructor(code: "lockout" | "invalid", message: string);
+    // (undocumented)
+    readonly code: "lockout" | "invalid";
+}
 
 // @public
 export function simulate(access: Access, input: {
@@ -2424,9 +2606,12 @@ export function verifyLicense(key: string, options: {
 
 // Warnings were encountered during analysis:
 //
+// types/server/api/describe.d.ts:28:5 - (ae-forgotten-export) The symbol "RouteAuth" needs to be exported by the entry point index.d.ts
+// types/server/api/describe.d.ts:33:5 - (ae-forgotten-export) The symbol "RouteResponse" needs to be exported by the entry point index.d.ts
 // types/server/audit/query.d.ts:30:5 - (ae-forgotten-export) The symbol "AuditKind" needs to be exported by the entry point index.d.ts
 // types/server/audit/retention.d.ts:15:5 - (ae-forgotten-export) The symbol "AUDIT_RETENTION_DAYS" needs to be exported by the entry point index.d.ts
 // types/server/auth/create-auth.d.ts:69:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
+// types/server/auth/internals.d.ts:1021:9 - (ae-forgotten-export) The symbol "RouteHandler" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:64:5 - (ae-forgotten-export) The symbol "Change" needs to be exported by the entry point index.d.ts
 // types/server/authz/create-authz.d.ts:21:5 - (ae-forgotten-export) The symbol "AuthzDefinition" needs to be exported by the entry point index.d.ts
@@ -2441,11 +2626,7 @@ export function verifyLicense(key: string, options: {
 // types/server/console/create-console.d.ts:34:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:36:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:76:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:58:5 - (ae-forgotten-export) The symbol "AuthHook" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:66:5 - (ae-forgotten-export) The symbol "OrgEntryInput" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:103:5 - (ae-forgotten-export) The symbol "DefinedResourceType" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:172:5 - (ae-forgotten-export) The symbol "ExtensionCertificate" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:183:5 - (ae-forgotten-export) The symbol "AuthParts" needs to be exported by the entry point index.d.ts
+// types/server/extensions/certificate.d.ts:20:5 - (ae-forgotten-export) The symbol "ExtensionNamespace" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)

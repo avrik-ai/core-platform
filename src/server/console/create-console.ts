@@ -19,12 +19,15 @@ import type { CorePlatformDatabase } from "../../db/migrate";
 import { ConsoleDeclarationError, type Loader, type Module } from "../../platform/module/define-module";
 import type { Brand } from "../../ui/brand/define-brand";
 import { describedRoutes } from "../api/describe";
+import { errorResponse } from "../api/errors";
 import { type CorePlatformAudit, createCorePlatformAudit } from "../audit/create-audit";
 import { type CorePlatformAuth, type CorePlatformAuthOptions, createCorePlatformAuth } from "../auth/create-auth";
 import { internalsOf } from "../auth/internals";
 import { type Access, bindAccess, getAccess } from "../authz/access";
 import { type CorePlatformAuthz, createCorePlatformAuthz } from "../authz/create-authz";
 import type { ModuleAuthorization } from "../authz/declarations";
+import { authzInternalsOf } from "../authz/internals";
+import { originAllowed } from "../authz/routes";
 import type { AuthzDefinition } from "../authz/schema";
 import { type CorePlatformCloud, type CorePlatformCloudOptions, createCorePlatformCloud } from "../cloud/create-cloud";
 import {
@@ -35,6 +38,7 @@ import {
 import { createProvisioningApi } from "../directory/provisioning";
 import { checkExtensionRoutes, checkExtensions } from "../extensions/compose";
 import { ExtensionDeclarationError } from "../extensions/errors";
+import { connectExtensions } from "../extensions/services";
 import type { Extension } from "../extensions/types";
 import { type CorePlatformKeys, createCorePlatformKeys } from "../keys/create-keys";
 import {
@@ -194,7 +198,20 @@ export function createConsole(options: ConsoleOptions): Console {
     extensions,
     describedRoutes(auth).map((route) => `${route.method.toUpperCase()} ${route.path}`),
   );
-  internalsOf(auth).parts.apiRoutes.unshift(...extensions.flatMap((extension) => extension.routes));
+  // A change made with a session cookie must come from the console's own site, as for platform routes, so an extension
+  // route can't be driven from another site (cross-site request forgery).
+  const authzInternals = authzInternalsOf(authz);
+  internalsOf(auth).parts.apiRoutes.unshift(
+    ...extensions.flatMap((extension) =>
+      extension.routes.map((route) => ({
+        ...route,
+        handle: (request: Request) =>
+          request.headers.has("cookie") && !originAllowed(authzInternals, request)
+            ? Promise.resolve(errorResponse("forbidden_origin"))
+            : route.handle(request),
+      })),
+    ),
+  );
   // Every action an extension's Admin item names must be declared.
   for (const item of table.admin) {
     if (item.extension && !authz.definition.actions.has(item.action)) {
@@ -204,10 +221,19 @@ export function createConsole(options: ConsoleOptions): Console {
       );
     }
   }
-  // Feature 012: each extension's directory provisioning gets its own provisioning API.
-  for (const extension of extensions) {
-    extension.provisioning?.connect(createProvisioningApi(options.database, extension));
-  }
+  // Feature 012: each extension's directory provisioning gets its own provisioning API, and `connect` gets the same
+  // API with the extension's other services, once, before any request.
+  connectExtensions({
+    db: options.database,
+    authz,
+    secret: options.auth.secret,
+    extensions,
+    provisioning: (extension) => {
+      const api = createProvisioningApi(options.database, extension);
+      extension.provisioning?.connect(api);
+      return api;
+    },
+  });
 
   const internals: ConsoleInternals = {
     brand: options.brand,

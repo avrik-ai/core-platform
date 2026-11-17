@@ -15,3 +15,22 @@ export class ExtensionDeclarationError extends Error {
     this.problem = problem;
   }
 }
+
+/** A secret that can't be decrypted: from another purpose, extension or auth secret, or changed since. */
+export class SecretUnreadableError extends Error {
+  constructor() {
+    super("The secret can't be read; enter it again.");
+    this.name = "SecretUnreadableError";
+  }
+}
+
+/** An extension service used in a way its extension isn't allowed to, such as an undeclared audit action. */
+export class ExtensionServiceError extends Error {
+  readonly extension: string;
+
+  constructor(extension: string, message: string) {
+    super(`extension "${extension}": ${message}`);
+    this.name = "ExtensionServiceError";
+    this.extension = extension;
+  }
+}

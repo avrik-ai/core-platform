@@ -76,6 +76,7 @@ export class SignInRequirementError extends Error {
 
 export type RequirementActor =
   | { type: "user"; id: string; label?: string | undefined }
+  | { type: "service_account"; id: string; label?: string | undefined }
   | { type: "system"; label?: string | undefined };
 
 /**

@@ -7,8 +7,11 @@
  *   `owner` (the principal created the resource).
  * - **Licensed actions** under the feature `test-enterprise`: `platform:testext:read`, `-remove` and `-manage` (read,
  *   remove and change), and Admin pages in Security and Organization that open read-only without a license.
- * - **Routes**: PUT /testext/settings, authorized with `platform:testext:manage` like a platform route, and
- *   POST /test-provisioning/users, which provisions a member through the provisioning API with a bearer test token.
+ * - **Services**: `connect` keeps the services the console gives it (`testServices`).
+ * - **Routes**: PUT /testext/settings, authorized with `platform:testext:manage` like a platform route and audited
+ *   with the declared action `platform:testext:settings-changed`; PUT /testext/requirement, which requires `test-sso`
+ *   sign-in for a domain through `requirements.set`; and POST /test-provisioning/users, which provisions a member
+ *   through the provisioning API with a bearer test token.
  * - **A sign-in provider**, `test-sso`: a Better Auth plugin endpoint, POST /sign-in/test-sso with an email, that signs
  *   the person in as an identity provider would, with no network. Sessions it creates meet `test-sso` requirements.
  */
@@ -20,9 +23,11 @@ import {
   authorizeRequest,
   cedarString,
   defineExtension,
+  type ExtensionServices,
   type ProvisioningApi,
   type RuleKind,
   type SignInProvider,
+  SignInRequirementError,
 } from "../../src/server/index.ts";
 import { testCertificate } from "./certificates.ts";
 
@@ -148,8 +153,8 @@ export const testProvider: SignInProvider = {
   providerUrlFor: async () => `/sign-in?sso=${TEST_PROVIDER}`,
 };
 
-/** The console the test routes authorize against, set by the tests that serve them. */
-export const testRouteAuthz: { current: object | null } = { current: null };
+/** The services the console gave the extension through `connect`. */
+export const testServices: { current: ExtensionServices | null } = { current: null };
 /** The provisioning API the console gives the extension. */
 export const testProvisioning: { api: ProvisioningApi | null } = { api: null };
 export const TEST_PROVISIONING_TOKEN = "test-provisioning-token-0123456789";
@@ -187,7 +192,13 @@ export const testExtension = defineExtension({
         roles: ["security-admin"],
       },
     },
-    auditActions: { "platform:testext:member-provisioned": "Member provisioned by the test extension" },
+    auditActions: {
+      "platform:testext:member-provisioned": "Member provisioned by the test extension",
+      "platform:testext:settings-changed": "Test settings changed",
+    },
+  },
+  connect: (services) => {
+    testServices.current = services;
   },
   provisioning: {
     connect: (api) => {
@@ -199,12 +210,38 @@ export const testExtension = defineExtension({
       method: "PUT",
       path: "/testext/settings",
       handle: async (request) => {
-        if (!testRouteAuthz.current) return new Response(null, { status: 503 });
-        const result = await authorizeRequest(testRouteAuthz.current, request, "platform:testext:manage", {
+        const services = testServices.current;
+        if (!services?.authz) return new Response(null, { status: 503 });
+        const result = await authorizeRequest(services.authz, request, "platform:testext:manage", {
           type: "platform::Org",
         });
         if (result instanceof Response) return result;
+        await services.audit.record(result.access, {
+          action: "platform:testext:settings-changed",
+          orgId: String(result.access.identity.orgId),
+          resource: { type: "TestSettings", id: "settings" },
+        });
         return Response.json({ changed: true });
+      },
+    },
+    {
+      method: "PUT",
+      path: "/testext/requirement",
+      handle: async (request) => {
+        const services = testServices.current;
+        if (!services?.authz) return new Response(null, { status: 503 });
+        const result = await authorizeRequest(services.authz, request, "platform:testext:manage", {
+          type: "platform::Org",
+        });
+        if (result instanceof Response) return result;
+        const { domain } = (await request.json()) as { domain: string };
+        try {
+          await services.requirements.set(result.access, { domain, provider: TEST_PROVIDER });
+        } catch (error) {
+          if (error instanceof SignInRequirementError) return Response.json({ error: error.code }, { status: 409 });
+          throw error;
+        }
+        return new Response(null, { status: 204 });
       },
     },
     {
