@@ -61,7 +61,12 @@ export {
 export { OrgTenantScreen, type OrgTenantScreenProps } from "./security/org-tenant-screen";
 export { Breadcrumbs, type Crumb } from "./shell/breadcrumbs";
 export { CommandPalette, type PaletteItem } from "./shell/command-palette";
-export { ConsoleContextProvider, type ConsoleContextValue, useConsoleContext } from "./shell/console-context";
+export {
+  ConsoleContextProvider,
+  type ConsoleContextValue,
+  useConsoleContext,
+  useConsoleFetch,
+} from "./shell/console-context";
 export { ConsoleError } from "./shell/console-error";
 export { ConsoleHeader } from "./shell/console-header";
 export { ConsoleSidebar, type ConsoleSidebarProps, type NavEntry } from "./shell/console-sidebar";
@@ -74,5 +79,5 @@ export {
   type ModuleUnavailableVariant,
 } from "./shell/module-unavailable-screen";
 export { ReadOnlyNotice } from "./shell/read-only-notice";
-export { SwitchingOrg } from "./shell/switching-org";
+export { SetupScreen } from "./shell/setup-screen";
 export { ThemeToggle } from "./shell/theme-toggle";

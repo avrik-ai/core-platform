@@ -37,13 +37,6 @@
     },
     {
       "kind": "identity",
-      "address": "/choose-org",
-      "module": null,
-      "action": null,
-      "at": null
-    },
-    {
-      "kind": "identity",
       "address": "/no-org",
       "module": null,
       "action": null,

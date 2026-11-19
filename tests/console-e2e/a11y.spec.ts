@@ -1,6 +1,6 @@
 /**
  * Accessibility across the console's states (feature 007, task T083, SC-008): the shell with the sidebar open and
- * collapsed and the palette open, the App home with tabs, "not included", the org switch step, not found, the error
+ * collapsed and the palette open, the App home with tabs, "not included", not found, the error
  * state, and the two security screens. Every one runs in light and dark mode. The suite runs in the reference
  * console's default brand, and again with CONSOLE_BRAND=second for the second brand.
  */
@@ -72,17 +72,6 @@ for (const mode of ["light", "dark"] as const) {
       await axe(page);
       await page.goto("/demo/sales/testing/boom");
       await expect(page.getByTestId("console-error")).toBeVisible();
-      await axe(page);
-    });
-
-    test("the org switch step", async ({ page }) => {
-      await signInFast(page, "otherOrg");
-      // Make Other Org current, then hold the switch back to Demo so the step stays on screen.
-      await page.goto("/other/admin/org/teams");
-      await expect(page.getByRole("button", { name: "New team" })).toBeVisible();
-      await page.route("**/api/auth/core-platform/switch-org", () => new Promise(() => undefined));
-      await page.goto("/demo/sales/notes/notes", { waitUntil: "domcontentloaded" });
-      await expect(page.getByRole("status").filter({ hasText: /Switching to/ })).toBeVisible();
       await axe(page);
     });
 

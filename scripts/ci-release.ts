@@ -502,7 +502,7 @@ export async function productSignInCheck(base: string, backend: string): Promise
     .getSetCookie()
     .map((value) => value.split(";")[0])
     .join("; ");
-  const page = await request(`${base}/demo/demo-app/notes/notes`, { headers: { cookie }, redirect: "manual" });
+  const page = await request(`${base}/demo-app/notes/notes`, { headers: { cookie }, redirect: "manual" });
   if (page.status !== 200) throw new CheckFailed(`the product's Notes page returned ${page.status}`);
   if (!(await page.text()).includes("Welcome")) throw new CheckFailed("the Notes page doesn't list the seeded notes");
   const exchange = await request(`${base}/api/core-platform/v1/auth/token`, {

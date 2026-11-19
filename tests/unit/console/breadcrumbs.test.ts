@@ -10,10 +10,12 @@ import { fakeModule } from "./helpers";
 const notes = defineModule(fakeModule("notes"));
 const table = buildRouteTable([notes]);
 const shell = (inApp: boolean): ShellData => ({
-  org: { id: "o", slug: "demo", name: "Demo", logo: null, accent: null },
+  orgMode: "multi",
+  org: { id: "o", slug: "demo", name: "Demo", logo: null, accent: null, base: "/demo" },
   app: { id: "a", slug: "sales", name: "Sales" },
   inApp,
   lastAppId: null,
+  lastOrgId: null,
   user: { name: "Ada", email: "ada@example.com" },
   modules: [
     {

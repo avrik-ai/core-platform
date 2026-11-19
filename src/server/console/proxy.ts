@@ -11,15 +11,10 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
 import type { ConsoleInternals } from "./internals";
+import { identityPagePattern } from "./routes";
 
 /** Paths that establish identity, or aren't pages. They pass without a session, but still get the shell's headers. */
-const OPEN = [
-  /^\/(?:sign-in|sign-up|verify-email|forgot-password|reset-password|choose-org|no-org)\/?$/,
-  /^\/invite\//,
-  /^\/api\//,
-  /^\/_next\//,
-  /\/[^/]+\.[A-Za-z0-9]+$/,
-];
+const OPEN = [identityPagePattern(), /^\/invite\//, /^\/api\//, /^\/_next\//, /\/[^/]+\.[A-Za-z0-9]+$/];
 
 function withHeaders(response: NextResponse): NextResponse {
   response.headers.set("x-frame-options", "DENY");

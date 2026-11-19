@@ -13,8 +13,9 @@ import { createNote, getNote } from "./data";
 
 const input = z.object({
   appId: z.string().uuid(),
-  // The notes page's address, context.href("notes"): /{org}/{app}/notes/notes.
-  base: z.string().regex(/^\/[a-z0-9-]+\/[a-z0-9-]+\/notes\/notes$/),
+  // The notes page's address, context.href("notes"): /{org}/{app}/notes/notes, or /{app}/notes/notes in a single-org
+  // installation (feature 013).
+  base: z.string().regex(/^(?:\/[a-z0-9-]+)?\/[a-z0-9-]+\/notes\/notes$/),
   notebookId: z.string().uuid(),
   title: z.string().trim().min(1, "Give the note a title.").max(200),
   body: z.string().max(10_000).default(""),

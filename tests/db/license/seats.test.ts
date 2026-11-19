@@ -59,10 +59,13 @@ describe("seats", () => {
     ]);
   });
 
-  it("is not found for an Org Admin", async () => {
-    const { owner, asAdmin } = await withSeats(2);
-    expect(await code(assignSeat(asAdmin(), { moduleId: "reports", userId: String(owner.id) }))).toBe("not-found");
-    expect(await code(releaseSeat(asAdmin(), { moduleId: "reports", userId: String(owner.id) }))).toBe("not-found");
+  it("is not found for a Security Admin, and works for an Org Admin (feature 013)", async () => {
+    const { owner, asAdmin, asSecurityAdmin } = await withSeats(2);
+    const seat = { moduleId: "reports", userId: String(owner.id) };
+    expect(await code(assignSeat(asSecurityAdmin(), seat))).toBe("not-found");
+    expect(await code(releaseSeat(asSecurityAdmin(), seat))).toBe("not-found");
+    expect(await code(assignSeat(asAdmin(), seat))).toBe("ok");
+    expect(await code(releaseSeat(asAdmin(), seat))).toBe("ok");
   });
 
   it("gives the last seat to exactly one of two concurrent assignments", async () => {

@@ -6,6 +6,7 @@
  * restorable_until. Finalizing clears restorable_until and keeps removed_at: the org stays removed, its address is
  * free, and only an operator can restore it.
  */
+import { reservedOrgSlugs } from "../console/routes";
 import "server-only";
 
 import { and, count, eq, gt, gte, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
@@ -158,6 +159,9 @@ async function slugTaken(db: CorePlatformDatabase, value: string, except?: strin
     );
   return (row?.n ?? 0) > 0;
 }
+
+/** The console's own top-level addresses, which no org slug may take (feature 007, research R4). */
+const RESERVED_BY_THE_CONSOLE: ReadonlySet<string> = new Set(reservedOrgSlugs());
 
 const takenSlug = (value: string) => taken("slug", `Another organization already uses the address ${value}.`);
 
@@ -319,6 +323,8 @@ export async function scheduleOrgDeletion(access: Access, input: { confirmName: 
   const internals = directoryOfAccess(access);
   const orgId = orgOfAccess(access);
   await requireAllowed(actorFor(access), "platform:org:delete");
+  // Feature 013 (FR-009): a single-org installation's one org is removed by its operator, not from the console.
+  if (internals.orgMode === "single") throw notFound();
   const person = userOf(access.identity);
   const restorableUntil = new Date(Date.now() + RESTORE_DAYS * 86_400_000);
   const org = await internals.db.transaction(async (tx) => {
@@ -444,6 +450,15 @@ export async function insertOrg(
     source: "console" | "cli";
   },
 ): Promise<string> {
+  // Feature 013 (FR-016): the operator command can't take a console address either; a product's own reservedPaths
+  // aren't known here, so createOrg and org settings still check those.
+  if (RESERVED_BY_THE_CONSOLE.has(input.slug)) {
+    const message = `The address ${input.slug} is reserved by the console. Choose another.`;
+    throw new CorePlatformAdminError("invalid", `slug: ${message}`, {
+      problems: [message],
+      fields: [{ path: "slug", message }],
+    });
+  }
   await lockSlugs(db);
   if (await slugTaken(db, input.slug)) throw takenSlug(input.slug);
   const [org] = await db

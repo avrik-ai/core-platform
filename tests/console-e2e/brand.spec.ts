@@ -4,7 +4,7 @@
  * that org only. The second-brand test runs with CONSOLE_BRAND=second.
  */
 
-import { BASE_URL, expect, signInFast, sql, test } from "./support";
+import { BASE_URL, demoOrgId, expect, signInFast, sql, test } from "./support";
 import { readFileSync } from "node:fs";
 
 const second = process.env.CONSOLE_BRAND === "second";
@@ -33,9 +33,10 @@ test("the platform's default brand appears nowhere the console's brand is set (S
   }
 
   const invitee = `brand-${Date.now()}@example.com`;
+  // A request from a page names the page's org (feature 013).
   const response = await page.request.post("/api/core-platform/v1/org/invitations", {
     data: { emails: [invitee], roles: [] },
-    headers: { origin: BASE_URL },
+    headers: { origin: BASE_URL, "x-core-platform-org": await demoOrgId() },
   });
   expect(response.status(), await response.text()).toBeLessThan(300);
   await expect.poll(() => mailsTo(invitee).length).toBeGreaterThan(0);

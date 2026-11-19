@@ -2,6 +2,7 @@
  * State shared by feature 005's modules. Products only see the CorePlatformDirectory object; these internals are
  * looked up from it.
  */
+import type { OrgMode } from "./org-mode";
 import "server-only";
 
 import type { z } from "zod";
@@ -36,7 +37,12 @@ export type DirectoryInternals = {
   db: CorePlatformDatabase;
   environment: AuthEnvironment;
   modules: Map<string, AppModuleInfo>;
+  /** Feature 013: single-org or multi-org. */
+  orgMode: OrgMode;
+  /** People may create orgs: a multi-org installation that allows it. */
   allowOrgCreation: boolean;
+  /** `orgs.allowCreation` was set, even if the mode ignores it; start warns. */
+  allowCreationRequested: boolean;
   invitationPath: string;
   /** Feature 007: slugs that would shadow the console's own addresses. */
   reservedSlugs: { org: ReadonlySet<string>; app: ReadonlySet<string> };

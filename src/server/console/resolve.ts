@@ -11,24 +11,26 @@ import "server-only";
 
 import { cache } from "react";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { apps as appTable } from "../../db/schema/apps";
 import { orgMembers, orgs as orgTable } from "../../db/schema/identity";
 import type { IconComponent, Module } from "../../platform/module/define-module";
 import type { RequestIdentity } from "../auth/identity";
-import { resolveSessionIdentity, safeReturnPath } from "../auth/identity";
+import { orgEntry, resolveSessionIdentity, safeReturnPath } from "../auth/identity";
 import { internalsOf } from "../auth/internals";
+import { joinTheOrg } from "../auth/orgs";
 import { type Access, accessContext, createAccess, ensureReady, snapshotFor } from "../authz/access";
 import type { ResourceRef } from "../authz/declarations";
 import { authzInternalsOf } from "../authz/internals";
 import type { OrgSnapshot } from "../authz/snapshot";
 import { homeFor, myApps, myOrgs } from "../directory/home";
 import { directoryInternalsOf } from "../directory/internals";
+import type { OrgMode } from "../directory/org-mode";
 import { type LicenseNotice, type LicenseTermsView, licenseNoticesFor, licenseTerms } from "../license/shell";
 import { appliesToOrgAndApps, probeFor } from "./gates";
 import type { ConsoleInternals } from "./internals";
-import { ADMIN_GROUPS, type AdminItem, matchRoute, type RouteMatch, SETTINGS_MENU } from "./routes";
+import { ADMIN_GROUPS, type AdminItem, matchRoute, type RouteMatch, SETTINGS_MENU, SINGLE_ORG } from "./routes";
 
 export type NavLink = { label: string; href: string; current: boolean; icon?: IconComponent | undefined };
 export type Crumb = { label: string; href?: string };
@@ -78,13 +80,28 @@ export function moduleStateFor(
 }
 
 export type ShellData = {
+  /** Feature 013: single-org shells never show the org. */
+  orgMode: OrgMode;
   /** `accent`: the org's accent color when the console's brand allows org customization (FR-031). */
-  org: { id: string; slug: string; name: string; logo: string | null; accent: string | null };
+  org: {
+    id: string;
+    slug: string;
+    name: string;
+    logo: string | null;
+    accent: string | null;
+    /** Feature 013: where the org's addresses start: "/<slug>" in a multi-org installation, "" in a single-org one. */
+    base: string;
+  };
   /** The App the page is in, or for org-level pages the App the person last used, for the module nav. */
   app: { id: string; slug: string; name: string } | null;
   /** Whether `app` is the page's own App (false on org-level pages). */
   inApp: boolean;
   lastAppId: string | null;
+  /**
+   * Feature 013: the session's last-used org before this page. When it isn't the page's org, the shell records the
+   * page's org as last used, from the browser: no server render changes anything.
+   */
+  lastOrgId: string | null;
   user: { name: string; email: string };
   modules: { id: string; label: string; icon: IconComponent; accent?: string | undefined; items: NavLink[] }[];
   admin: { group: string; items: NavLink[] }[];
@@ -112,7 +129,8 @@ export type Resolution =
   | { outcome: "not-found"; shell: ShellData | null }
   | { outcome: "identity"; screen: Extract<RouteMatch, { kind: "identity" }>["screen"]; params: Record<string, string> }
   | { outcome: "org-deletion"; org: OrgRef }
-  | { outcome: "switch-org"; org: OrgRef; returnTo: string }
+  /** Feature 013: a single-org installation with no org yet; an operator creates it. */
+  | { outcome: "setup" }
   | { outcome: "unavailable"; variant: UnavailableVariant; shell: ShellData; module: Module; access: Access }
   | { outcome: "no-access"; shell: ShellData; admins: { name: string; image: string | null }[] }
   | { outcome: "org-home"; shell: ShellData }
@@ -138,7 +156,7 @@ const NOT_FOUND = (shell: ShellData | null = null): Resolution => ({
     ? {
         ...shell,
         title: "Not found",
-        crumbs: [{ label: shell.org.name, href: `/${shell.org.slug}` }, { label: "Not found" }],
+        crumbs: [{ label: shell.org.name, href: shell.org.base || "/" }, { label: "Not found" }],
       }
     : null,
 });
@@ -273,6 +291,7 @@ function buildShell(
     app: ShellData["app"];
     inApp: boolean;
     lastAppId: string | null;
+    lastOrgId: string | null;
     checks: Checks;
     current: string;
     homeTab: string | null;
@@ -287,7 +306,8 @@ function buildShell(
   };
   // Menus show a module unless it's off here or not licensed at all (FR-017a).
   const listed = (state: ModuleState | undefined) => state !== undefined && state !== "off" && state !== "not-licensed";
-  const orgBase = `/${org.slug}`;
+  const orgBase = org.base;
+  const single = internals.orgMode === "single";
   const appBase = app ? `${orgBase}/${app.slug}` : null;
   const link = (label: string, href: string, icon?: IconComponent): NavLink => ({
     label,
@@ -321,7 +341,8 @@ function buildShell(
     const items = internals.table.admin
       .filter((item) => item.group === group && allowedItem(item))
       .map((item) => link(item.label, `${orgBase}/admin/${item.path}`));
-    if (items.length) admin.push({ group, items });
+    // A single-org installation's org settings are the installation's (feature 013, contracts/ui.md).
+    if (items.length) admin.push({ group: single && group === "Organization" ? "Settings" : group, items });
   }
   for (const module of internals.modules) {
     if (checks.orgStates[module.id] === "not-licensed") continue;
@@ -350,14 +371,21 @@ function buildShell(
 
   const person = input.identity.principal;
   return {
+    orgMode: internals.orgMode,
     org,
     app,
     inApp: input.inApp,
+    lastOrgId: input.lastOrgId,
     lastAppId: input.lastAppId,
     user: person.type === "user" ? { name: person.name, email: person.email } : { name: person.name, email: "" },
     modules,
     admin,
-    settings: SETTINGS_MENU.map((item) => link(item.label, `${orgBase}/settings/${item.path}`)),
+    settings: SETTINGS_MENU.map((item) =>
+      link(
+        single && item.path === "organization" ? "About this installation" : item.label,
+        `${orgBase}/settings/${item.path}`,
+      ),
+    ),
     homeTabs,
     moduleStates: checks.states,
     orgModuleStates: checks.orgStates,
@@ -382,8 +410,9 @@ function buildShell(
  * and its groups, are plain text, and so is any level the menus didn't offer the person.
  */
 export function crumbsFor(route: RouteMatch, shell: ShellData, title: string): Crumb[] {
-  const org = `/${shell.org.slug}`;
-  const crumbs: Crumb[] = [{ label: shell.org.name, href: org }];
+  const org = shell.org.base;
+  // A single-org installation never shows its org (feature 013, FR-008): crumbs start at the App or Admin.
+  const crumbs: Crumb[] = shell.orgMode === "single" ? [] : [{ label: shell.org.name, href: org }];
   const app = shell.inApp && shell.app ? shell.app : null;
   const appBase = app ? `${org}/${app.slug}` : null;
   if (app && appBase) crumbs.push({ label: app.name, href: `${appBase}/home` });
@@ -423,16 +452,37 @@ function homeTabOf(route: RouteMatch): string | null {
   return null;
 }
 
+/** A single-org installation's one org: the oldest that isn't removed (start refuses more than one). */
+async function theOrg(internals: ConsoleInternals): Promise<{ id: string; slug: string } | null> {
+  const [row] = await directoryInternalsOf(internals.directory)
+    .db.select({ id: orgTable.id, slug: orgTable.slug })
+    .from(orgTable)
+    .where(isNull(orgTable.removedAt))
+    .orderBy(orgTable.createdAt)
+    .limit(1);
+  return row ?? null;
+}
+
 /** The checks for one request. Separate from Next.js, so integration tests call it with plain headers. */
 export async function resolveFor(internals: ConsoleInternals, input: ResolveInput): Promise<Resolution> {
-  const route = matchRoute(internals.table, input.path);
-  if (route.kind === "not-found") return NOT_FOUND();
+  const single = internals.orgMode === "single";
+  const route = matchRoute(internals.table, input.path, internals.orgMode);
+
+  // Feature 013: a single-org installation has one org, and its addresses leave it out: one that still names it, such
+  // as a link from before, goes to the same page without it. Before the org exists, every page is the setup page,
+  // sign-in included, since the proxy sends everyone without a session there and nobody can join yet (research R2, R3).
+  const only = single ? await theOrg(internals) : null;
+  if (single && !only) return { outcome: "setup" };
   if (route.kind === "identity") return { outcome: "identity", screen: route.screen, params: route.params };
+  if (only && input.path[0] === only.slug) {
+    return { outcome: "redirect", to: `/${input.path.slice(1).join("/")}${input.search}` };
+  }
+  if (route.kind === "not-found") return NOT_FOUND();
 
   // `path` holds the address's segments still percent-encoded; matchRoute decodes params itself.
   const here = `/${input.path.join("/")}`;
   const returnTo = safeReturnPath(`${here}${input.search}`) ?? "/";
-  const identity = await resolveSessionIdentity(internals.auth, input.headers);
+  let identity = await resolveSessionIdentity(internals.auth, input.headers);
   const pages = internalsOf(internals.auth).environment.pages;
   if (!identity || identity.principal.type !== "user") {
     return {
@@ -441,21 +491,53 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
     };
   }
 
-  const orgs = await myOrgs(identity, internals.directory);
+  let orgs = await myOrgs(identity, internals.directory);
+  if (single && orgs.length === 0 && (await joinTheOrg(internals.auth, identity.principal.userId))) {
+    orgs = await myOrgs(identity, internals.directory);
+  }
+  const authInternals = internalsOf(internals.auth);
+  const person = { userId: identity.principal.userId, ssoProviderId: identity.ssoProviderId ?? null };
+  const enterable = async (orgId: string) => orgEntry(authInternals, { ...person, orgId });
   if (route.kind === "root") {
-    const current = orgs.find((org) => org.current && !org.scheduledForDeletion);
-    if (current) return { outcome: "redirect", to: `/${current.slug}` };
-    return { outcome: "redirect", to: orgs.some((org) => !org.scheduledForDeletion) ? pages.chooseOrg : pages.noOrg };
+    // Where to land with no org in the address (FR-014): the last-used org, else the most recently used one the person
+    // can still enter, else "no org yet". There's no org chooser (FR-012).
+    const candidates = orgs.filter((candidate) => !candidate.scheduledForDeletion);
+    const ordered = [
+      ...candidates.filter((candidate) => candidate.current),
+      ...candidates.filter((candidate) => !candidate.current),
+    ];
+    for (const candidate of ordered) {
+      if ((await enterable(candidate.id)) === "ok") return { outcome: "redirect", to: `/${candidate.slug}` };
+    }
+    return { outcome: "redirect", to: pages.noOrg };
   }
 
-  const found = orgs.find((org) => org.slug === route.org || (route.kind === "org-deletion" && org.id === route.org));
-  if (!found) return NOT_FOUND();
-  const org = { id: found.id, slug: found.slug, name: found.name, logo: found.logo, accent: null as string | null };
+  const slug = route.org === SINGLE_ORG && only ? only.slug : route.org;
+  const found = orgs.find((org) => org.slug === slug || (route.kind === "org-deletion" && org.id === route.org));
+  if (!found) return single ? { outcome: "redirect", to: pages.noOrg } : NOT_FOUND();
+  const org = {
+    id: found.id,
+    slug: found.slug,
+    name: found.name,
+    logo: found.logo,
+    accent: null as string | null,
+    base: single ? "" : `/${found.slug}`,
+  };
   if (found.scheduledForDeletion) {
     return route.kind === "org-deletion" ? { outcome: "org-deletion", org } : NOT_FOUND();
   }
   if (route.kind === "org-deletion") return NOT_FOUND();
-  if (identity.orgId !== found.id) return { outcome: "switch-org", org, returnTo };
+  // The address chooses the org (feature 013, research R4): the page renders it once the person may enter it,
+  // whatever org another tab last used. An org whose sign-in requirement this session doesn't meet sends them to sign
+  // in through its provider.
+  const entry = await enterable(found.id);
+  if (entry === "sso-required") {
+    const ssoUrl = await authInternals.parts.ssoUrlFor(found.id);
+    return { outcome: "redirect", to: ssoUrl ?? `${pages.signIn}?callbackURL=${encodeURIComponent(returnTo)}` };
+  }
+  if (entry !== "ok") return NOT_FOUND();
+  const lastOrgId = identity.orgId;
+  if (identity.orgId !== found.id) identity = { ...identity, orgId: found.id };
 
   if (internals.brand.orgCustomization) {
     const db = directoryInternalsOf(internals.directory).db;
@@ -485,11 +567,11 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
         .limit(1);
       wasCurrent = last !== undefined && (last.slug === routeApp || last.id === routeApp);
     }
-    return wasCurrent ? { outcome: "redirect", to: `/${found.slug}?notice=app-unavailable` } : NOT_FOUND();
+    return wasCurrent ? { outcome: "redirect", to: `${org.base || "/"}?notice=app-unavailable` } : NOT_FOUND();
   }
   // The org home usually just redirects into an App, so that's decided before the shell's checks.
   const orgHome = route.kind === "org-home" ? await homeFor(orgAccess) : null;
-  if (orgHome?.kind === "app") return { outcome: "redirect", to: `/${found.slug}/${orgHome.slug}` };
+  if (orgHome?.kind === "app") return { outcome: "redirect", to: `${org.base}/${orgHome.slug}` };
   const navApp = app ?? reachable.find((candidate) => candidate.id === lastAppId) ?? null;
   const access = app ? createAccess(authz, identity, { appId: app.id }) : orgAccess;
   const reachableAppIds = reachable.map((candidate) => candidate.id);
@@ -501,6 +583,7 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
     app: navApp ? { id: navApp.id, slug: navApp.slug, name: navApp.name } : null,
     inApp: Boolean(app),
     lastAppId,
+    lastOrgId,
     checks,
     current: here,
     homeTab,
@@ -529,17 +612,19 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
       access,
     };
   };
-  const appBase = app ? `/${found.slug}/${app.slug}` : "";
+  const appBase = app ? `${org.base}/${app.slug}` : "";
 
   switch (route.kind) {
     case "org-home": {
       const home = orgHome ?? (await homeFor(orgAccess));
-      if (home.kind === "app") return { outcome: "redirect", to: `/${found.slug}/${home.slug}` };
-      const crumbs = [{ label: org.name }];
+      if (home.kind === "app") return { outcome: "redirect", to: `${org.base}/${home.slug}` };
+      // A single-org installation never shows its org (feature 013, FR-008).
+      const title = single ? "Home" : org.name;
+      const crumbs = [{ label: title }];
       if (home.kind === "no-access") {
-        return { outcome: "no-access", shell: { ...shell, title: org.name, crumbs }, admins: home.admins };
+        return { outcome: "no-access", shell: { ...shell, title, crumbs }, admins: home.admins };
       }
-      return { outcome: "org-home", shell: { ...shell, title: org.name, crumbs } };
+      return { outcome: "org-home", shell: { ...shell, title, crumbs } };
     }
     case "settings":
       return allowed(route.item.label);

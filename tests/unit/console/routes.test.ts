@@ -10,6 +10,8 @@ import {
   RESERVED_APP_SLUGS,
   reservedOrgSlugs,
   SETTINGS_MENU,
+  SINGLE_ORG,
+  singleOrgReservedAppSlugs,
 } from "../../../src/server/console/routes";
 import { appFor, fakeModule } from "./helpers";
 
@@ -174,7 +176,7 @@ describe("buildRouteTable", () => {
 describe("reserved names", () => {
   it("reserves every identity path's first segment, api, orgs and _next for org slugs, plus extras", () => {
     const reserved = reservedOrgSlugs(["brand"]);
-    for (const slug of ["sign-in", "sign-up", "verify-email", "forgot-password", "reset-password", "choose-org"]) {
+    for (const slug of ["sign-in", "sign-up", "verify-email", "forgot-password", "reset-password", "no-org"]) {
       expect(reserved).toContain(slug);
     }
     for (const slug of ["no-org", "invite", "orgs", "api", "_next", "brand"]) expect(reserved).toContain(slug);
@@ -182,5 +184,53 @@ describe("reserved names", () => {
 
   it("reserves the shell's org-level segments for App slugs", () => {
     expect([...RESERVED_APP_SLUGS]).toEqual(["settings", "admin", "deletion"]);
+  });
+});
+
+describe("a single-org installation's addresses (feature 013, research R3)", () => {
+  const single = buildRouteTable([notes], { orgMode: "single" });
+  const atSingle = (path: string) => matchRoute(single, path.split("/").filter(Boolean), "single");
+
+  it("parses addresses without the org, filling in SINGLE_ORG", () => {
+    expect(atSingle("/")).toEqual({ kind: "org-home", org: SINGLE_ORG });
+    expect(atSingle("/settings/profile")).toMatchObject({
+      kind: "settings",
+      org: SINGLE_ORG,
+      item: { path: "profile" },
+    });
+    expect(atSingle("/admin/general")).toMatchObject({ kind: "admin", org: SINGLE_ORG, item: { path: "general" } });
+    expect(atSingle("/sales")).toEqual({ kind: "app-root", org: SINGLE_ORG, app: "sales" });
+    expect(atSingle("/sales/home")).toEqual({ kind: "app-home", org: SINGLE_ORG, app: "sales" });
+    expect(atSingle("/sales/notes/items")).toMatchObject({ kind: "module-page", org: SINGLE_ORG, app: "sales" });
+    expect(atSingle("/sales/settings/members")).toMatchObject({ kind: "app-settings", app: "sales", tab: "members" });
+  });
+
+  it("keeps the identity pages, and serves no org creation or deletion", () => {
+    expect(atSingle("/sign-in")).toMatchObject({ kind: "identity", screen: "sign-in" });
+    expect(atSingle("/invite/abc")).toMatchObject({ kind: "identity", screen: "invite", params: { token: "abc" } });
+    expect(atSingle("/orgs/new")).toEqual({ kind: "not-found" });
+    expect(atSingle("/orgs/1/deletion")).toEqual({ kind: "not-found" });
+    expect(atSingle("/deletion")).toEqual({ kind: "not-found" });
+  });
+
+  it("lists addresses without the org, and no create-org page", () => {
+    const addresses = single.routes.map((route) => route.address);
+    expect(addresses).toContain("/admin/general");
+    expect(addresses).toContain("/{app}/home");
+    expect(addresses).toContain("/settings/profile");
+    expect(addresses).not.toContain("/orgs/new");
+    expect(addresses.some((address) => address.startsWith("/{org}"))).toBe(false);
+  });
+
+  it("reserves every top-level address for App slugs", () => {
+    const reserved = singleOrgReservedAppSlugs(["docs"]);
+    for (const slug of ["sign-in", "sign-up", "invite", "no-org", "orgs", "api", "_next", "docs"]) {
+      expect(reserved).toContain(slug);
+    }
+  });
+
+  it("leaves multi-org addresses as they are", () => {
+    expect(at("/demo/admin/general")).toMatchObject({ kind: "admin", org: "demo" });
+    expect(table.routes.map((route) => route.address)).toContain("/{org}/admin/general");
   });
 });

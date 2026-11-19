@@ -172,27 +172,26 @@ describe("cloud routes", () => {
     expect((await unavailable.json()).error).toBe("unavailable");
   });
 
-  it("answers 409 org_changed to a console page rendered for another org, and changes nothing", async () => {
+  it("is not found for a page's request naming an org the person can't enter, and changes nothing (feature 013)", async () => {
     const shell = createTestConsole(database(), testModules(), { cloud: true });
     await shell.cp.authz.syncBuiltIns();
     const { make, assign } = worlds;
     const current = await make.org();
-    const other = await make.org();
-    const { person, userId } = await signedIn(shell, [current.id, other.id]);
+    const stranger = await make.org();
+    const { person, userId } = await signedIn(shell, [current.id]);
     await assign({ org: current.id, role: builtInRole("platform:org-owner"), user: userId });
-    const guarded = { "x-core-platform-org": String(other.id) };
-    const read = await person.get(`${BASE_URL}/api/core-platform/v1/cloud/setup`, { headers: guarded });
-    expect(read.status).toBe(409);
-    expect(await read.json()).toMatchObject({ error: "org_changed" });
+    const elsewhere = { "x-core-platform-org": String(stranger.id) };
+    const read = await person.get(`${BASE_URL}/api/core-platform/v1/cloud/setup`, { headers: elsewhere });
+    expect(read.status).toBe(404);
     const started = await person.request(`${BASE_URL}/api/core-platform/v1/cloud/connections`, {
       method: "POST",
       json: { provider: "aws", name: "Refused", scope: { kind: "org" } },
-      headers: guarded,
+      headers: elsewhere,
     });
-    expect(started.status).toBe(409);
+    expect(started.status).toBe(404);
     const [count] = await database().query<{ n: string }>(
-      "select count(*) as n from core_platform.cloud_connections where org_id = $1",
-      [current.id],
+      "select count(*) as n from core_platform.cloud_connections where org_id in ($1, $2)",
+      [current.id, stranger.id],
     );
     expect(Number(count?.n)).toBe(0);
     const same = await person.get(`${BASE_URL}/api/core-platform/v1/cloud/setup`, {

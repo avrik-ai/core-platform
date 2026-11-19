@@ -11,7 +11,6 @@ import { notFound, redirect } from "next/navigation";
 
 import type { Metadata } from "next";
 
-import { ChooseOrgScreen } from "../../platform/auth/choose-org-screen";
 import { ForgotPasswordScreen } from "../../platform/auth/forgot-password-screen";
 import { NoOrgScreen } from "../../platform/auth/no-org-screen";
 import { ResetPasswordScreen } from "../../platform/auth/reset-password-screen";
@@ -32,7 +31,7 @@ import { HomeTabs } from "../../platform/shell/home-tabs";
 import { LicenseNotices } from "../../platform/shell/license-notices";
 import { ModuleUnavailableScreen } from "../../platform/shell/module-unavailable-screen";
 import { ReadOnlyNotice } from "../../platform/shell/read-only-notice";
-import { SwitchingOrg } from "../../platform/shell/switching-org";
+import { SetupScreen } from "../../platform/shell/setup-screen";
 import { ThemeToggle } from "../../platform/shell/theme-toggle";
 import {
   BrandProvider,
@@ -205,8 +204,10 @@ async function shellFrame(internals: ConsoleInternals, shell: ShellData, childre
     <ConsoleContextProvider
       orgId={shell.org.id}
       orgName={shell.org.name}
+      orgMode={shell.orgMode}
       appId={shell.inApp ? (shell.app?.id ?? null) : null}
       lastAppId={shell.lastAppId}
+      lastOrgId={shell.lastOrgId}
     >
       <AccessProvider
         capabilities={{ at: "", allowed: {} }}
@@ -239,12 +240,12 @@ async function shellFrame(internals: ConsoleInternals, shell: ShellData, childre
             settings={shell.settings.map(plain)}
             user={{ ...shell.user, image: null }}
             links={links}
-            canCreateOrgs={orgCreationAllowed(internals.directory)}
+            orgMode={shell.orgMode}
           />
           <SidebarInset className="min-w-0 overflow-x-clip">
             <ConsoleHeader
               breadcrumbs={<Breadcrumbs items={shell.crumbs} />}
-              palette={<CommandPalette items={paletteItems(shell)} orgSlug={shell.org.slug} />}
+              palette={<CommandPalette items={paletteItems(shell)} orgSlug={shell.org.slug} orgBase={shell.org.base} />}
               actions={<ThemeToggle />}
             />
             {shell.licenseNotices.length ? (
@@ -261,7 +262,7 @@ async function shellFrame(internals: ConsoleInternals, shell: ShellData, childre
 }
 
 /** Admin › General Settings › License and modules (feature 009). */
-const licenseHref = (shell: ShellData) => `/${shell.org.slug}/admin/general/license`;
+const licenseHref = (shell: ShellData) => `${shell.org.base}/admin/general/license`;
 
 /** A paid module's unavailable screen, with its text and links (feature 009, FR-020 to FR-023, FR-032). */
 async function unavailableScreen(
@@ -300,7 +301,7 @@ async function unavailableScreen(
 async function extensionAdminScreen(
   internals: ConsoleInternals,
   access: Access,
-  org: { id: string; slug: string; name: string },
+  org: { id: string; slug: string; name: string; base: string },
   route: AdminItem,
   searchParams: SearchParams,
   shell: ShellData,
@@ -322,7 +323,7 @@ async function extensionAdminScreen(
   const Page = (await item.load()).default;
   const page = (
     <Page
-      context={{ access, org, module: id, href: (path: string) => `/${org.slug}/admin/${route.path}/${path}` }}
+      context={{ access, org, module: id, href: (path: string) => `${org.base}/admin/${route.path}/${path}` }}
       params={{}}
       searchParams={searchParams}
       license={{ feature, licensed, canChange: licensed }}
@@ -374,8 +375,6 @@ function identityScreen(internals: ConsoleInternals, resolution: Extract<Resolut
       return <ForgotPasswordScreen />;
     case "reset-password":
       return <ResetPasswordScreen />;
-    case "choose-org":
-      return <ChooseOrgScreen />;
     case "no-org":
       return <NoOrgScreen />;
     case "invite":
@@ -416,20 +415,26 @@ export async function renderPage(
           <OrgDeletionScreen orgId={resolution.org.id} />
         </main>
       );
-    case "switch-org":
-      return <SwitchingOrg orgId={resolution.org.id} orgName={resolution.org.name} returnTo={resolution.returnTo} />;
+    case "setup":
+      return <SetupScreen />;
     case "unavailable":
       return unavailableScreen(internals, resolution);
     case "no-access":
       return (
-        <NoAccessScreen admins={resolution.admins} settingsHref={`/${resolution.shell.org.slug}/settings/profile`} />
+        <NoAccessScreen admins={resolution.admins} settingsHref={`${resolution.shell.org.base}/settings/profile`} />
       );
     case "org-home":
       return (
         <Card className="mx-auto max-w-lg">
           <CardHeader>
-            <CardTitle>{resolution.shell.org.name}</CardTitle>
-            <CardDescription>You don't have access to any App in this org yet.</CardDescription>
+            <CardTitle>
+              {resolution.shell.orgMode === "single" ? internals.brand.name : resolution.shell.org.name}
+            </CardTitle>
+            <CardDescription>
+              {resolution.shell.orgMode === "single"
+                ? "You don't have access to any App yet."
+                : "You don't have access to any App in this org yet."}
+            </CardDescription>
           </CardHeader>
           {resolution.shell.admin.length ? (
             <CardContent>
@@ -453,9 +458,9 @@ async function renderAllowed(
   searchParams: SearchParams,
 ): Promise<ReactNode> {
   const { route, shell, access } = resolution;
-  const org = { id: shell.org.id, slug: shell.org.slug, name: shell.org.name };
+  const org = { id: shell.org.id, slug: shell.org.slug, name: shell.org.name, base: shell.org.base };
   const app = shell.inApp && shell.app ? shell.app : null;
-  const appBase = app ? `/${org.slug}/${app.slug}` : "";
+  const appBase = app ? `${org.base}/${app.slug}` : "";
   switch (route.kind) {
     case "settings":
       return settingsScreen(route.item.path);
@@ -472,7 +477,7 @@ async function renderAllowed(
             access: bindAccess(access, route.module.id),
             org,
             module: route.module.id,
-            href: (path) => `/${org.slug}/admin/m/${route.module.id}/${path}`,
+            href: (path) => `${org.base}/admin/m/${route.module.id}/${path}`,
           }}
           params={route.params}
           searchParams={searchParams}
@@ -533,7 +538,7 @@ async function renderAllowed(
             readOnlyModules={internals.modules
               .filter((module) => shell.moduleStates[module.id] === "read-only")
               .map((module) => module.id)}
-            paths={{ apps: `/${org.slug}/admin/org/apps`, roles: `/${org.slug}/admin/security/roles` }}
+            paths={{ apps: `${org.base}/admin/org/apps`, roles: `${org.base}/admin/security/roles` }}
           />
         </AccessProvider>
       );
@@ -627,8 +632,8 @@ export async function renderPageMetadata(internals: ConsoleInternals, params: Pa
     const { route, access } = resolution;
     const loader = route.page.title;
     if (typeof loader === "function") {
-      const org = { id: shell.org.id, slug: shell.org.slug, name: shell.org.name };
-      const base = `/${org.slug}/${app.slug}/${route.module.id}`;
+      const org = { id: shell.org.id, slug: shell.org.slug, name: shell.org.name, base: shell.org.base };
+      const base = `${org.base}/${app.slug}/${route.module.id}`;
       try {
         title = await loader({
           context: {

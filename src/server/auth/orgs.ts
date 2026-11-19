@@ -6,14 +6,15 @@
 import "server-only";
 
 import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { auditLog } from "../../db/schema/audit";
 import { sessions } from "../../db/schema/auth";
 import { orgMembers, orgs } from "../../db/schema/identity";
 import { recordAuthEvent } from "./audit";
 import type { CorePlatformAuth } from "./create-auth";
-import { isActiveMember } from "./identity";
+import { orgEntry } from "./identity";
 import { type AuthEnvironment, type AuthInternals, type AuthParts, internalsOf, type OrgEntryInput } from "./internals";
 
 export type SwitchOrgResult = "ok" | "not-found" | "sso-required";
@@ -23,12 +24,57 @@ async function entryAllowed(
   parts: AuthParts,
   input: OrgEntryInput,
 ): Promise<SwitchOrgResult> {
-  const internals = { environment } as AuthInternals;
-  if (!(await isActiveMember(internals, input.userId, input.orgId))) return "not-found";
-  for (const check of parts.orgEntryChecks) {
-    if ((await check(input)) === "sso-required") return "sso-required";
-  }
-  return "ok";
+  return orgEntry({ environment, parts } as AuthInternals, input);
+}
+
+/**
+ * Feature 013 (research R8): in a single-org installation that allows self sign-up, someone who was never a member
+ * joins its one org with no roles, the first time they open the console after signing in. It runs from page
+ * resolution, outside Better Auth's sign-in transaction, since a social sign-in creates the account in that
+ * transaction. Audited as `platform:signin:member-joined` with `via: "self-sign-up"`. False when the installation
+ * isn't single-org or doesn't allow self sign-up, there's no org yet, or the person was ever a member (removed and
+ * suspended members don't rejoin).
+ */
+export async function joinTheOrg(auth: CorePlatformAuth, userId: string): Promise<boolean> {
+  const { environment } = internalsOf(auth);
+  if (environment.orgMode !== "single" || !environment.selfSignUp) return false;
+  const [org] = await environment.db
+    .select({ id: orgs.id })
+    .from(orgs)
+    .where(isNull(orgs.removedAt))
+    .orderBy(orgs.createdAt)
+    .limit(1);
+  if (!org) return false;
+  // Removing or leaving deletes the membership, so the audit log is where a former member shows.
+  const [former] = await environment.db
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.orgId, org.id),
+        eq(auditLog.resourceId, userId),
+        inArray(auditLog.action, ["platform:member:removed", "platform:member:left"]),
+      ),
+    )
+    .limit(1);
+  if (former) return false;
+  const joined = await environment.db
+    .insert(orgMembers)
+    .values({ orgId: org.id, userId, status: "active" })
+    .onConflictDoNothing({ target: [orgMembers.orgId, orgMembers.userId] })
+    .returning({ id: orgMembers.id });
+  if (joined.length === 0) return false;
+  await recordAuthEvent(environment.db, {
+    kind: "admin_change",
+    orgId: org.id,
+    actor: { type: "user", id: userId },
+    action: "platform:signin:member-joined",
+    resourceType: "OrgMember",
+    resourceId: userId,
+    source: "auth",
+    details: { via: "self-sign-up" },
+  });
+  return true;
 }
 
 async function markUsed(environment: AuthEnvironment, userId: string, orgId: string) {

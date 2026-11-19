@@ -25,7 +25,6 @@ import {
   moduleProblem,
   type PrincipalRef,
 } from "./loader";
-import { orgChanged } from "./org-changed";
 import { loadBundle, type OrgSnapshot, readVersions } from "./snapshot";
 import { summarizeRule } from "./summaries";
 
@@ -563,8 +562,6 @@ export async function authorizeRequest(
     throw error;
   }
   if (!identity) return unauthenticated();
-  const changed = orgChanged(identity, request);
-  if (changed) return changed;
   if (!identity.orgId) return notFoundResponse();
   const access = createAccess(internals, identity, scope);
   const target = typeof resource === "function" ? await resource(access) : resource;

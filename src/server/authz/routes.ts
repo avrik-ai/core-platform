@@ -72,7 +72,6 @@ import type { ResourceRef } from "./declarations";
 import { eventProblem } from "./events";
 import { effectivePermissions, simulate } from "./explain";
 import type { AuthzInternals, AuthzRoute } from "./internals";
-import { orgChanged } from "./org-changed";
 import type { AuthzDefinition } from "./schema";
 import { bundleActions, bundleEvents, bundleResourceTypes, loadBundle, readVersions } from "./snapshot";
 import { createHash } from "node:crypto";
@@ -148,7 +147,7 @@ export function originAllowed(internals: AuthzInternals, request: Request): bool
   return allowed.includes(origin);
 }
 
-export { ORG_HEADER, orgChanged } from "./org-changed";
+export { ORG_HEADER } from "../auth/identity";
 
 /** A route that needs a signed-in caller with a current org. */
 export function route(
@@ -166,8 +165,6 @@ export function route(
       const identity = await authenticateRequest(internals.auth, request);
       if (!identity) return unauthenticated();
       if (!originAllowed(internals, request)) return errorResponse("forbidden_origin");
-      const changed = orgChanged(identity, request);
-      if (changed) return changed;
       if (!identity.orgId) return notFoundResponse();
       const url = new URL(request.url);
       const access = createAccess(internals, identity, {});
@@ -584,8 +581,8 @@ function backendRoutes(internals: AuthzInternals): AuthzRoute[] {
   ];
 }
 
-const READ: ErrorCode[] = ["not_found", "org_changed"];
-const CHANGE: ErrorCode[] = ["not_found", "invalid", "forbidden_origin", "org_changed"];
+const READ: ErrorCode[] = ["not_found"];
+const CHANGE: ErrorCode[] = ["not_found", "invalid", "forbidden_origin"];
 
 export function registerRoutes(internals: AuthzInternals) {
   internals.routes.push(...backendRoutes(internals));

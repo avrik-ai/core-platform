@@ -19,7 +19,10 @@ export type Principal =
 
 export type RequestIdentity = {
   principal: Principal;
-  /** The current org; null for a person who hasn't chosen one. */
+  /**
+   * The request's org. For a session: the org the request names with `x-core-platform-org` (feature 013), else the
+   * session's last-used org; null when neither can be entered. For a credential: its own org.
+   */
   orgId: string | null;
   /** Set only for credentials limited to one App. */
   appId: string | null;
@@ -42,6 +45,38 @@ type SessionResult = {
   session: { id: string; userId: string; activeOrgId?: string | null; ssoProviderId?: string | null };
   user: { id: string };
 } | null;
+
+/**
+ * Feature 013 (research R4): the header a page's requests name their org with. It chooses the org of a session request,
+ * after the same entry checks the last-used org gets; for a credential, it must name the credential's own org.
+ */
+export const ORG_HEADER = "x-core-platform-org";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The org a request names, or undefined when it names none. A malformed value names no org anyone can enter. */
+export function requestedOrg(headers: Headers): string | null | undefined {
+  const value = headers.get(ORG_HEADER);
+  if (value === null || value === "") return undefined;
+  return UUID.test(value) ? value.toLowerCase() : null;
+}
+
+export type OrgEntry = "ok" | "not-found" | "sso-required";
+
+/**
+ * Whether the person may enter the org now: an active member of an org that isn't removed, and every org entry check
+ * (sign-in requirements, extensions' providers) passes for this session.
+ */
+export async function orgEntry(
+  internals: AuthInternals,
+  input: { userId: string; orgId: string; ssoProviderId: string | null },
+): Promise<OrgEntry> {
+  if (!(await isActiveMember(internals, input.userId, input.orgId))) return "not-found";
+  for (const check of internals.parts.orgEntryChecks) {
+    if ((await check(input)) === "sso-required") return "sso-required";
+  }
+  return "ok";
+}
 
 /** Whether the person may still be in this org: the org isn't removed and the membership is active. */
 export async function isActiveMember(internals: AuthInternals, userId: string, orgId: string): Promise<boolean> {
@@ -88,19 +123,25 @@ export async function resolveSessionIdentityWith(
   }
 
   const ssoProviderId = result.session.ssoProviderId ?? null;
-  let orgId = result.session.activeOrgId ?? null;
+  let orgId: string | null;
   let orgUnavailable = false;
-  if (orgId) {
-    let allowed = await isActiveMember(internals, user.id, orgId);
-    for (const check of internals.parts.orgEntryChecks) {
-      if (!allowed) break;
-      allowed = (await check({ userId: user.id, orgId, ssoProviderId })) === "ok";
+  const requested = requestedOrg(headers);
+  if (requested !== undefined) {
+    // The page's own org, whatever another tab chose: an org the person can't enter is no org, never a fallback.
+    orgId =
+      requested && (await orgEntry(internals, { userId: user.id, orgId: requested, ssoProviderId })) === "ok"
+        ? requested
+        : null;
+  } else {
+    orgId = result.session.activeOrgId ?? null;
+    if (orgId) {
+      const allowed = (await orgEntry(internals, { userId: user.id, orgId, ssoProviderId })) === "ok";
+      if (!allowed) {
+        await db.update(sessions).set({ activeOrgId: null }).where(eq(sessions.id, result.session.id));
+        orgId = null;
+      }
+      orgUnavailable = !allowed;
     }
-    if (!allowed) {
-      await db.update(sessions).set({ activeOrgId: null }).where(eq(sessions.id, result.session.id));
-      orgId = null;
-    }
-    orgUnavailable = !allowed;
   }
 
   return {
@@ -181,7 +222,11 @@ export async function authenticateRequest(auth: CorePlatformAuth, request: Reque
   const internals = internalsOf(auth);
   for (const resolve of internals.parts.credentialResolvers) {
     const identity = await resolve(request);
-    if (identity !== undefined) return identity;
+    if (identity === undefined) continue;
+    // A credential acts only in its own org: a request naming another one acts in none, so its routes are not found.
+    const requested = requestedOrg(request.headers);
+    if (identity && requested !== undefined && requested !== identity.orgId) return { ...identity, orgId: null };
+    return identity;
   }
   return resolveSessionIdentity(auth, request.headers);
 }

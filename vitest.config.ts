@@ -20,6 +20,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    // Feature 013: the console tests were written for multi-org; single-org tests choose it explicitly.
+    env: { CORE_PLATFORM_ORG_MODE: "multi" },
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/unit/**/*.test.{ts,tsx}"],
   },

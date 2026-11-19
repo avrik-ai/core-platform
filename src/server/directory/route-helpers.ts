@@ -7,7 +7,7 @@ import type { RequestIdentity } from "../auth/identity";
 import { authenticateRequest, unauthenticated } from "../auth/identity";
 import { type Access, createAccess, notFoundResponse } from "../authz/access";
 import type { AuthzRoute } from "../authz/internals";
-import { orgChanged, originAllowed, readJson, refusal } from "../authz/routes";
+import { originAllowed, readJson, refusal } from "../authz/routes";
 import type { DirectoryInternals } from "./internals";
 
 export const json = (body: unknown, status = 200) =>
@@ -33,8 +33,6 @@ export function orgRoute(
       const identity = await authenticateRequest(internals.auth, request);
       if (!identity) return unauthenticated();
       if (!originAllowed(internals.authz, request)) return errorResponse("forbidden_origin");
-      const changed = orgChanged(identity, request);
-      if (changed) return changed;
       if (!identity.orgId) return notFoundResponse();
       const access = createAccess(internals.authz, identity, {});
       try {
@@ -66,8 +64,6 @@ export function identityRoute(
       if (!identity || identity.principal.type !== "user") return unauthenticated();
       if (options.sessionOnly && identity.via !== "session") return unauthenticated();
       if (!originAllowed(internals.authz, request)) return errorResponse("forbidden_origin");
-      const changed = orgChanged(identity, request);
-      if (changed) return changed;
       try {
         return await handler({ identity, request, params, url: new URL(request.url) });
       } catch (error) {

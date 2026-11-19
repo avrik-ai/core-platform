@@ -33,7 +33,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/index";
 import type { Access } from "../authz/access";
 import type { ConsoleInternals } from "./internals";
 
-type OrgRef = { slug: string };
+type OrgRef = { slug: string; base: string };
 
 /** The person's own Settings screens: no Cedar check (constitution Principle II, a person's own records). */
 export function settingsScreen(path: string): ReactNode {
@@ -70,11 +70,11 @@ export const ADMIN_SCREENS: Record<string, AdminScreen> = {
   },
   "org/tenant": {
     capabilities: [],
-    render: (org) => <OrgTenantScreen paths={{ general: `/${org.slug}/admin/general` }} />,
+    render: (org) => <OrgTenantScreen paths={{ general: `${org.base}/admin/general` }} />,
   },
   "org/users": {
     capabilities: ["platform:user:manage", "platform:role:assign", "platform:team:read"],
-    render: (org) => <MembersScreen paths={{ roles: `/${org.slug}/admin/security/roles` }} />,
+    render: (org) => <MembersScreen paths={{ roles: `${org.base}/admin/security/roles` }} />,
   },
   "org/teams": {
     capabilities: ["platform:team:manage", "platform:role:assign", "platform:user:read"],
@@ -82,7 +82,7 @@ export const ADMIN_SCREENS: Record<string, AdminScreen> = {
   },
   "org/apps": {
     capabilities: ["platform:app:create"],
-    render: (org) => <AppsScreen paths={{ appSettings: `/${org.slug}/{slug}/settings` }} />,
+    render: (org) => <AppsScreen paths={{ appSettings: `${org.base}/{slug}/settings` }} />,
   },
   "security/roles": {
     capabilities: ["platform:role:read", "platform:role:manage", "platform:role:assign", "platform:policy:read"],
@@ -116,11 +116,11 @@ export const ADMIN_SCREENS: Record<string, AdminScreen> = {
   // Feature 006's screens ask the server what the person may manage, so they need no capabilities here.
   "cloud/accounts": {
     capabilities: [],
-    render: (org) => <CloudAccountsScreen setupHref={`/${org.slug}/admin/cloud/setup`} />,
+    render: (org) => <CloudAccountsScreen setupHref={`${org.base}/admin/cloud/setup`} />,
   },
   "cloud/setup": {
     capabilities: [],
-    render: (org) => <CloudSetupScreen accountsHref={`/${org.slug}/admin/cloud/accounts`} />,
+    render: (org) => <CloudSetupScreen accountsHref={`${org.base}/admin/cloud/accounts`} />,
   },
 };
 

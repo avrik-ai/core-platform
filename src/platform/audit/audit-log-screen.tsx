@@ -32,7 +32,7 @@ import {
 import { type Definition, type Directory, useLoad } from "../authz/api";
 import { DirectoryError, query, useDirectoryApi } from "../directory/api";
 import { LoadError, Loading, Nothing, Problems } from "../directory/parts";
-import { useConsoleContext } from "../shell/console-context";
+import { useConsoleFetch } from "../shell/console-context";
 import { DecisionBadge, RecordSheet } from "./record-sheet";
 import {
   ACTOR_LABELS,
@@ -122,7 +122,7 @@ function Labelled(props: { id: string; label: string; children: ReactNode }) {
 export function AuditLogScreen(props: AuditLogScreenProps = {}) {
   const base = props.apiBase ?? "/api/core-platform/v1";
   const api = useDirectoryApi(props.apiBase);
-  const { orgId } = useConsoleContext();
+  const consoleFetch = useConsoleFetch();
   // The view comes from the address once the page is in the browser, so a copied link reproduces it.
   const [view, setView] = useState<AuditView | null>(null);
   useEffect(() => setView(viewFromSearch(window.location.search)), []);
@@ -205,8 +205,7 @@ export function AuditLogScreen(props: AuditLogScreenProps = {}) {
     setExportState({ status: "running" });
     setProblems([]);
     try {
-      const response = await fetch(`${base}/audit/export${query(filters)}`, {
-        headers: orgId ? { "x-core-platform-org": orgId } : {},
+      const response = await consoleFetch(`${base}/audit/export${query(filters)}`, {
         credentials: "same-origin",
       });
       if (!response.ok) {

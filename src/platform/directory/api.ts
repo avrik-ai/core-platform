@@ -6,8 +6,7 @@
  */
 import { useCallback } from "react";
 
-import { useConsoleContext } from "../shell/console-context";
-import { orgChangedMessage } from "../shell/org-changed";
+import { useConsoleFetch } from "../shell/console-context";
 
 export type DirectoryScreenProps = {
   /** Default "/api/core-platform/v1". */
@@ -59,7 +58,7 @@ export function messagesOf(error: unknown): string[] {
 }
 
 export function useDirectoryApi(apiBase = "/api/core-platform/v1") {
-  const { orgId, orgName } = useConsoleContext();
+  const consoleFetch = useConsoleFetch();
   return useCallback(
     async <T>(
       path: string,
@@ -72,13 +71,11 @@ export function useDirectoryApi(apiBase = "/api/core-platform/v1") {
       } = {},
     ): Promise<T> => {
       const hasJson = init.json !== undefined;
-      const response = await fetch(`${apiBase}${path}`, {
+      const response = await consoleFetch(`${apiBase}${path}`, {
         method: init.method ?? (hasJson || init.body ? "POST" : "GET"),
         headers: {
           ...(hasJson ? { "content-type": "application/json" } : {}),
           ...(init.contentType ? { "content-type": init.contentType } : {}),
-          // Inside the console shell: the org this page was rendered for (feature 007, research R5).
-          ...(orgId ? { "x-core-platform-org": orgId } : {}),
           ...init.headers,
         },
         ...(hasJson ? { body: JSON.stringify(init.json) } : init.body ? { body: init.body } : {}),
@@ -91,12 +88,11 @@ export function useDirectoryApi(apiBase = "/api/core-platform/v1") {
           status: response.status,
           error: String(body.error ?? "failed"),
           ...(body as object),
-          ...(body.error === "org_changed" ? { message: orgChangedMessage(orgName) } : {}),
         });
       }
       return body as T;
     },
-    [apiBase, orgId, orgName],
+    [apiBase, consoleFetch],
   );
 }
 

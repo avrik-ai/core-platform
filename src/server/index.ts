@@ -224,6 +224,7 @@ export {
   saveModuleSettings,
   setModuleEnabled,
 } from "./directory/modules";
+export { InstallationModeError, type OrgMode } from "./directory/org-mode";
 export {
   type AuditRetentionDays,
   cancelOrgDeletion,

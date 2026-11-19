@@ -52,7 +52,17 @@ export function createTestConsole(
   database: TestDatabase,
   modules: Module[] = testModules(),
   /** `cloud` adds the simulated provider; `licensing` is feature 009's console option. */
-  options: { cloud?: boolean; licensing?: ConsoleOptions["licensing"]; extensions?: ConsoleOptions["extensions"] } = {},
+  options: {
+    cloud?: boolean;
+    licensing?: ConsoleOptions["licensing"];
+    extensions?: ConsoleOptions["extensions"];
+    /** Feature 013: the suite runs multi-org (vitest.db.config.ts); single-org tests pass "single". */
+    orgMode?: "single" | "multi";
+    /** Feature 005's `directory.orgs.allowCreation`. */
+    allowOrgCreation?: boolean;
+    /** Feature 003's `auth.selfSignUp`; on unless set to false. */
+    selfSignUp?: boolean;
+  } = {},
 ): TestConsole {
   const mail = memoryMailer();
   const cp = createConsole({
@@ -62,8 +72,18 @@ export function createTestConsole(
     landing: load,
     modules,
     database: database.db as unknown as CorePlatformDatabase,
-    auth: { baseURL: BASE_URL, secret: TEST_SECRET, mailer: mail, selfSignUp: true },
+    auth: { baseURL: BASE_URL, secret: TEST_SECRET, mailer: mail, selfSignUp: options.selfSignUp ?? true },
     ...(options.cloud ? { cloud: { providers: [simulatedAwsProvider()] } } : {}),
+    ...(options.orgMode || options.allowOrgCreation
+      ? {
+          directory: {
+            orgs: {
+              ...(options.orgMode ? { mode: options.orgMode } : {}),
+              ...(options.allowOrgCreation ? { allowCreation: true } : {}),
+            },
+          },
+        }
+      : {}),
   });
   return { cp, mail, database };
 }

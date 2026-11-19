@@ -3,6 +3,7 @@
  * features 003 and 004. It registers this feature's routes on feature 003's apiHandler, so products mount that handler
  * from the module that creates the directory.
  */
+import { type OrgMode, orgCreationAllowed, resolveOrgMode } from "./org-mode";
 import "server-only";
 
 import { z } from "zod";
@@ -69,8 +70,15 @@ export type AppModuleSummary = {
 
 export type CorePlatformDirectoryOptions = {
   modules?: AppModule[];
-  /** Whether signed-in people may create orgs from the console (FR-022a). Off by default. */
-  orgs?: { allowCreation?: boolean };
+  orgs?: {
+    /**
+     * Feature 013: a single-org installation (the default) has one org and never shows it; a multi-org installation
+     * addresses each org as /<org>/…. Without it, CORE_PLATFORM_ORG_MODE, else "single".
+     */
+    mode?: OrgMode;
+    /** Whether signed-in people may create orgs from the console (FR-022a). Off by default; multi-org only. */
+    allowCreation?: boolean;
+  };
   /** Where the product mounts InvitationScreen. Defaults to "/invite". */
   paths?: { invitation?: string };
   /**
@@ -195,13 +203,16 @@ export function createCorePlatformDirectory(
   const authzInternals = authzInternalsOf(authz);
   const auth003 = internalsOf(authz.auth);
   const modules = moduleInfos(authz, options.modules ?? []);
+  const orgMode = resolveOrgMode(options.orgs?.mode);
   const internals: DirectoryInternals = {
     auth: authz.auth,
     authz: authzInternals,
     db: auth003.environment.db,
     environment: auth003.environment,
     modules,
-    allowOrgCreation: options.orgs?.allowCreation === true,
+    orgMode,
+    allowOrgCreation: orgCreationAllowed(orgMode, options.orgs?.allowCreation),
+    allowCreationRequested: options.orgs?.allowCreation === true,
     invitationPath: options.paths?.invitation ?? "/invite",
     orgCustomization: options.orgCustomization
       ? {

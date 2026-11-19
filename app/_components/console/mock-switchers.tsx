@@ -14,8 +14,8 @@ import {
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 
 /**
- * Stand-ins for feature 005's OrgSwitcher and AppSwitcher, which load their lists from the API. These list mock ones
- * and link back to the console page (feature 007, T081).
+ * A stand-in for feature 005's AppSwitcher, which loads its list from the API. It lists mock Apps and links back to
+ * the console page (feature 007, T081).
  */
 export function MockSwitcher(props: { kind: "Organization" | "App"; current: string; options: { name: string }[] }) {
   return (

@@ -1,11 +1,11 @@
 /**
  * User Story 3 (feature 007, task T047, quickstart scenarios 9 to 14): breadcrumbs, the command palette, shared
- * links and org switching, the second-tab guard, return after sign-in, theme and density, narrow screens, the App
+ * links, two tabs in two orgs (feature 013: the address chooses the org, with no org selector), return after sign-in, theme and density, narrow screens, the App
  * opened from a link, errors and loading inside the shell, and "no access yet".
  */
 import type { Page } from "@playwright/test";
 
-import { BASE_URL, expect, signInAs, signInFast, test } from "./support";
+import { BASE_URL, expect, signInAs, signInFast, sql, test } from "./support";
 
 const sidebar = (page: Page) => page.locator("[data-sidebar=sidebar]");
 const breadcrumb = (page: Page) => page.getByRole("navigation", { name: "breadcrumb" });
@@ -26,20 +26,20 @@ test.describe("finding your way around", () => {
     await page.keyboard.press("ControlOrMeta+j");
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await dialog.getByPlaceholder("Search pages, Apps and organizations…").fill("noteb");
+    await dialog.getByPlaceholder("Search pages and Apps…").fill("noteb");
     await expect(dialog.getByRole("option", { name: /Notebooks/ })).toBeVisible();
-    await dialog.getByPlaceholder("Search pages, Apps and organizations…").fill("Marketing");
+    await dialog.getByPlaceholder("Search pages and Apps…").fill("Marketing");
     await dialog.getByRole("option", { name: /Marketing/ }).click();
     await expect(page).toHaveURL(/\/demo\/marketing\/home/);
 
     await page.keyboard.press("ControlOrMeta+k");
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Search pages, Apps and organizations" }).click();
+    await page.getByRole("button", { name: "Search pages and Apps" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
   });
 
-  test("a shared link opens the same page for another member, switches org first when needed, and is not found otherwise", async ({
+  test("a shared link opens the same page for another member, in its org directly, and is not found otherwise", async ({
     browser,
   }) => {
     const address = "/demo/sales/notes/notes";
@@ -48,7 +48,7 @@ test.describe("finding your way around", () => {
     await viewer.goto(address);
     await expect(viewer.getByText("Notes in this App")).toBeVisible();
 
-    // A member of Demo whose session is in another org: the switch step, then the page.
+    // A member of Demo whose session is in another org: the address chooses Demo, with no switch step.
     const other = await (await browser.newContext()).newPage();
     await signInFast(other, "otherOrg");
     const [otherOrg] = await (await other.request.get("/api/core-platform/v1/me/orgs"))
@@ -68,27 +68,44 @@ test.describe("finding your way around", () => {
     expect((await owner.goto("/other/settings/profile"))?.status()).toBe(404);
   });
 
-  test("a tab left on one org can't act after another tab switches org", async ({ browser }) => {
+  test("two tabs in two orgs each act in their own org, with no org selector anywhere (feature 013)", async ({
+    browser,
+  }) => {
     const context = await browser.newContext();
-    const tabA = await context.newPage();
-    await signInFast(tabA, "otherOrg");
-    const orgs = (await (await tabA.request.get("/api/core-platform/v1/me/orgs")).json()) as {
-      items: { id: string; slug: string }[];
-    };
-    const other = orgs.items.find((org) => org.slug === "other");
-    const demo = orgs.items.find((org) => org.slug === "demo");
-    await tabA.goto("/other/admin/org/teams");
-    await expect(tabA.getByRole("button", { name: "New team" })).toBeVisible();
-
-    const tabB = await context.newPage();
-    await tabB.goto("/demo/sales/notes/notes");
-    await expect(tabB.getByText("Notes in this App")).toBeVisible();
-    expect(other && demo).toBeTruthy();
-
-    await tabA.getByRole("button", { name: "New team" }).click();
-    await tabA.getByLabel("Name").fill("Created in the wrong org");
-    await tabA.getByRole("button", { name: "Create team" }).click();
-    await expect(tabA.getByText("This page is for Other Org. Reload to continue.")).toBeVisible();
+    const demoTab = await context.newPage();
+    await signInFast(demoTab, "owner");
+    await demoTab.goto("/demo/admin/org/teams");
+    const acmeTab = await context.newPage();
+    await acmeTab.goto("/acme/admin/org/teams");
+    for (const tab of [demoTab, acmeTab]) {
+      await expect(tab.getByRole("button", { name: "New team" })).toBeVisible();
+      await expect(sidebar(tab).getByRole("button", { name: /^Organization:/ })).toHaveCount(0);
+    }
+    const run = `two-tabs-${Date.now()}`;
+    for (let index = 0; index < 10; index++) {
+      const tab = index % 2 === 0 ? demoTab : acmeTab;
+      await tab.bringToFront();
+      await tab.getByRole("button", { name: "New team" }).click();
+      await tab.getByLabel("Name").fill(`${run} ${index}`);
+      await tab.getByRole("button", { name: "Create team" }).click();
+      // The new team opens in its dialog.
+      const created = tab.getByRole("dialog", { name: `${run} ${index}` });
+      await expect(created).toBeVisible();
+      await created.getByRole("button", { name: "Close" }).first().click();
+      await expect(created).toBeHidden();
+    }
+    const rows = await sql<{ name: string; slug: string }>(
+      `select t.name, o.slug from core_platform.teams t join core_platform.orgs o on o.id = t.org_id
+       where t.name like $1 order by t.name`,
+      [`${run} %`],
+    );
+    expect(rows).toEqual(
+      Array.from({ length: 10 }, (_, index) => ({ name: `${run} ${index}`, slug: index % 2 === 0 ? "demo" : "acme" })),
+    );
+    // Search lists pages and Apps, never other orgs.
+    await demoTab.keyboard.press("ControlOrMeta+k");
+    await demoTab.getByPlaceholder("Search pages and Apps…").fill("Acme");
+    await expect(demoTab.getByRole("dialog").getByText("Organizations")).toHaveCount(0);
   });
 
   test("signing in returns to the page that was asked for", async ({ page }) => {

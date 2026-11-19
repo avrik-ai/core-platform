@@ -35,9 +35,15 @@ process.env.CONSOLE_E2E_DATABASE_URL = server.toString();
 
 const viewport = { width: 1920, height: 947 };
 
+/** Feature 013: multi-org unless the run asks for single-org; workers read it from the environment too. */
+const orgMode = process.env.CORE_PLATFORM_ORG_MODE === "single" ? "single" : "multi";
+process.env.CORE_PLATFORM_ORG_MODE = orgMode;
+
 export default defineConfig({
   testDir: ".",
-  testMatch: "*.spec.ts",
+  // Feature 013: a single-org run serves only the single-org specs; the others need the seed's several orgs.
+  testMatch: orgMode === "single" ? "single-org.spec.ts" : "*.spec.ts",
+  ...(orgMode === "single" ? {} : { testIgnore: "single-org.spec.ts" }),
   fullyParallel: false,
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
@@ -63,6 +69,8 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 600_000,
     env: {
+      // Feature 013: these suites need several orgs; CORE_PLATFORM_ORG_MODE=single runs the single-org specs.
+      CORE_PLATFORM_ORG_MODE: orgMode,
       DATABASE_URL: server.toString(),
       CORE_PLATFORM_MAIL_FILE: mailFile,
       CORE_PLATFORM_BASE_URL: `http://localhost:${port}`,

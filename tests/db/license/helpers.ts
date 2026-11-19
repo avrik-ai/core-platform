@@ -44,17 +44,22 @@ export type LicenseWorld = {
   /** Signs claims for an org, ending `endsInDays` from now. */
   keyFor(orgId: unknown, endsInDays?: number, overrides?: Partial<LicenseClaims>): Promise<string>;
   installationId(): Promise<string>;
-  /** An org with an Org Owner (who also holds the paid modules' Owner roles) and an Org Admin. */
+  /** An org with an Org Owner (who also holds the paid modules' Owner roles), an Org Admin and a Security Admin. */
   org(): Promise<{
     org: Record<string, unknown>;
     owner: Record<string, unknown>;
     admin: Record<string, unknown>;
     asOwner: () => Access;
     asAdmin: () => Access;
+    /** Feature 013: holds no org-level changes, the license among them. */
+    asSecurityAdmin: () => Access;
   }>;
 };
 
-export function licenseWorld(database: () => TestDatabase, options: { keys?: boolean } = {}): () => LicenseWorld {
+export function licenseWorld(
+  database: () => TestDatabase,
+  options: { keys?: boolean; orgMode?: "single" | "multi" } = {},
+): () => LicenseWorld {
   const { make, assign } = worlds(database);
   let world: LicenseWorld | undefined;
   const saved = process.env.CORE_PLATFORM_LICENSE_TEST_KEYS;
@@ -63,6 +68,7 @@ export function licenseWorld(database: () => TestDatabase, options: { keys?: boo
     process.env.CORE_PLATFORM_LICENSE_TEST_KEYS = JSON.stringify(signer.publicJwks);
     const setup = createTestConsole(database(), licenseModules(), {
       ...(options.keys === false ? { licensing: { keys: false } } : {}),
+      ...(options.orgMode ? { orgMode: options.orgMode } : {}),
     });
     await setup.cp.authz.syncBuiltIns();
     const installationId = async () =>
@@ -90,12 +96,16 @@ export function licenseWorld(database: () => TestDatabase, options: { keys?: boo
         await assign({ org: org.id, role: builtInRole("platform:org-owner"), user: owner.id });
         await assign({ org: org.id, role: builtInRole("reports:owner"), user: owner.id });
         await assign({ org: org.id, role: builtInRole("platform:org-admin"), user: admin.id });
+        const securityAdmin = await make.user();
+        await make.orgMember(org.id, securityAdmin.id);
+        await assign({ org: org.id, role: builtInRole("platform:security-admin"), user: securityAdmin.id });
         return {
           org,
           owner,
           admin,
           asOwner: () => asUser(setup.cp.authz, owner, org.id),
           asAdmin: () => asUser(setup.cp.authz, admin, org.id),
+          asSecurityAdmin: () => asUser(setup.cp.authz, securityAdmin, org.id),
         };
       },
     };

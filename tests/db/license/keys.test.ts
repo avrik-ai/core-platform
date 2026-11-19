@@ -136,12 +136,20 @@ describe("license keys", () => {
     }
   });
 
-  it("is not found for an Org Admin, who lacks platform:license:manage", async () => {
+  it("lets an Org Admin manage the license (feature 013, FR-019)", async () => {
     const w = world();
     const { org, asAdmin } = await w.org();
-    expect(await code(licenseView(asAdmin()))).toBe("not-found");
-    expect(await code(addLicenseKey(asAdmin(), { key: await w.keyFor(org.id) }))).toBe("not-found");
-    expect(await code(removeLicenseKey(asAdmin()))).toBe("not-found");
+    expect(await code(licenseView(asAdmin()))).toBe("ok");
+    expect(await code(addLicenseKey(asAdmin(), { key: await w.keyFor(org.id) }))).toBe("ok");
+    expect(await code(removeLicenseKey(asAdmin()))).toBe("ok");
+  });
+
+  it("is not found for a Security Admin, who lacks platform:license:manage", async () => {
+    const w = world();
+    const { org, asSecurityAdmin } = await w.org();
+    expect(await code(licenseView(asSecurityAdmin()))).toBe("not-found");
+    expect(await code(addLicenseKey(asSecurityAdmin(), { key: await w.keyFor(org.id) }))).toBe("not-found");
+    expect(await code(removeLicenseKey(asSecurityAdmin()))).toBe("not-found");
   });
 
   it("keeps the org's key while the org is removed, and after it's restored", async () => {

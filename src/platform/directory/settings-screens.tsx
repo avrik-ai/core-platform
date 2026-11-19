@@ -44,6 +44,7 @@ import {
 import { useLoad } from "../authz/api";
 import { StageBadge } from "../license/stage-badge";
 import { ShowOnceSecret } from "../shared/show-once-secret";
+import { useConsoleContext } from "../shell/console-context";
 import { type DirectoryScreenProps, formatDate, messagesOf, useDirectoryApi } from "./api";
 import { LANGUAGES, languageName, useZones } from "./org-screens";
 import { LoadError, Loading, Nothing, Problems } from "./parts";
@@ -765,23 +766,37 @@ const PLAN_LABELS = { enterprise: "Enterprise", pro: "Pro", free: "Free" } as co
 
 export function OrganizationScreen(props: SettingsProps = {}) {
   const api = useDirectoryApi(props.apiBase);
+  const { orgMode } = useConsoleContext();
   const view = useLoad(() => api<OrgView>("/me/organization"), []);
   if (view.status === "loading" && !view.data) return <Loading label="Loading the organization" />;
   if (view.status === "error" || !view.data) return <LoadError message={view.error ?? ""} onRetry={view.reload} />;
   const data = view.data;
+  // A single-org installation never shows its org: this is the installation's plan (feature 013, contracts/ui.md).
+  const single = orgMode === "single";
   return (
-    <SettingsCard title="Organization" description="The settings of your current organization that affect you.">
+    <SettingsCard
+      title={single ? "About this installation" : "Organization"}
+      description={
+        single
+          ? "This installation's plan and the settings that affect you."
+          : "The settings of your current organization that affect you."
+      }
+    >
       <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-        <dt className="text-muted-foreground">Name</dt>
-        <dd className="flex items-center gap-2">
-          <Avatar className="size-5 rounded-sm">
-            {data.logo ? <AvatarImage src={data.logo} alt="" /> : null}
-            <AvatarFallback className="rounded-sm text-[10px]">{data.name.charAt(0)}</AvatarFallback>
-          </Avatar>
-          {data.name}
-        </dd>
-        <dt className="text-muted-foreground">Address</dt>
-        <dd>{data.slug}</dd>
+        {single ? null : (
+          <>
+            <dt className="text-muted-foreground">Name</dt>
+            <dd className="flex items-center gap-2">
+              <Avatar className="size-5 rounded-sm">
+                {data.logo ? <AvatarImage src={data.logo} alt="" /> : null}
+                <AvatarFallback className="rounded-sm text-[10px]">{data.name.charAt(0)}</AvatarFallback>
+              </Avatar>
+              {data.name}
+            </dd>
+            <dt className="text-muted-foreground">Address</dt>
+            <dd>{data.slug}</dd>
+          </>
+        )}
         {data.requiresSso ? (
           <>
             {/* Shown only when the org has a sign-in requirement (feature 012, FR-005). */}

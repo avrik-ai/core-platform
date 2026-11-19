@@ -1,6 +1,6 @@
 /**
  * Feature 009's HTTP routes (contracts/http.md), on feature 003's apiHandler, with 007's conventions: a session in the
- * current org, `x-core-platform-org` with `409 org_changed`, cross-site requests refused, `Cache-Control: no-store`,
+ * request's org (`x-core-platform-org` from a page, feature 013), cross-site requests refused, `Cache-Control: no-store`,
  * and not found when the caller lacks `platform:license:manage`. Each route calls the server function of the same
  * name, which authorizes it, and carries feature 008's description for the API document.
  */
@@ -13,8 +13,8 @@ import type { LicensingInternals } from "./internals";
 import { addLicenseKey, licenseView, removeLicenseKey } from "./keys-store";
 import { assignSeat, releaseSeat } from "./seats";
 
-const READ: ErrorCode[] = ["not_found", "org_changed"];
-const CHANGE: ErrorCode[] = ["not_found", "invalid", "forbidden_origin", "org_changed"];
+const READ: ErrorCode[] = ["not_found"];
+const CHANGE: ErrorCode[] = ["not_found", "invalid", "forbidden_origin"];
 
 export function registerRoutes(internals: LicensingInternals) {
   const { directory } = internals;

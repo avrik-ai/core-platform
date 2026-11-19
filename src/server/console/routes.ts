@@ -2,6 +2,7 @@
  * The console's route table (feature 007, research R4, data-model.md "Route table"). One list decides addresses, the
  * menus, breadcrumbs and the authorization matrix, so they can't drift apart.
  */
+import type { OrgMode } from "../directory/org-mode";
 import "server-only";
 
 import {
@@ -43,7 +44,7 @@ export type AdminItem = {
 };
 
 /** The optional platform features a console was given, which decide the Admin items it serves. */
-export type ConsoleFeatures = { cloud?: boolean; extensions?: readonly Extension[] };
+export type ConsoleFeatures = { cloud?: boolean; extensions?: readonly Extension[]; orgMode?: OrgMode };
 
 const EXTENSION_GROUPS = { general: "General Settings", organization: "Organization", security: "Security" } as const;
 
@@ -142,7 +143,6 @@ export type IdentityScreen =
   | "verify-email"
   | "forgot-password"
   | "reset-password"
-  | "choose-org"
   | "no-org"
   | "invite"
   | "create-org";
@@ -154,7 +154,6 @@ const IDENTITY: { segments: string[]; screen: IdentityScreen; param?: string }[]
   { segments: ["verify-email"], screen: "verify-email" },
   { segments: ["forgot-password"], screen: "forgot-password" },
   { segments: ["reset-password"], screen: "reset-password" },
-  { segments: ["choose-org"], screen: "choose-org" },
   { segments: ["no-org"], screen: "no-org" },
   { segments: ["invite"], screen: "invite", param: "token" },
   { segments: ["orgs", "new"], screen: "create-org" },
@@ -162,6 +161,14 @@ const IDENTITY: { segments: string[]; screen: IdentityScreen; param?: string }[]
 
 /** App slugs that would shadow the shell's org-level segments. */
 export const RESERVED_APP_SLUGS = ["settings", "admin", "deletion"] as const;
+
+/** The console's identity pages that need no session, for the proxy (feature 013 shares the list). */
+export function identityPagePattern(): RegExp {
+  const single = IDENTITY.filter((entry) => entry.segments.length === 1 && !entry.param).map(
+    (entry) => entry.segments[0],
+  );
+  return new RegExp(`^/(?:${single.join("|")})/?$`);
+}
 
 /** Org slugs that would shadow identity paths or Next.js, plus a product's own top-level folders. */
 export function reservedOrgSlugs(extra: readonly string[] = []): string[] {
@@ -296,7 +303,14 @@ export function buildRouteTable(modules: readonly Module[], features: ConsoleFea
       });
     }
   }
-  return { modules, byId, admin, routes };
+  if (features.orgMode !== "single") return { modules, byId, admin, routes };
+  // Feature 013: a single-org installation's addresses leave out the org, and it has no org to create.
+  const single = routes
+    .filter((route) => !(route.kind === "identity" && MULTI_ORG_ONLY_ADDRESSES.has(route.address)))
+    .map((route) =>
+      route.address.startsWith("/{org}") ? { ...route, address: route.address.slice("/{org}".length) || "/" } : route,
+    );
+  return { modules, byId, admin, routes: single };
 }
 
 const NOT_FOUND: RouteMatch = { kind: "not-found" };
@@ -318,8 +332,34 @@ function matchIdentity(path: string[]): RouteMatch | null {
   return null;
 }
 
+/**
+ * Feature 013: in a single-org installation, routes carry this in place of the org's slug, which addresses leave out;
+ * resolveFor fills in the one org.
+ */
+export const SINGLE_ORG = "";
+
+/** Identity screens a single-org installation doesn't serve: there's no org to create. */
+const MULTI_ORG_ONLY: ReadonlySet<IdentityScreen> = new Set(["create-org"]);
+const MULTI_ORG_ONLY_ADDRESSES: ReadonlySet<string> = new Set(["/orgs/new"]);
+
+/**
+ * App slugs a single-org installation refuses, besides RESERVED_APP_SLUGS: its Apps sit at the top level, beside the
+ * identity pages and Next.js (feature 013, research R3).
+ */
+export function singleOrgReservedAppSlugs(extra: readonly string[] = []): string[] {
+  return [...new Set([...reservedOrgSlugs(extra), "orgs"])];
+}
+
 /** Which route an address is, by its path segments. It doesn't check access: resolveRequest does. */
-export function matchRoute(table: RouteTable, path: string[]): RouteMatch {
+export function matchRoute(table: RouteTable, path: string[], mode: OrgMode = "multi"): RouteMatch {
+  if (mode === "single") {
+    const identity = matchIdentity(path);
+    if (identity) return identity.kind === "identity" && MULTI_ORG_ONLY.has(identity.screen) ? NOT_FOUND : identity;
+    if (path[0] === "orgs") return NOT_FOUND;
+    const match = matchOrgPath(table, [SINGLE_ORG, ...path]);
+    // A single-org installation's one org is never scheduled for deletion from the console.
+    return match.kind === "org-deletion" ? NOT_FOUND : match;
+  }
   if (path.length === 0) return { kind: "root" };
   // Feature 005's screens and emails link a scheduled deletion as /orgs/{id}/deletion.
   if (path.length === 3 && path[0] === "orgs" && path[2] === "deletion") {
@@ -327,6 +367,11 @@ export function matchRoute(table: RouteTable, path: string[]): RouteMatch {
   }
   const identity = matchIdentity(path);
   if (identity) return identity;
+  return matchOrgPath(table, path);
+}
+
+/** An address under an org: `[org, …]`. */
+function matchOrgPath(table: RouteTable, path: string[]): RouteMatch {
   const [org, second, ...rest] = path as [string, string | undefined, ...string[]];
   if (second === undefined) return { kind: "org-home", org };
 

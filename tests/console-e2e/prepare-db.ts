@@ -29,7 +29,12 @@ const pool = new pg.Pool({ connectionString: url.toString(), max: 4 });
 const db = drizzle(pool);
 await migrateCorePlatform(db);
 await migrateNotes(db);
-const env = { CORE_PLATFORM_ALLOW_SEED: "true", NODE_ENV: "test" };
+// Feature 013: the seed makes one org for a single-org run and several for a multi-org one.
+const env = {
+  CORE_PLATFORM_ALLOW_SEED: "true",
+  NODE_ENV: "test",
+  CORE_PLATFORM_ORG_MODE: process.env.CORE_PLATFORM_ORG_MODE ?? "multi",
+};
 await seedDemoData(db as never, {
   env,
   migrationsFolder: fileURLToPath(new URL("../../src/db/migrations", import.meta.url)),

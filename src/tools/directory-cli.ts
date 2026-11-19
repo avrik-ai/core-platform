@@ -10,6 +10,7 @@ import pg from "pg";
 import type { CorePlatformDatabase } from "../db/migrate";
 import { apps } from "../db/schema/apps";
 import { orgs, users } from "../db/schema/identity";
+import { installationSettings } from "../db/schema/keys";
 import { moduleRegistry } from "../db/schema/modules";
 import { DEMO } from "../db/seed";
 import { CorePlatformAdminError } from "../server/auth/admin";
@@ -29,6 +30,7 @@ const COMMANDS: Record<string, Spec> = {
   "org create": { options: ["name", "slug", "owner", "base-url?"] },
   "org restore": { options: ["slug?", "id?"] },
   "org housekeeping": { options: [] },
+  "org status": { options: [] },
   "apps enable-module": { options: ["module", "org?", "app?"], flags: ["all-orgs", "all-apps"] },
 };
 
@@ -89,9 +91,33 @@ export type DirectoryCliContext = {
 class NotFound extends Error {}
 const CLI = { type: "system" as const, label: "core-platform CLI" };
 
+/** The mode the installation's console last started in (feature 013, research R1), and its orgs that aren't removed. */
+async function installationOrgs(db: CorePlatformDatabase): Promise<{ mode: string | null; count: number }> {
+  const [settings] = await db.select({ mode: installationSettings.orgMode }).from(installationSettings).limit(1);
+  const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(orgs).where(isNull(orgs.removedAt));
+  return { mode: settings?.mode ?? null, count: row?.count ?? 0 };
+}
+
 async function run(command: DirectoryCommand, db: CorePlatformDatabase, context: DirectoryCliContext): Promise<number> {
   const { options } = command;
+  if (command.command === "org status") {
+    const { mode, count } = await installationOrgs(db);
+    context.log(`orgs: ${mode ?? "unknown"}`);
+    context.log(`${count} org${count === 1 ? "" : "s"}`);
+    return EXIT_CODES.ok;
+  }
   if (command.command === "org create") {
+    // Feature 013 (FR-005): a single-org installation has its one org. Before any console has started, the mode isn't
+    // recorded, so only the first org is allowed then.
+    const { mode, count } = await installationOrgs(db);
+    if (count > 0 && mode !== "multi") {
+      context.error(
+        mode === "single"
+          ? "This is a single-org installation, and it has its org."
+          : "No console has started yet, so the installation's mode isn't recorded; only its first org can be created now.",
+      );
+      return EXIT_CODES.usage;
+    }
     const internals = operatorInternals(db);
     await ensureReady(internals);
     const email = String(options.owner).trim().toLowerCase();

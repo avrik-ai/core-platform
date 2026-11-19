@@ -1,7 +1,8 @@
 /**
- * The second-tab guard (feature 007, task T048, research R5): a session request carrying `x-core-platform-org` for
- * another org than the session's current one answers 409 org_changed and changes nothing. Without the header, or with
- * the current org, requests behave as before.
+ * Requests from a page act in the page's org (feature 013, task T024, research R4; this replaces feature 007's
+ * second-tab guard). A session request carrying `x-core-platform-org` acts in that org when the person may enter it,
+ * whatever org another tab used last, and in no org otherwise, so a change from an old tab can't land in the wrong org.
+ * Without the header, requests act in the session's last-used org, as before.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -22,9 +23,11 @@ describe("x-core-platform-org", () => {
   async function member() {
     const current = await make.org();
     const other = await make.org();
+    const stranger = await make.org();
     const { person, userId } = await signedIn(setup, [current.id, other.id]);
     await assign({ org: current.id, role: builtInRole("platform:org-owner"), user: userId });
-    return { person, current, other };
+    await assign({ org: other.id, role: builtInRole("platform:org-owner"), user: userId });
+    return { person, current, other, stranger };
   }
 
   const routes = [
@@ -33,11 +36,10 @@ describe("x-core-platform-org", () => {
     "/api/core-platform/v1/me/orgs",
   ];
 
-  it.each(routes)("answers 409 org_changed on %s when the header names another org", async (path) => {
+  it.each(routes)("answers %s for the org the header names, another of the person's orgs", async (path) => {
     const { person, other } = await member();
     const response = await person.get(`${BASE_URL}${path}`, { headers: { "x-core-platform-org": String(other.id) } });
-    expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ error: "org_changed", message: expect.any(String) });
+    expect(response.status).toBe(200);
   });
 
   it.each(routes)("behaves as before on %s without the header, or with the current org", async (path) => {
@@ -47,18 +49,39 @@ describe("x-core-platform-org", () => {
     expect(same.status).toBe(200);
   });
 
-  it("changes nothing when refused", async () => {
+  it("makes the change in the org the header names, not the session's last-used one", async () => {
     const { person, current, other } = await member();
     const response = await person.request(`${BASE_URL}/api/core-platform/v1/org/teams`, {
       method: "POST",
-      json: { name: "Refused team" },
+      json: { name: "Second tab team" },
       headers: { "x-core-platform-org": String(other.id) },
     });
-    expect(response.status).toBe(409);
-    const [count] = await database().query<{ n: string }>(
-      "select count(*) as n from core_platform.teams where org_id = $1 and name = 'Refused team'",
-      [current.id],
+    expect(response.status).toBe(201);
+    const count = async (orgId: unknown) =>
+      Number(
+        (
+          await database().query<{ n: string }>(
+            "select count(*) as n from core_platform.teams where org_id = $1 and name = 'Second tab team'",
+            [orgId],
+          )
+        )[0]?.n,
+      );
+    expect(await count(other.id)).toBe(1);
+    expect(await count(current.id)).toBe(0);
+  });
+
+  it("changes nothing in any org when the header names one the person can't enter", async () => {
+    const { person, current, stranger } = await member();
+    const response = await person.request(`${BASE_URL}/api/core-platform/v1/org/teams`, {
+      method: "POST",
+      json: { name: "Refused team" },
+      headers: { "x-core-platform-org": String(stranger.id) },
+    });
+    expect(response.status).toBe(404);
+    const [row] = await database().query<{ n: string }>(
+      "select count(*) as n from core_platform.teams where org_id in ($1, $2) and name = 'Refused team'",
+      [current.id, stranger.id],
     );
-    expect(Number(count?.n)).toBe(0);
+    expect(Number(row?.n)).toBe(0);
   });
 });

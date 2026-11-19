@@ -4,10 +4,12 @@
  */
 import "server-only";
 
+import { eq } from "drizzle-orm";
 import type { z } from "zod";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
+import { orgs } from "../../db/schema/identity";
 import { CorePlatformAdminError } from "../auth/admin";
 import type { RequestIdentity } from "../auth/identity";
 import { type Access, accessContext } from "../authz/access";
@@ -25,6 +27,21 @@ export const invalidMessage = (message: string) => new CorePlatformAdminError("i
 /** Refuses an org or App address the console uses itself (feature 007, research R4), as a message on `slug`. */
 export function refuseReservedSlug(internals: DirectoryInternals, kind: "org" | "app", slug: string | undefined) {
   if (slug === undefined || !internals.reservedSlugs[kind].has(slug)) return;
+  const message = `The address ${slug} is reserved by the console. Choose another.`;
+  throw new CorePlatformAdminError("invalid", `slug: ${message}`, {
+    problems: [message],
+    fields: [{ path: "slug", message }],
+  });
+}
+
+/**
+ * Feature 013: in a single-org installation an App sits where the org's slug would, and addresses that name the org
+ * redirect without it, so an App can't take the org's own slug.
+ */
+export async function refuseOrgSlugAsApp(internals: DirectoryInternals, orgId: string, slug: string | undefined) {
+  if (slug === undefined || internals.orgMode !== "single") return;
+  const [org] = await internals.db.select({ slug: orgs.slug }).from(orgs).where(eq(orgs.id, orgId)).limit(1);
+  if (org?.slug !== slug) return;
   const message = `The address ${slug} is reserved by the console. Choose another.`;
   throw new CorePlatformAdminError("invalid", `slug: ${message}`, {
     problems: [message],

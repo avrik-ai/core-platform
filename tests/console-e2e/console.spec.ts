@@ -2,13 +2,23 @@
  * User Story 1 (feature 007, task T027, quickstart scenarios 1 and 2): a product's brand, landing page and modules
  * become a complete console.
  */
-import { expect, ROUTES, signInAs, signInFast, sql, test } from "./support";
+import { BASE_URL, demoOrgId, expect, ROUTES, signInAs, signInFast, sql, test } from "./support";
 
 const ADMIN_MENU = ROUTES.admin;
 const SETTINGS_MENU = ROUTES.settings;
 
 test.describe("a console from a brand, a landing page and modules @notes", () => {
   test("signs the admin in to the App they last used, in the console's brand", async ({ page }) => {
+    // Other specs open other orgs as the admin, and the console lands people in the org they used last (feature 013),
+    // so this records Demo as the last used, as opening a Demo page from a link does.
+    await signInFast(page, "owner");
+    const demo = await demoOrgId();
+    const recorded = await page.request.post("/api/auth/core-platform/switch-org", {
+      data: { orgId: demo },
+      headers: { origin: BASE_URL },
+    });
+    expect(recorded.status(), await recorded.text()).toBe(200);
+    await page.context().clearCookies();
     await page.goto("/sign-in");
     await expect(page.getByRole("img", { name: "Example Console" }).first()).toBeVisible();
     await signInAs(page, "owner");

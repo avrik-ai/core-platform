@@ -258,4 +258,4 @@ export const updateSetupBody = z.object({
 });
 
 export const READ_ERRORS: ErrorCode[] = ["not_found"];
-export const CHANGE_ERRORS: ErrorCode[] = ["not_found", "invalid", "forbidden_origin", "org_changed"];
+export const CHANGE_ERRORS: ErrorCode[] = ["not_found", "invalid", "forbidden_origin"];

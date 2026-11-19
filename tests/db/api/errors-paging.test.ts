@@ -1,7 +1,8 @@
 /**
  * One error shape and one paging shape (008 task T042, research R9, contracts/http.md "Common rules"):
  * - **Errors**: one request per layer (the top-level handler's 404 and 405, `unauthenticated`, each feature's
- *   dispatcher, a feature 404, a `refusal` 422, `org_changed`, `forbidden_origin` and the token endpoint's 401, 404 and
+ *   dispatcher, a feature 404, a `refusal` 422, a request naming an org the caller can't enter (feature 013),
+ *   `forbidden_origin` and the token endpoint's 401, 404 and
  *   429) answers an ErrorBody, and a sweep of every GET route checks that each error it answers is one.
  * - **Paging**: every list route answers `{ items, next }` and accepts `limit`; the paged ones honor it, and the ones
  *   with a fixed small bound answer `next: null`.
@@ -219,14 +220,14 @@ describe("the API's error and paging shapes", () => {
       }
     });
 
-    it("answers org_changed and forbidden_origin as ErrorBody", async () => {
+    it("answers an org the caller can't enter, and forbidden_origin, as ErrorBody", async () => {
       const current = await make.org();
-      const other = await make.org();
-      const { person, get } = await signedIn([current.id, other.id]);
-      for (const path of ["/authz/definition", "/org/members", "/me/orgs", "/service-accounts", "/audit"]) {
-        const answer = await get(path, { "x-core-platform-org": String(other.id) });
-        expect(answer.status, path).toBe(409);
-        expectErrorBody(answer, "org_changed", path);
+      const stranger = await make.org();
+      const { person, get } = await signedIn([current.id]);
+      for (const path of ["/authz/definition", "/org/members", "/service-accounts", "/audit"]) {
+        const answer = await get(path, { "x-core-platform-org": String(stranger.id) });
+        expect(answer.status, path).toBe(404);
+        expectErrorBody(answer, "not_found", path);
       }
       const response = await person.request(`${BASE_URL}${PREFIX}/org/teams`, {
         method: "POST",
