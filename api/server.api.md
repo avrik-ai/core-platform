@@ -1174,6 +1174,9 @@ export class ExtensionServiceError extends Error {
 export type ExtensionServices = {
     db: CorePlatformDatabase;
     authz: CorePlatformAuthz | null;
+    auth: {
+        handler(request: Request): Promise<Response>;
+    } | null;
     requirements: {
         list(orgId: string): Promise<SignInRequirement[]>;
         set(actor: ExtensionActor, input: {
@@ -2446,6 +2449,10 @@ export type SignInProvider = {
     }) => Promise<boolean>;
     providerUrlFor?: (orgId: string) => Promise<string | null>;
     apiRoutes?: AuthParts["apiRoutes"];
+    rateLimits?: Record<string, {
+        window: number;
+        max: number;
+    } | false>;
 };
 
 // @public

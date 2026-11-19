@@ -209,6 +209,8 @@ function providerParts(environment: AuthEnvironment, parts: AuthParts) {
     if (provider.plugins?.length || provider.disabledPaths?.length) {
       parts.options.push({ plugins: provider.plugins ?? [], disabledPaths: provider.disabledPaths ?? [] });
     }
+    // Checked by defineExtension: they can't change the limits of core's own paths.
+    if (provider.rateLimits) parts.options.push({ rateLimit: { customRules: { ...provider.rateLimits } } });
     for (const hook of provider.before ?? []) {
       // A provider's request hook may refuse by throwing, but can't change the request.
       parts.before.push(async (ctx) => {

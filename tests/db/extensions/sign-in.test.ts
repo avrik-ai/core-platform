@@ -11,8 +11,10 @@ import { getSignInOptions } from "../../../src/server/auth/social.ts";
 import { defineExtension } from "../../../src/server/extensions/define-extension.ts";
 import { testCertificate } from "../../extensions/certificates.ts";
 import {
+  TEST_LIMITED_PATH,
   TEST_PROVIDER,
   TEST_SIGN_IN_PATH,
+  TEST_UNLIMITED_PATH,
   testExtension,
   testProvider,
   testProviderFaults,
@@ -49,6 +51,16 @@ describe("a sign-in provider from an extension", () => {
         [userId],
       )
     )[0]?.sso_provider_id ?? null;
+
+  it("sets Better Auth's rate limits for its own paths, and turns them off where it says", async () => {
+    const setup = createTestAuth(database(), { extensions: [testExtension] });
+    const person = browser(setup.auth);
+    const limited: number[] = [];
+    for (let index = 0; index < 3; index++) limited.push((await person.get(TEST_LIMITED_PATH)).status);
+    expect(limited).toEqual([200, 200, 429]);
+    // Better Auth's own default, 100 a minute, would refuse some of these.
+    for (let index = 0; index < 120; index++) expect((await person.get(TEST_UNLIMITED_PATH)).status).toBe(200);
+  });
 
   it("offers its option on the sign-in screen", () => {
     const { auth } = createTestAuth(database(), { extensions: [testExtension] });

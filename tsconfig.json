@@ -24,6 +24,7 @@
       "@avrik/core-platform/ui": ["./src/ui/index.ts"],
       "@avrik/core-platform/platform": ["./src/platform/index.ts"],
       "@avrik/core-platform/server": ["./src/server/index.ts"],
+      "@avrik/core-platform/extensions": ["./src/extensions/index.ts"],
       "@avrik/core-platform/api": ["./src/api/index.ts"],
       "@avrik/core-platform/db": ["./src/db/index.ts"]
     }

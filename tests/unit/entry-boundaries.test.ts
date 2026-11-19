@@ -111,6 +111,16 @@ describe("entry point boundaries", () => {
     }
   });
 
+  it("./extensions reaches no React, Next.js, UI or console code, so extension commands bundle it alone", () => {
+    const packages = [...reachablePackages("src/extensions/index.ts", runtimeImportsOf)];
+    expect(
+      packages.filter((name) => /^(react|react-dom|next)(\/|$)/.test(name) || name.startsWith("@base-ui")),
+    ).toEqual([]);
+    // Package names, without subpaths such as drizzle-orm/pg-core.
+    const names = new Set(packages.filter((name) => !name.startsWith("node:")).map((name) => name.split("/")[0]));
+    expect([...names].sort()).toEqual(["drizzle-orm", "server-only", "uuid", "zod"]);
+  });
+
   it("./ui imports nothing from the other entry points", () => {
     for (const file of sources("src/ui")) {
       for (const spec of importsOf(readFileSync(file, "utf8"))) {

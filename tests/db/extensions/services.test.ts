@@ -73,9 +73,18 @@ describe("extension services", () => {
   it("calls connect once, with every handle", () => {
     expect(probeServices).toHaveLength(1);
     expect(Object.keys(services).sort()).toEqual(
-      ["audit", "authz", "db", "memberships", "provisioning", "requirements", "secrets"].sort(),
+      ["audit", "auth", "authz", "db", "memberships", "provisioning", "requirements", "secrets"].sort(),
     );
     expect(services.authz).toBe(setup.cp.authz);
+  });
+
+  it("answers requests under /api/auth with the console's Better Auth, and refuses any other address", async () => {
+    const auth = services.auth as NonNullable<ExtensionServices["auth"]>;
+    const ok = await auth.handler(new Request(`${BASE_URL}/api/auth/ok`));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true });
+    expect(() => auth.handler(new Request(`${BASE_URL}/api/core-platform/v1/me`))).toThrow(ExtensionServiceError);
+    expect(() => auth.handler(new Request(`${BASE_URL}/api/authority`))).toThrow("only requests under /api/auth");
   });
 
   describe("memberships.join", () => {
@@ -282,6 +291,7 @@ describe("extension services", () => {
       const handles = map.get("command") as ExtensionServices;
       expect(connected).toEqual([handles]);
       expect(handles.authz).toBeNull();
+      expect(handles.auth).toBeNull();
       const org = await make.org();
       await handles.audit.record(
         { system: "migrate" },

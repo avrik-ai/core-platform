@@ -71,6 +71,12 @@ export type SignInProvider = {
   providerUrlFor?: (orgId: string) => Promise<string | null>;
   /** Callback addresses and the provider's own routes. */
   apiRoutes?: AuthParts["apiRoutes"];
+  /**
+   * Better Auth's rate limits for the provider's own paths under /api/auth, such as `/acme/v2/*`, as Better Auth's
+   * `customRules`: a limit per client address and path, or `false` where the provider limits requests itself. Paths
+   * core-platform limits (sign-in, sign-up, password and email changes, resets and verification) are refused.
+   */
+  rateLimits?: Record<string, { window: number; max: number } | false>;
 };
 
 /** A field the permission builder shows for a condition, as data (research R7). */
@@ -163,6 +169,12 @@ export type ExtensionServices = {
   db: CorePlatformDatabase;
   /** For `authorizeRequest` in routes. Null in one-off commands, which have no console. */
   authz: CorePlatformAuthz | null;
+  /**
+   * The console's Better Auth handler, for an extension route that serves a plugin's endpoints at another address, such
+   * as SCIM under /api/core-platform/v1. It answers requests under /api/auth only, as if they had been sent there:
+   * hooks and rate limits apply. Null in one-off commands.
+   */
+  auth: { handler(request: Request): Promise<Response> } | null;
   requirements: {
     /** The org's sign-in requirements, by domain. */
     list(orgId: string): Promise<SignInRequirement[]>;
