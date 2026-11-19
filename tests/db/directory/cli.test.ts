@@ -16,9 +16,18 @@ describe("directory CLI", () => {
   const { make } = worlds(database);
   let setup: TestDirectory;
 
+  const recordMode = (mode: "single" | "multi" | null) =>
+    database().query(
+      `insert into core_platform.installation_settings (id, org_mode, org_mode_recorded_at) values (true, $1, now())
+       on conflict (id) do update set org_mode = $1`,
+      [mode],
+    );
+
   beforeAll(async () => {
     setup = createTestDirectory(database());
     await setup.authz.syncBuiltIns();
+    // A multi-org console started on this database; the mode tests below change it and put it back.
+    await recordMode("multi");
   });
 
   async function cli(...args: string[]) {
@@ -144,5 +153,55 @@ describe("directory CLI", () => {
     expect((await cli("org", "restore", "--slug", "a", "--id", "b")).code).toBe(EXIT_CODES.usage);
     expect((await cli("apps", "enable-module", "--module", "demo", "--all-apps")).code).toBe(EXIT_CODES.usage);
     expect((await cli("org", "frobnicate")).code).toBe(EXIT_CODES.usage);
+  });
+
+  describe("and the installation's mode (feature 013)", () => {
+    it("reports the recorded mode and the number of orgs", async () => {
+      const result = await cli("org", "status");
+      expect(result.code).toBe(EXIT_CODES.ok);
+      expect(result.out).toMatch(/^orgs: multi\n\d+ orgs?$/);
+    });
+
+    it("refuses a second org in a single-org installation", async () => {
+      await recordMode("single");
+      try {
+        const owner = await make.user();
+        const result = await cli("org", "create", "--name", "Two", "--slug", slug(), "--owner", String(owner.email));
+        expect(result.code).toBe(EXIT_CODES.usage);
+        expect(result.err).toBe("This is a single-org installation, and it has its org.");
+        expect((await cli("org", "status")).out).toMatch(/^orgs: single/);
+      } finally {
+        await recordMode("multi");
+      }
+    });
+
+    it("allows only the first org before any console has recorded a mode", async () => {
+      await recordMode(null);
+      try {
+        const owner = await make.user();
+        const result = await cli("org", "create", "--name", "Early", "--slug", slug(), "--owner", String(owner.email));
+        expect(result.code).toBe(EXIT_CODES.usage);
+        expect(result.err).toMatch(/mode isn't recorded/);
+        expect((await cli("org", "status")).out).toMatch(/^orgs: unknown/);
+      } finally {
+        await recordMode("multi");
+      }
+    });
+
+    it.each(["sign-in", "api", "orgs", "_next"])("refuses the console address %s as a slug", async (address) => {
+      const owner = await make.user();
+      const result = await cli(
+        "org",
+        "create",
+        "--name",
+        "Reserved",
+        "--slug",
+        address,
+        "--owner",
+        String(owner.email),
+      );
+      expect(result.code).toBe(EXIT_CODES.usage);
+      expect(result.err).toMatch(/reserved by the console/);
+    });
   });
 });

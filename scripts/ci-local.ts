@@ -11,7 +11,7 @@
  * The snapshot has no git history, so jobs get CORE_PLATFORM_GIT_DIR pointing at this repository's .git, for checks
  * that compare with main or with released tags.
  *
- * Usage: node scripts/ci-local.ts [--only=check,changeset,db,go,python,consumer,e2e,auth-e2e,console-e2e,console-timings,visual,clean-checkout,release]
+ * Usage: node scripts/ci-local.ts [--only=check,changeset,db,go,python,consumer,e2e,auth-e2e,console-e2e,console-e2e-single,console-timings,visual,clean-checkout,release]
  */
 
 import { runReleaseJob } from "./ci-release.ts";
@@ -43,6 +43,8 @@ export const JOB_NAMES = [
   "e2e",
   "auth-e2e",
   "console-e2e",
+  // Feature 013: the reference console as a single-org installation, with the single-org specs.
+  "console-e2e-single",
   // The console's timing targets (SC-004, SC-006), alone, so the other tests don't skew them.
   "console-timings",
   "visual",
@@ -71,6 +73,7 @@ const CONTAINER_JOBS: Partial<Record<JobName, string>> = {
   e2e: "pnpm test:e2e --pass-with-no-tests",
   "auth-e2e": "pnpm test:auth-e2e",
   "console-e2e": "pnpm test:console-e2e",
+  "console-e2e-single": "CORE_PLATFORM_ORG_MODE=single pnpm test:console-e2e",
   "console-timings": "CONSOLE_E2E_TIMINGS=1 pnpm test:console-e2e --project=chromium tests/console-e2e/timings.spec.ts",
   visual: "VISUAL=1 pnpm test:e2e --project=chromium tests/e2e/visual.spec.ts",
 };
@@ -356,7 +359,7 @@ function runContainerJobs(jobs: JobName[], copy: string, logPath: string, docker
 }
 
 /** The jobs that run in the Playwright container next to a Postgres container. */
-const DATABASE_E2E_JOBS = ["auth-e2e", "console-e2e", "console-timings"] as const;
+const DATABASE_E2E_JOBS = ["auth-e2e", "console-e2e", "console-e2e-single", "console-timings"] as const;
 type DatabaseE2eJob = (typeof DATABASE_E2E_JOBS)[number];
 
 /**
@@ -416,7 +419,7 @@ export async function consoleSignInCheck(base: string): Promise<{ passed: boolea
     .getSetCookie()
     .map((value) => value.split(";")[0])
     .join("; ");
-  const page = await fetch(`${base}/demo/sales/notes/notes`, { headers: { cookie }, redirect: "manual" });
+  const page = await fetch(`${base}/sales/notes/notes`, { headers: { cookie }, redirect: "manual" });
   return page.status === 200
     ? { passed: true }
     : { passed: false, note: `the console's Notes page returned ${page.status}` };

@@ -3,20 +3,25 @@
  * console's modules and their versions in the module registry, through feature 004's sync, which never removes another
  * console's modules and never replaces a newer version. That records declarations: it isn't a migration or a seed
  * (constitution Principle VII). With the database down, it logs and returns; the first authorization retries.
+ *
+ * Feature 013: it also records the installation's mode in installation_settings, for the operator CLI, and logs it.
  */
 import "server-only";
 
-import { and, inArray, isNull } from "drizzle-orm";
+import { and, inArray, isNull, sql } from "drizzle-orm";
 
 import { apps } from "../../db/schema/apps";
 import { orgs } from "../../db/schema/identity";
+import { installationSettings } from "../../db/schema/keys";
 import { moduleRegistry } from "../../db/schema/modules";
 import { ensureReady } from "../authz/access";
 import { compareSemver } from "../authz/builtins";
 import { authzInternalsOf } from "../authz/internals";
+import { directoryInternalsOf } from "../directory/internals";
+import { InstallationModeError, orgCreationWarning } from "../directory/org-mode";
 import type { ConsoleInternals } from "./internals";
 
-export type StartLog = Pick<Console, "warn" | "error">;
+export type StartLog = Pick<Console, "info" | "warn" | "error">;
 
 export async function startConsole(internals: ConsoleInternals, log: StartLog = console): Promise<void> {
   const authz = authzInternalsOf(internals.authz);
@@ -25,6 +30,29 @@ export async function startConsole(internals: ConsoleInternals, log: StartLog = 
   } catch (error) {
     log.error("[core-platform] couldn't record the console's modules at startup; the first request retries.", error);
     return;
+  }
+  const mode = internals.orgMode;
+  if (mode === "single") {
+    // Feature 013 (FR-003, research R2): a single-org installation has one org; refusing here can't be bypassed.
+    const [row] = await authz.db.select({ count: sql<number>`count(*)::int` }).from(orgs).where(isNull(orgs.removedAt));
+    const count = row?.count ?? 0;
+    if (count > 1) {
+      throw new InstallationModeError(
+        `[core-platform] This installation has ${count} orgs; a single-org installation has one. Set directory.orgs.mode (or CORE_PLATFORM_ORG_MODE) to "multi", or remove orgs with \`core-platform org …\`.`,
+      );
+    }
+  }
+  log.info(`[core-platform] ${mode}-org installation.`);
+  const ignored = orgCreationWarning(mode, directoryInternalsOf(internals.directory).allowCreationRequested);
+  if (ignored) log.warn(ignored);
+  try {
+    const now = new Date();
+    await authz.db
+      .insert(installationSettings)
+      .values({ id: true, orgMode: mode, orgModeRecordedAt: now })
+      .onConflictDoUpdate({ target: installationSettings.id, set: { orgMode: mode, orgModeRecordedAt: now } });
+  } catch (error) {
+    log.error("[core-platform] couldn't record the installation's mode at startup.", error);
   }
   try {
     const registered = await authz.db.select().from(moduleRegistry);

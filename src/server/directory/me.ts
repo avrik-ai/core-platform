@@ -392,6 +392,8 @@ export type OrgView = {
   /** Feature 009: the highest edition among the org's license keys, or null. */
   plan: "pro" | "enterprise" | null;
   requiresSso: boolean;
+  /** Feature 013: whether this is a single-org or a multi-org installation. */
+  installation: { orgMode: "single" | "multi" };
 };
 
 /** The current org's settings that affect every member, read-only (FR-026). */
@@ -421,6 +423,7 @@ export async function orgView(identity: RequestIdentity, directory: CorePlatform
     })),
     plan: licensing.plan,
     requiresSso: await orgRequiresSso(internals.db, org.id),
+    installation: { orgMode: internals.orgMode },
   };
 }
 

@@ -34,6 +34,11 @@ export type AuthEnvironment = {
   mailer: Mailer;
   brand: BrandEmailOptions | undefined;
   selfSignUp: boolean;
+  /**
+   * Feature 013: in a single-org installation, a person's first session joins its one org (research R8). A console sets
+   * it from its directory options; auth on its own behaves as multi-org.
+   */
+  orgMode: "single" | "multi";
   socialProviders: {
     google?: { clientId: string; clientSecret: string };
     github?: { clientId: string; clientSecret: string };

@@ -279,26 +279,21 @@ export const PLATFORM_AUTHORIZATION: ModuleAuthorization = {
     "org-admin": {
       label: "Org Admin",
       description:
-        "Everything in the org except removing it, the license, guardrail exemptions and granting beyond their own access.",
+        "Everything in the org, the license included, except removing it, guardrail exemptions and granting beyond their own access.",
       actions: [],
-      allExcept: [
-        "platform:org:delete",
-        "platform:license:manage",
-        "platform:guardrail:exempt",
-        "platform:role:grant-any",
-      ],
+      // Feature 013 (FR-019): org-level changes, the license included, are Org Admin's and Org Owner's.
+      allExcept: ["platform:org:delete", "platform:guardrail:exempt", "platform:role:grant-any"],
       scope: "org",
     },
     "security-admin": {
       label: "Security Admin",
-      description: "Roles, permissions, authentication settings and the audit log.",
+      description: "Roles, permissions, policies and the audit log.",
       actions: [
         "platform:role:read",
         "platform:role:manage",
         "platform:role:assign",
         "platform:policy:read",
         "platform:policy:manage",
-        "platform:auth:manage",
         "platform:audit:read",
         "platform:user:read",
         "platform:team:read",

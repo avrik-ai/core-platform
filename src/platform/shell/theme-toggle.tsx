@@ -12,18 +12,19 @@ import {
   DropdownMenuTrigger,
   useTheme,
 } from "../../ui/index";
-import { useConsoleContext } from "./console-context";
+import { useConsoleContext, useConsoleFetch } from "./console-context";
 
 export function ThemeToggle(props: { save?: boolean }) {
   const { theme, setTheme } = useTheme();
-  const { apiBase, orgId } = useConsoleContext();
+  const { apiBase } = useConsoleContext();
+  const consoleFetch = useConsoleFetch();
   function choose(next: string) {
     setTheme(next);
     if (props.save === false) return;
-    void fetch(`${apiBase}/me/preferences`, {
+    void consoleFetch(`${apiBase}/me/preferences`, {
       method: "PATCH",
       credentials: "same-origin",
-      headers: { "content-type": "application/json", ...(orgId ? { "x-core-platform-org": orgId } : {}) },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ theme: next }),
     }).catch(() => undefined);
   }

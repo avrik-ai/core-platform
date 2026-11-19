@@ -68,7 +68,6 @@ export const paletteItems: PaletteItem[] = [
 /** The Apps and orgs the palette would load from the API in a real console. */
 export const paletteTargets = {
   apps: consoleApps.map((app) => ({ group: "Apps", label: app.name, href: `/console?app=${app.slug}` })),
-  orgs: consoleOrgs.map((org) => ({ group: "Organizations", label: org.name, href: `/console?org=${org.slug}` })),
 };
 
 export const homeTabs: HomeTab[] = [

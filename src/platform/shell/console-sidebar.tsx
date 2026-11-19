@@ -41,13 +41,16 @@ import {
   SidebarMenuSubItem,
   SidebarRail,
 } from "../../ui/index";
-import { AppSwitcher, OrgSwitcher } from "../directory/switchers";
+import { AppSwitcher } from "../directory/switchers";
 
 export type NavEntry = { label: string; href: string; icon?: ReactNode; current: boolean };
 
 export type ConsoleSidebarProps = {
   brand: { orgLogo?: string | null };
-  org: { id: string; slug: string; name: string };
+  /** `base`: where the org's addresses start, "" in a single-org installation (feature 013). */
+  org: { id: string; slug: string; name: string; base: string };
+  /** Feature 013: a single-org installation shows the brand only, never the org. */
+  orgMode?: "single" | "multi";
   app: { id: string; slug: string } | null;
   /** One module: its items are shown directly. Several: one group per module (FR-021). */
   modules: { id: string; label: string; icon: ReactNode; accent?: string | undefined; items: NavEntry[] }[];
@@ -56,9 +59,8 @@ export type ConsoleSidebarProps = {
   settings: NavEntry[];
   user: { name: string; email: string; image: string | null };
   links: { label: string; href: string }[];
-  canCreateOrgs: boolean;
-  /** Replaces 005's OrgSwitcher and AppSwitcher, which call the API. The playground passes mock ones. */
-  switchers?: { org: ReactNode; app: ReactNode };
+  /** Replaces 005's AppSwitcher, which calls the API. The playground passes a mock one. */
+  switchers?: { app: ReactNode };
   apiBase?: string;
 };
 
@@ -99,7 +101,8 @@ async function signOut() {
 }
 
 export function ConsoleSidebar(props: ConsoleSidebarProps) {
-  const orgBase = `/${props.org.slug}`;
+  const orgBase = props.org.base;
+  const singleOrg = props.orgMode === "single";
   const single = props.modules.length === 1;
   return (
     <Sidebar collapsible="icon" aria-label="Console">
@@ -108,12 +111,13 @@ export function ConsoleSidebar(props: ConsoleSidebarProps) {
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="lg">
               {/* The name starts with the brand as shown, so a brand without a logo image still matches its visible
-                  text (WCAG 2.5.3); the org follows for screen readers, so the org's own logo is decorative. */}
-              <Link prefetch={false} href={orgBase}>
+                  text (WCAG 2.5.3); in a multi-org installation the org follows for screen readers, so the org's own
+                  logo is decorative. A single-org installation never shows its org (feature 013). */}
+              <Link prefetch={false} href={orgBase || "/"}>
                 <BrandLogo variant="mark" className="hidden size-6 group-data-[collapsible=icon]:block" />
                 <BrandLogo className="h-6 w-auto max-w-full group-data-[collapsible=icon]:hidden" />
-                <span className="sr-only">: {props.org.name} home</span>
-                {props.brand.orgLogo ? (
+                <span className="sr-only">{singleOrg ? " home" : `: ${props.org.name} home`}</span>
+                {props.brand.orgLogo && !singleOrg ? (
                   <img
                     src={props.brand.orgLogo}
                     alt=""
@@ -125,13 +129,6 @@ export function ConsoleSidebar(props: ConsoleSidebarProps) {
           </SidebarMenuItem>
         </SidebarMenu>
         <div className="flex flex-col gap-2 px-1 group-data-[collapsible=icon]:hidden">
-          {props.switchers?.org ?? (
-            <OrgSwitcher
-              {...(props.apiBase ? { apiBase: props.apiBase } : {})}
-              {...(props.canCreateOrgs ? { createHref: "/orgs/new" } : {})}
-              deletionHref={(org) => `/${org.slug}/deletion`}
-            />
-          )}
           {props.switchers?.app ?? (
             <AppSwitcher
               {...(props.apiBase ? { apiBase: props.apiBase } : {})}

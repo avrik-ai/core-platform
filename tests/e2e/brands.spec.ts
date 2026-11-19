@@ -70,7 +70,7 @@ for (const brand of ALL_BRANDS) {
   });
 }
 
-test("the console page's palette lists the mock pages, Apps and orgs without a request", async ({ page }) => {
+test("the console page's palette lists the mock pages and Apps, and no orgs, without a request", async ({ page }) => {
   const api: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.startsWith("/api/")) api.push(request.url());
@@ -81,7 +81,8 @@ test("the console page's palette lists the mock pages, Apps and orgs without a r
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("option", { name: "Users" })).toBeVisible();
   await expect(dialog.getByRole("option", { name: "Support" })).toBeVisible();
-  await expect(dialog.getByRole("option", { name: "Acme" })).toBeVisible();
+  // Feature 013: there's no org selector, in search either.
+  await expect(dialog.getByText("Organizations")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Theme" }).click();
   await page.getByRole("menuitemradio", { name: /Dark/ }).click();

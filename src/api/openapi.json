@@ -150,16 +150,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -282,7 +272,7 @@
             }
           },
           "409": {
-            "description": "Error: managed, org_changed, taken",
+            "description": "Error: managed, taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -407,7 +397,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, stale",
+            "description": "Error: stale",
             "content": {
               "application/json": {
                 "schema": {
@@ -487,16 +477,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -623,7 +603,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, stale, taken",
+            "description": "Error: stale, taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -754,16 +734,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -857,16 +827,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -983,7 +943,7 @@
             }
           },
           "409": {
-            "description": "Error: managed, org_changed",
+            "description": "Error: managed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1083,16 +1043,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1234,7 +1184,7 @@
             }
           },
           "409": {
-            "description": "Error: managed, org_changed, stale",
+            "description": "Error: managed, stale",
             "content": {
               "application/json": {
                 "schema": {
@@ -1352,16 +1302,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Error: internal",
             "content": {
@@ -1445,16 +1385,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1675,16 +1605,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -1769,16 +1689,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1979,16 +1889,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: export_too_large, invalid",
             "content": {
@@ -2073,16 +1973,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2373,16 +2263,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Error: internal",
             "content": {
@@ -2487,7 +2367,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, taken",
+            "description": "Error: taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -2581,7 +2461,7 @@
             }
           },
           "409": {
-            "description": "Error: lockout, org_changed",
+            "description": "Error: lockout",
             "content": {
               "application/json": {
                 "schema": {
@@ -2754,16 +2634,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Error: internal",
             "content": {
@@ -2913,16 +2783,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Error: internal",
             "content": {
@@ -2983,16 +2843,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3095,16 +2945,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3296,16 +3136,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3572,7 +3402,7 @@
             }
           },
           "409": {
-            "description": "Error: lockout, org_changed, stale, taken",
+            "description": "Error: lockout, stale, taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -3666,7 +3496,7 @@
             }
           },
           "409": {
-            "description": "Error: lockout, org_changed",
+            "description": "Error: lockout",
             "content": {
               "application/json": {
                 "schema": {
@@ -3755,16 +3585,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3881,7 +3701,7 @@
             }
           },
           "409": {
-            "description": "Error: lockout, org_changed, stale, taken",
+            "description": "Error: lockout, stale, taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -3970,16 +3790,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4079,16 +3889,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4204,7 +4004,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, taken",
+            "description": "Error: taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -4310,7 +4110,7 @@
             }
           },
           "409": {
-            "description": "Error: lockout, org_changed",
+            "description": "Error: lockout",
             "content": {
               "application/json": {
                 "schema": {
@@ -4390,16 +4190,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4515,7 +4305,7 @@
             }
           },
           "409": {
-            "description": "Error: lockout, org_changed, taken",
+            "description": "Error: lockout, taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -4633,7 +4423,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, taken",
+            "description": "Error: taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -4738,16 +4528,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -5139,7 +4919,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, stale, taken",
+            "description": "Error: stale, taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -5289,16 +5069,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -5423,7 +5193,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, stale",
+            "description": "Error: stale",
             "content": {
               "application/json": {
                 "schema": {
@@ -5515,16 +5285,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -5727,7 +5487,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, provider_not_configured, taken",
+            "description": "Error: provider_not_configured, taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -5822,16 +5582,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -6036,7 +5786,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, provider_not_configured",
+            "description": "Error: provider_not_configured",
             "content": {
               "application/json": {
                 "schema": {
@@ -6137,7 +5887,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, provider_not_configured",
+            "description": "Error: provider_not_configured",
             "content": {
               "application/json": {
                 "schema": {
@@ -6420,7 +6170,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, stale",
+            "description": "Error: stale",
             "content": {
               "application/json": {
                 "schema": {
@@ -6771,16 +6521,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -6855,7 +6595,7 @@
             }
           },
           "409": {
-            "description": "Error: managed, org_changed",
+            "description": "Error: managed",
             "content": {
               "application/json": {
                 "schema": {
@@ -6924,16 +6664,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7020,7 +6750,7 @@
             }
           },
           "409": {
-            "description": "Error: managed, org_changed",
+            "description": "Error: managed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7121,16 +6851,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -7214,16 +6934,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7323,16 +7033,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Error: internal",
             "content": {
@@ -7404,16 +7104,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7497,16 +7187,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -7568,16 +7248,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7649,7 +7319,7 @@
             }
           },
           "409": {
-            "description": "Error: lockout, managed, org_changed",
+            "description": "Error: lockout, managed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7728,16 +7398,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Error: internal",
             "content": {
@@ -7799,16 +7459,6 @@
           },
           "401": {
             "description": "Error: unauthenticated",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7984,16 +7634,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -8158,16 +7798,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -8247,16 +7877,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -8327,16 +7947,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -8524,16 +8134,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -8610,16 +8210,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -8712,16 +8302,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -8893,16 +8473,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -9048,16 +8618,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -9144,16 +8704,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -9261,16 +8811,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -9433,16 +8973,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -9540,7 +9070,7 @@
             }
           },
           "409": {
-            "description": "Error: lockout, managed, org_changed, stale",
+            "description": "Error: lockout, managed, stale",
             "content": {
               "application/json": {
                 "schema": {
@@ -9620,16 +9150,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -9738,7 +9258,7 @@
             }
           },
           "409": {
-            "description": "Error: managed, org_changed, stale",
+            "description": "Error: managed, stale",
             "content": {
               "application/json": {
                 "schema": {
@@ -9858,7 +9378,7 @@
             }
           },
           "409": {
-            "description": "Error: lockout, managed, org_changed, stale",
+            "description": "Error: lockout, managed, stale",
             "content": {
               "application/json": {
                 "schema": {
@@ -9956,16 +9476,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Error: internal",
             "content": {
@@ -10017,16 +9527,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -10180,7 +9680,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, stale, taken",
+            "description": "Error: stale, taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -10281,7 +9781,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, stale",
+            "description": "Error: stale",
             "content": {
               "application/json": {
                 "schema": {
@@ -10381,7 +9881,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, stale",
+            "description": "Error: stale",
             "content": {
               "application/json": {
                 "schema": {
@@ -10510,16 +10010,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -10628,7 +10118,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, taken",
+            "description": "Error: taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -10733,7 +10223,7 @@
             }
           },
           "409": {
-            "description": "Error: managed, org_changed, stale",
+            "description": "Error: managed, stale",
             "content": {
               "application/json": {
                 "schema": {
@@ -10813,16 +10303,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -10945,7 +10425,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, stale, taken",
+            "description": "Error: stale, taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -11070,7 +10550,7 @@
             }
           },
           "409": {
-            "description": "Error: managed, org_changed",
+            "description": "Error: managed",
             "content": {
               "application/json": {
                 "schema": {
@@ -11181,7 +10661,7 @@
             }
           },
           "409": {
-            "description": "Error: managed, org_changed",
+            "description": "Error: managed",
             "content": {
               "application/json": {
                 "schema": {
@@ -11365,7 +10845,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, taken",
+            "description": "Error: taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -11469,16 +10949,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -11551,16 +11021,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -11818,7 +11278,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, taken",
+            "description": "Error: taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -11925,16 +11385,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -12128,7 +11578,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, stale, taken",
+            "description": "Error: stale, taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -12228,16 +11678,6 @@
               }
             }
           },
-          "409": {
-            "description": "Error: org_changed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Error: invalid",
             "content": {
@@ -12321,16 +11761,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -12471,7 +11901,7 @@
             }
           },
           "409": {
-            "description": "Error: org_changed, taken",
+            "description": "Error: taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -12583,16 +12013,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -12717,16 +12137,6 @@
           },
           "404": {
             "description": "Error: not_found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error: org_changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -13385,7 +12795,6 @@
               "managed",
               "lockout",
               "provider_not_configured",
-              "org_changed",
               "invalid",
               "connect_failed",
               "export_too_large",
@@ -17872,6 +17281,23 @@
           },
           "requiresSso": {
             "type": "boolean"
+          },
+          "installation": {
+            "type": "object",
+            "properties": {
+              "orgMode": {
+                "type": "string",
+                "enum": [
+                  "single",
+                  "multi"
+                ]
+              }
+            },
+            "required": [
+              "orgMode"
+            ],
+            "additionalProperties": false,
+            "description": "Feature 013: a single-org installation never shows its org."
           }
         },
         "required": [
@@ -17881,7 +17307,8 @@
           "logo",
           "licensedModules",
           "plan",
-          "requiresSso"
+          "requiresSso",
+          "installation"
         ],
         "additionalProperties": false
       },

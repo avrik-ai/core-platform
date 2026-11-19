@@ -373,6 +373,7 @@ export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePl
     mailer: options.mailer,
     brand: options.brand,
     selfSignUp: options.selfSignUp ?? false,
+    orgMode: "multi",
     socialProviders: options.socialProviders ?? {},
     trustedOrigins: options.trustedOrigins ?? [],
     ipAddress: options.ipAddress,

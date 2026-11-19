@@ -21,7 +21,7 @@ const registry = async (database: ReturnType<ReturnType<typeof migratedDatabase>
     ).map((row) => [row.module_id, row.version]),
   );
 
-const log = () => ({ warn: vi.fn(), error: vi.fn() });
+const log = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
 
 describe("cp.start()", () => {
   const database = migratedDatabase();

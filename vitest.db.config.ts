@@ -29,6 +29,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Feature 013: most suites need several orgs, so they run multi-org; single-org tests choose it explicitly.
+    env: { CORE_PLATFORM_ORG_MODE: "multi" },
     include: performanceRun ? PERFORMANCE : ["tests/db/**/*.test.ts"],
     exclude: performanceRun ? [] : PERFORMANCE,
     globalSetup: ["./tests/db/global-setup.ts"],

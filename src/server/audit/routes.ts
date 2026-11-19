@@ -12,7 +12,7 @@ import { authenticateRequest } from "../auth/identity";
 import { type Access, createAccess } from "../authz/access";
 import { AuditWriteError } from "../authz/audit";
 import type { AuthzRoute } from "../authz/internals";
-import { orgChanged, originAllowed } from "../authz/routes";
+import { originAllowed } from "../authz/routes";
 import { AuditExportTooLargeError, exportAuditRecords } from "./export";
 import type { AuditInternals } from "./internals";
 import type { AuditFilters } from "./query";
@@ -68,8 +68,6 @@ export function auditRoute(
         if (org && org !== identity.orgId) {
           access = await scheduledDeletionAccess(internals.authz, identity, org);
         } else {
-          const changed = orgChanged(identity, request);
-          if (changed) return changed;
           if (!identity.orgId) return errorResponse("not_found");
           access = createAccess(internals.authz, identity, {});
         }
@@ -219,7 +217,7 @@ export function registerRoutes(internals: AuditInternals) {
         auth: "any",
         query: filterQuery.extend(pageQuery.shape),
         responses: { 200: auditPage },
-        errors: ["not_found", "invalid", "org_changed"],
+        errors: ["not_found", "invalid"],
       },
     ),
     auditRoute(
@@ -247,7 +245,7 @@ export function registerRoutes(internals: AuditInternals) {
         responses: {
           200: { contentType: "text/csv", description: "One row per record. `X-Record-Count` holds the count." },
         },
-        errors: ["not_found", "invalid", "export_too_large", "unavailable", "org_changed"],
+        errors: ["not_found", "invalid", "export_too_large", "unavailable"],
       },
     ),
     auditRoute(internals, "GET", "/audit/retention", async ({ access }) => json(await getAuditRetention(access)), {
@@ -255,7 +253,7 @@ export function registerRoutes(internals: AuditInternals) {
       auth: "any",
       query: orgQuery,
       responses: { 200: auditRetention },
-      errors: ["not_found", "org_changed"],
+      errors: ["not_found"],
     }),
     auditRoute(
       internals,
@@ -268,7 +266,7 @@ export function registerRoutes(internals: AuditInternals) {
         params: z.object({ id: z.uuid() }),
         query: orgQuery,
         responses: { 200: auditRecordDetail },
-        errors: ["not_found", "org_changed"],
+        errors: ["not_found"],
       },
     ),
   );

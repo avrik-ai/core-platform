@@ -36,7 +36,6 @@ describe("the console proxy (feature 007, research R6)", () => {
     "/verify-email",
     "/forgot-password",
     "/reset-password",
-    "/choose-org",
     "/no-org",
     "/invite/token-123",
     "/api/auth/get-session",

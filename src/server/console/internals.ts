@@ -7,6 +7,7 @@ import type { CorePlatformAuth } from "../auth/create-auth";
 import type { CorePlatformAuthz } from "../authz/create-authz";
 import type { ModuleAuthorization } from "../authz/declarations";
 import type { CorePlatformDirectory } from "../directory/create-directory";
+import type { OrgMode } from "../directory/org-mode";
 import type { RouteTable } from "./routes";
 import type { LandingPageProps } from "./types";
 
@@ -21,6 +22,8 @@ export type ConsoleInternals = {
   /** The authorization declarations given to createCorePlatformAuthz, with each paid module's license. */
   authorization: ModuleAuthorization[];
   reservedSlugs: { org: string[]; app: string[] };
+  /** Feature 013: single-org or multi-org, from the directory. */
+  orgMode: OrgMode;
   /** Each module's nav accent after the contrast check (research R13), or undefined for the console's own. */
   accents: Record<string, string | undefined>;
   baseURL: string;

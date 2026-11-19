@@ -1803,7 +1803,7 @@ export interface components {
         /** @description Every error from the versioned API. */
         ErrorBody: {
             /** @enum {string} */
-            error: "unauthenticated" | "forbidden_origin" | "sso_required" | "escalation" | "not_found" | "method_not_allowed" | "stale" | "taken" | "managed" | "lockout" | "provider_not_configured" | "org_changed" | "invalid" | "connect_failed" | "export_too_large" | "rate_limited" | "limit" | "internal" | "unavailable";
+            error: "unauthenticated" | "forbidden_origin" | "sso_required" | "escalation" | "not_found" | "method_not_allowed" | "stale" | "taken" | "managed" | "lockout" | "provider_not_configured" | "invalid" | "connect_failed" | "export_too_large" | "rate_limited" | "limit" | "internal" | "unavailable";
             message: string;
             problems?: string[] | {
                 index: number;
@@ -2764,6 +2764,11 @@ export interface components {
             /** @description The highest edition among the org's license keys. */
             plan: ("pro" | "enterprise") | null;
             requiresSso: boolean;
+            /** @description Feature 013: a single-org installation never shows its org. */
+            installation: {
+                /** @enum {string} */
+                orgMode: "single" | "multi";
+            };
         };
         MyOrg: {
             /** Format: uuid */
@@ -3090,15 +3095,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -3173,7 +3169,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: managed, org_changed, taken */
+            /** @description Error: managed, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3249,15 +3245,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -3319,7 +3306,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, stale */
+            /** @description Error: stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3405,7 +3392,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, stale, taken */
+            /** @description Error: stale, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3480,15 +3467,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -3543,15 +3521,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3624,7 +3593,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: managed, org_changed */
+            /** @description Error: managed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3694,15 +3663,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3784,7 +3744,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: managed, org_changed, stale */
+            /** @description Error: managed, stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3856,15 +3816,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -3910,15 +3861,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3997,15 +3939,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -4060,15 +3993,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4143,15 +4067,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: export_too_large, invalid */
             422: {
                 headers: {
@@ -4213,15 +4128,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4402,15 +4308,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -4477,7 +4374,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, taken */
+            /** @description Error: taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4551,7 +4448,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: lockout, org_changed */
+            /** @description Error: lockout */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4677,15 +4574,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -4788,15 +4676,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -4839,15 +4718,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4901,15 +4771,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5033,15 +4894,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -5141,7 +4993,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: lockout, org_changed, stale, taken */
+            /** @description Error: lockout, stale, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5210,15 +5062,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -5275,7 +5118,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: lockout, org_changed */
+            /** @description Error: lockout */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5359,7 +5202,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: lockout, org_changed, stale, taken */
+            /** @description Error: lockout, stale, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5437,15 +5280,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -5501,15 +5335,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5583,7 +5408,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, taken */
+            /** @description Error: taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5650,15 +5475,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -5718,7 +5534,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: lockout, org_changed */
+            /** @description Error: lockout */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5802,7 +5618,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: lockout, org_changed, taken */
+            /** @description Error: lockout, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5884,7 +5700,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, taken */
+            /** @description Error: taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5959,15 +5775,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6176,7 +5983,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, stale, taken */
+            /** @description Error: stale, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6270,15 +6077,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -6363,7 +6161,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, stale */
+            /** @description Error: stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6432,15 +6230,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6549,7 +6338,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, provider_not_configured, taken */
+            /** @description Error: provider_not_configured, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6690,15 +6479,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -6775,7 +6555,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, provider_not_configured */
+            /** @description Error: provider_not_configured */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6851,7 +6631,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, provider_not_configured */
+            /** @description Error: provider_not_configured */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7048,7 +6828,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, stale */
+            /** @description Error: stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7262,15 +7042,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -7320,15 +7091,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7396,7 +7158,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: managed, org_changed */
+            /** @description Error: managed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7468,7 +7230,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: managed, org_changed */
+            /** @description Error: managed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7536,15 +7298,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7627,15 +7380,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -7694,15 +7438,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -7746,15 +7481,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7818,15 +7544,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -7876,15 +7593,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7946,7 +7654,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: lockout, managed, org_changed */
+            /** @description Error: lockout, managed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8011,15 +7719,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -8054,15 +7753,6 @@ export interface operations {
             };
             /** @description Error: unauthenticated */
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8168,15 +7858,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8295,15 +7976,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -8369,15 +8041,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -8436,15 +8099,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8574,15 +8228,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -8641,15 +8286,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8717,15 +8353,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8844,15 +8471,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -8935,15 +8553,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -9011,15 +8620,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9098,15 +8698,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -9177,15 +8768,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -9237,15 +8819,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9312,7 +8885,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: lockout, managed, org_changed, stale */
+            /** @description Error: lockout, managed, stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9394,7 +8967,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: managed, org_changed, stale */
+            /** @description Error: managed, stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9476,7 +9049,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: lockout, managed, org_changed, stale */
+            /** @description Error: lockout, managed, stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9544,15 +9117,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -9593,15 +9157,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9679,7 +9234,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, stale, taken */
+            /** @description Error: stale, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9756,7 +9311,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, stale */
+            /** @description Error: stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9833,7 +9388,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, stale */
+            /** @description Error: stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9900,15 +9455,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9988,7 +9534,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, taken */
+            /** @description Error: taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10055,15 +9601,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -10123,7 +9660,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: managed, org_changed, stale */
+            /** @description Error: managed, stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10208,7 +9745,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, stale, taken */
+            /** @description Error: stale, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10290,7 +9827,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: managed, org_changed */
+            /** @description Error: managed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10367,7 +9904,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: managed, org_changed */
+            /** @description Error: managed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10498,7 +10035,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, taken */
+            /** @description Error: taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10574,15 +10111,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: internal */
             500: {
                 headers: {
@@ -10632,15 +10160,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10791,7 +10310,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, taken */
+            /** @description Error: taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10926,15 +10445,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -11010,7 +10520,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, stale, taken */
+            /** @description Error: stale, taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11086,15 +10596,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -11155,15 +10656,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11248,7 +10740,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed, taken */
+            /** @description Error: taken */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11334,15 +10826,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Error: org_changed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Error: invalid */
             422: {
                 headers: {
@@ -11411,15 +10894,6 @@ export interface operations {
             };
             /** @description Error: not_found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Error: org_changed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

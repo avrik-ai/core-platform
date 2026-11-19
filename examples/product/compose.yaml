@@ -4,8 +4,9 @@
 #
 # Each one-off task starts after the previous one exits 0. Migrations and seeding never run when the console starts.
 # Sign in as admin@example.com with the development password core-platform-dev, which only product-seed sets, then
-# open http://localhost:3000/demo/demo-app/notes/notes. Seed data is for development only: nothing but the two seed
-# tasks sets CORE_PLATFORM_ALLOW_SEED, and they alone run with NODE_ENV=development.
+# open http://localhost:3000/demo-app/notes/notes (a single-org installation, so no org in the address). Seed data is
+# for development only: nothing but the two seed tasks sets CORE_PLATFORM_ALLOW_SEED, and they alone run with
+# NODE_ENV=development.
 
 name: example-product
 

@@ -38,7 +38,8 @@ This starts:
 
 - **The reference console** on <http://localhost:3000>, a product built from the example modules (Notes, Reports and
   Status) on real Postgres. Sign in as `admin@example.com` with the development password `core-platform-dev`, then open
-  `/demo/sales/notes/notes`. See [docs/console.md](docs/console.md).
+  `/sales/notes/notes`. It runs as a single-org installation, the default, so its addresses carry no org; see
+  [docs/console.md](docs/console.md) and, for multi-org installations, [docs/directory.md](docs/directory.md).
 - **The playground** on <http://localhost:3001>, showing every component, widget and platform screen, with mock data
   only.
 - **Postgres** on localhost:5432, migrated (the platform, then the Notes module) and seeded with the demo org (`demo`),

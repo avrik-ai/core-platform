@@ -30,7 +30,6 @@ import {
   type ConsoleView,
   consoleApps,
   consoleOrg,
-  consoleOrgs,
   consoleUser,
   crumbs,
   homeTabs,
@@ -66,7 +65,7 @@ export default async function ConsolePage(props: { searchParams: Promise<{ view?
         <SidebarProvider defaultOpen={open} style={{ "--sidebar-width": "calc(var(--spacing) * 68)" } as never}>
           <ConsoleSidebar
             brand={{}}
-            org={consoleOrg}
+            org={{ ...consoleOrg, base: `/${consoleOrg.slug}` }}
             app={app}
             modules={[
               {
@@ -80,11 +79,7 @@ export default async function ConsolePage(props: { searchParams: Promise<{ view?
             settings={settingsNav(view)}
             user={consoleUser}
             links={[{ label: "Documentation", href: "/screens" }]}
-            canCreateOrgs={false}
-            switchers={{
-              org: <MockSwitcher kind="Organization" current={consoleOrg.name} options={consoleOrgs} />,
-              app: <MockSwitcher kind="App" current={app.name} options={consoleApps} />,
-            }}
+            switchers={{ app: <MockSwitcher kind="App" current={app.name} options={consoleApps} /> }}
           />
           <SidebarInset className="min-w-0 overflow-x-clip">
             <ConsoleHeader

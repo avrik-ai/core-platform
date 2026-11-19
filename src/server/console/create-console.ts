@@ -13,17 +13,21 @@ import type { ReactNode } from "react";
 
 import type { NextRequest, NextResponse } from "next/server";
 
+import { and, eq, isNull } from "drizzle-orm";
 import type { Metadata, Viewport } from "next";
+import { z } from "zod";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
+import { apps as appTable } from "../../db/schema/apps";
 import { ConsoleDeclarationError, type Loader, type Module } from "../../platform/module/define-module";
 import type { Brand } from "../../ui/brand/define-brand";
 import { describedRoutes } from "../api/describe";
 import { errorResponse } from "../api/errors";
 import { type CorePlatformAudit, createCorePlatformAudit } from "../audit/create-audit";
 import { type CorePlatformAuth, type CorePlatformAuthOptions, createCorePlatformAuth } from "../auth/create-auth";
+import { orgEntry, requireSession } from "../auth/identity";
 import { internalsOf } from "../auth/internals";
-import { type Access, bindAccess, getAccess } from "../authz/access";
+import { type Access, bindAccess, createAccess, getAccess } from "../authz/access";
 import { type CorePlatformAuthz, createCorePlatformAuthz } from "../authz/create-authz";
 import type { ModuleAuthorization } from "../authz/declarations";
 import { authzInternalsOf } from "../authz/internals";
@@ -35,6 +39,8 @@ import {
   type CorePlatformDirectoryOptions,
   createCorePlatformDirectory,
 } from "../directory/create-directory";
+import { directoryInternalsOf } from "../directory/internals";
+import { type OrgMode, resolveOrgMode } from "../directory/org-mode";
 import { createProvisioningApi } from "../directory/provisioning";
 import { checkExtensionRoutes, checkExtensions } from "../extensions/compose";
 import { ExtensionDeclarationError } from "../extensions/errors";
@@ -50,7 +56,14 @@ import { brandEmailOptions, moduleAccents } from "./brand";
 import { probeFor } from "./gates";
 import { type ConsoleInternals, registerConsole } from "./internals";
 import { consoleProxy } from "./proxy";
-import { buildRouteTable, type ConsoleRoute, platformAdminPaths, RESERVED_APP_SLUGS, reservedOrgSlugs } from "./routes";
+import {
+  buildRouteTable,
+  type ConsoleRoute,
+  platformAdminPaths,
+  RESERVED_APP_SLUGS,
+  reservedOrgSlugs,
+  singleOrgReservedAppSlugs,
+} from "./routes";
 import { startConsole } from "./start";
 import type { LandingPageProps, SearchParams } from "./types";
 
@@ -108,6 +121,8 @@ export type Console = {
   viewport: Viewport;
   api: Record<"GET" | "POST" | "PUT" | "PATCH" | "DELETE", (request: Request) => Promise<Response>>;
   proxy: (request: NextRequest) => Promise<NextResponse>;
+  /** Feature 013: whether this is a single-org or a multi-org installation. */
+  orgMode: OrgMode;
   /** Call from instrumentation.ts's register(): records the modules and logs startup warnings (research R12). */
   start: () => Promise<void>;
   /** Everything the console can serve, with the action each page checks (the authorization matrix). */
@@ -145,9 +160,11 @@ const render = () => import("./render");
 
 export function createConsole(options: ConsoleOptions): Console {
   if (options.modules.length === 0) throw new ConsoleDeclarationError(null, "a console needs at least one module.");
+  const orgMode = resolveOrgMode(options.directory?.orgs?.mode);
   const table = buildRouteTable(options.modules, {
     cloud: options.cloud !== undefined,
     extensions: options.extensions ?? [],
+    orgMode,
   });
   const authorization: ModuleAuthorization[] = options.modules.map((module) =>
     module.license ? { ...module.authorization, license: module.license } : module.authorization,
@@ -160,14 +177,26 @@ export function createConsole(options: ConsoleOptions): Console {
   });
   const auth = createCorePlatformAuth({
     ...options.auth,
+    // A console has no org chooser (feature 013): someone with no current org goes to `/`, which lands them in their
+    // last-used org, or "no org yet".
+    pages: { chooseOrg: "/" },
     db: options.database,
     brand: brandEmailOptions(options.brand, options.auth.baseURL),
     extensions,
   });
+  // Feature 013: the sign-in hooks join a single-org installation's one org (research R8).
+  internalsOf(auth).environment.orgMode = orgMode;
   const authz = createCorePlatformAuthz(auth, { modules: authorization });
   for (const module of options.modules) checkActions(module, authz.definition);
 
-  const reservedSlugs = { org: reservedOrgSlugs(options.reservedPaths ?? []), app: [...RESERVED_APP_SLUGS] };
+  // Feature 013: a single-org installation's Apps sit at the top level, so they also can't take its other addresses.
+  const reservedSlugs = {
+    org: reservedOrgSlugs(options.reservedPaths ?? []),
+    app: [
+      ...RESERVED_APP_SLUGS,
+      ...(orgMode === "single" ? singleOrgReservedAppSlugs(options.reservedPaths ?? []) : []),
+    ],
+  };
   const directory = createCorePlatformDirectory(authz, {
     ...options.directory,
     ...(options.brand.orgCustomization
@@ -245,6 +274,7 @@ export function createConsole(options: ConsoleOptions): Console {
     directory,
     authorization,
     reservedSlugs,
+    orgMode: directoryInternalsOf(directory).orgMode,
     accents: moduleAccents(options.modules, options.brand),
     baseURL: options.auth.baseURL,
   };
@@ -261,6 +291,7 @@ export function createConsole(options: ConsoleOptions): Console {
     licensing,
     keys,
     audit,
+    orgMode: directoryInternalsOf(directory).orgMode,
     // The render layer loads on first use, so seeds, CLIs and tests that only need auth, authz and the directory never
     // load React client components outside Next.js.
     // biome-ignore lint/correctness/noComponentHookFactories: created once per console, when console.ts is imported, not per render
@@ -297,8 +328,39 @@ let running: ConsoleInternals | null = null;
  */
 export async function consoleAccess(scope: { appId?: string; module?: string } = {}): Promise<Access> {
   if (!running) throw new Error("consoleAccess: no console has been created in this process.");
-  const access = await getAccess(running.authz, { appId: scope.appId ?? null });
+  const access = scope.appId ? await appAccess(running, scope.appId) : await getAccess(running.authz, { appId: null });
   return scope.module ? bindAccess(access, scope.module) : access;
+}
+
+/**
+ * An App's access acts in the App's own org (feature 013, research R4): a server action can't name its page's org with
+ * `x-core-platform-org`, and the session's last-used org may be another one, opened in another tab. The person must
+ * still be able to enter the App's org; otherwise the App is not found, as for an App in an org they're not in.
+ */
+async function appAccess(internals: ConsoleInternals, appId: string): Promise<Access> {
+  const identity = await requireSession(internals.auth, {});
+  const { db } = directoryInternalsOf(internals.directory);
+  const [app] = z.uuid().safeParse(appId).success
+    ? await db
+        .select({ orgId: appTable.orgId })
+        .from(appTable)
+        .where(and(eq(appTable.id, appId), isNull(appTable.removedAt)))
+        .limit(1)
+    : [];
+  const entry =
+    app && identity.principal.type === "user"
+      ? await orgEntry(internalsOf(internals.auth), {
+          userId: identity.principal.userId,
+          orgId: app.orgId,
+          ssoProviderId: identity.ssoProviderId ?? null,
+        })
+      : "not-found";
+  if (!app || entry !== "ok") {
+    // Loaded here, as requireApp does: seeds and tests load this module outside Next.js.
+    const { notFound } = await import("next/navigation");
+    return notFound();
+  }
+  return createAccess(authzInternalsOf(internals.authz), { ...identity, orgId: app.orgId }, { appId });
 }
 
 export { consoleInternalsOf } from "./internals";

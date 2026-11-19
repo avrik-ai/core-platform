@@ -17,7 +17,7 @@ import { authenticateRequest } from "../auth/identity";
 import { type Access, createAccess } from "../authz/access";
 import { actorFor } from "../authz/admin";
 import type { AuthzRoute } from "../authz/internals";
-import { orgChanged, originAllowed, readJson } from "../authz/routes";
+import { originAllowed, readJson } from "../authz/routes";
 import { json, noContent, queryInt, queryValue } from "../directory/route-helpers";
 import type { KeysInternals } from "./internals";
 import { createKeyAs, revokeKeyAs, rotateKeyAs } from "./keys";
@@ -76,8 +76,6 @@ export function keysRoute(
         return errorResponse("unauthenticated", undefined, {}, { "www-authenticate": 'Bearer realm="core-platform"' });
       }
       if (!originAllowed(internals.authz, request)) return errorResponse("forbidden_origin");
-      const changed = orgChanged(identity, request);
-      if (changed) return changed;
       if (!identity.orgId) return errorResponse("not_found");
       const access = createAccess(internals.authz, identity, {});
       try {
@@ -155,7 +153,7 @@ const rotatedKeySchema = createdKeySchema.extend({ old: keySummarySchema }).meta
 const idParams = z.object({ id: z.uuid() });
 const keyParams = z.object({ id: z.uuid(), keyId: z.uuid() });
 const READ_ERRORS: ErrorCode[] = ["not_found"];
-const CHANGE_ERRORS: ErrorCode[] = ["not_found", "invalid", "forbidden_origin", "org_changed"];
+const CHANGE_ERRORS: ErrorCode[] = ["not_found", "invalid", "forbidden_origin"];
 
 export function registerRoutes(internals: KeysInternals) {
   const route = (method: string, path: string, api: RouteApi, handler: (input: Context) => Promise<Response>) =>

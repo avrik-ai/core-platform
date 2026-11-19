@@ -152,6 +152,7 @@ export type CloudSetupScreenProps = {
 export function CommandPalette(props: {
     items: PaletteItem[];
     orgSlug: string;
+    orgBase?: string;
     apiBase?: string;
     targets?: Targets;
 }): JSX.Element;
@@ -160,14 +161,18 @@ export function CommandPalette(props: {
 export function ConsoleContextProvider(props: {
     orgId: string;
     orgName?: string;
+    orgMode?: "single" | "multi";
     appId: string | null;
     lastAppId: string | null;
+    lastOrgId?: string | null;
     apiBase?: string;
+    authBase?: string;
     children: ReactNode;
 }): JSX.Element;
 
 // @public (undocumented)
 export type ConsoleContextValue = {
+    orgMode: "single" | "multi";
     orgId: string | null;
     orgName: string | null;
     appId: string | null;
@@ -210,7 +215,9 @@ export type ConsoleSidebarProps = {
         id: string;
         slug: string;
         name: string;
+        base: string;
     };
+    orgMode?: "single" | "multi";
     app: {
         id: string;
         slug: string;
@@ -236,9 +243,7 @@ export type ConsoleSidebarProps = {
         label: string;
         href: string;
     }[];
-    canCreateOrgs: boolean;
     switchers?: {
-        org: ReactNode;
         app: ReactNode;
     };
     apiBase?: string;
@@ -638,6 +643,9 @@ export type ServiceAccountsScreenProps = {
     };
 };
 
+// @public (undocumented)
+export function SetupScreen(): JSX.Element;
+
 // @public
 export function SignInScreen(props: SignInScreenProps): JSX.Element;
 
@@ -665,14 +673,6 @@ export function StageBadge(input: {
 }): JSX.Element;
 
 // @public (undocumented)
-export function SwitchingOrg(props: {
-    orgId: string;
-    orgName: string;
-    returnTo: string;
-    authBasePath?: string;
-}): JSX.Element;
-
-// @public (undocumented)
 export function TeamsScreen(props?: DirectoryScreenProps): JSX.Element;
 
 // @public (undocumented)
@@ -687,6 +687,9 @@ export function useAccess(): AccessValue;
 
 // @public
 export function useConsoleContext(): ConsoleContextValue;
+
+// @public
+export function useConsoleFetch(): (input: string | URL, init?: RequestInit) => Promise<Response>;
 
 // @public (undocumented)
 export function useLicenseApi(apiBase?: string): {
@@ -721,7 +724,7 @@ export function VerifyEmailScreen(props: AuthScreenProps): JSX.Element;
 // types/platform/module/define-module.d.ts:72:5 - (ae-forgotten-export) The symbol "ModuleUpgrade" needs to be exported by the entry point index.d.ts
 // types/platform/module/define-module.d.ts:93:5 - (ae-forgotten-export) The symbol "CompiledModulePage" needs to be exported by the entry point index.d.ts
 // types/platform/module/define-module.d.ts:94:5 - (ae-forgotten-export) The symbol "CompiledAdminItem" needs to be exported by the entry point index.d.ts
-// types/platform/shell/command-palette.d.ts:16:5 - (ae-forgotten-export) The symbol "Targets" needs to be exported by the entry point index.d.ts
+// types/platform/shell/command-palette.d.ts:17:5 - (ae-forgotten-export) The symbol "Targets" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

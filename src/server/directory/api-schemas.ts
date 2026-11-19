@@ -403,6 +403,9 @@ export const orgViewSchema = z
       .nullable()
       .meta({ description: "The highest edition among the org's license keys." }),
     requiresSso: z.boolean(),
+    installation: z
+      .strictObject({ orgMode: z.enum(["single", "multi"]) })
+      .meta({ description: "Feature 013: a single-org installation never shows its org." }),
   })
   .meta({ id: "OrgView" });
 

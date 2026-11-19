@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * License and modules' client (feature 009, contracts/http.md), over the directory screens' client, so it sends
- * `x-core-platform-org` and handles `409 org-changed` like every console screen.
+ * License and modules' client (feature 009, contracts/http.md), over the directory screens' client, so it names the
+ * page's org with `x-core-platform-org` like every console screen (feature 013).
  */
 import { useDirectoryApi } from "../directory/api";
 

@@ -112,9 +112,9 @@ import { addTeamMembers, createTeam, getTeam, listTeams, removeTeam, removeTeamM
 type Directory = Parameters<typeof getInvitation>[0];
 
 /** A read with a current org: a denial is the same 404 as a missing record (constitution Principle II). */
-const READ: ErrorCode[] = ["not_found", "org_changed"];
+const READ: ErrorCode[] = ["not_found"];
 /** A change: also refused input, and a session's cross-site request. */
-const CHANGE: ErrorCode[] = ["not_found", "invalid", "forbidden_origin", "org_changed"];
+const CHANGE: ErrorCode[] = ["not_found", "invalid", "forbidden_origin"];
 /** A change to a record sent back with its `base`. */
 const EDIT: ErrorCode[] = [...CHANGE, "stale"];
 
@@ -993,7 +993,6 @@ function homeRoutes(internals: DirectoryInternals, directory: Directory) {
             "With a session or a personal token: the orgs you're an active member of, then any scheduled for deletion that you own. Every item, on one page.",
           auth: "session",
           responses: { 200: pageOf(myOrgSchema) },
-          errors: ["org_changed"],
         },
       },
       async ({ identity }) => json(wholeList(await myOrgs(identity, directory))),

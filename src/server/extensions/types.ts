@@ -26,7 +26,11 @@ export type ActionUse = "read" | "remove" | "change";
 export type ExtensionActionDeclaration = Omit<ActionDeclaration, "resourceType"> & {
   resourceType: "Org" | "App" | ("Org" | "App")[];
   use: ActionUse;
-  /** Built-in roles that include it, such as "security-admin" and "auditor". Org Owner and Org Admin always do. */
+  /**
+   * Built-in roles that include it, such as "security-admin" and "auditor". Org Owner and Org Admin always do. An
+   * org-level change (a `change` or `remove` action on settings that apply to the whole org) names no other role, so
+   * only Org Admin and Org Owner make it (feature 013, FR-019); `read` actions may name any.
+   */
   roles?: string[];
 };
 

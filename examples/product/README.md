@@ -22,7 +22,9 @@ This builds the console and backend images, then runs, in order, each after the 
 6. **console** on <http://localhost:3000> and **backend** on <http://localhost:8080>.
 
 Sign in as `admin@example.com` with the development password `core-platform-dev`, then open
-<http://localhost:3000/demo/demo-app/notes/notes>. Seed data is for development only.
+<http://localhost:3000/demo-app/notes/notes>. The starter is a single-org installation, the default, so addresses
+carry no org; set `directory.orgs.mode` to `"multi"` for `/{org}/…` addresses ([docs/directory.md](../../docs/directory.md)).
+Seed data is for development only.
 
 The backend accepts the console's short-lived tokens:
 

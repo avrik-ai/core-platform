@@ -19,6 +19,10 @@ process.env.AUTH_E2E_DATABASE_URL = server.toString();
 const viewport = { width: 1920, height: 947 };
 const app = "tests/auth-app";
 
+/** Feature 013: multi-org unless the run asks for single-org; workers read it from the environment too. */
+const orgMode = process.env.CORE_PLATFORM_ORG_MODE === "single" ? "single" : "multi";
+process.env.CORE_PLATFORM_ORG_MODE = orgMode;
+
 export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.ts",
@@ -46,6 +50,8 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 300_000,
     env: {
+      // Feature 013: these suites need several orgs; CORE_PLATFORM_ORG_MODE=single runs the single-org specs.
+      CORE_PLATFORM_ORG_MODE: orgMode,
       DATABASE_URL: server.toString(),
       CORE_PLATFORM_MAIL_FILE: mailFile,
       CORE_PLATFORM_BASE_URL: `http://localhost:${port}`,

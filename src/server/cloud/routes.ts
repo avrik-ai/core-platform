@@ -11,7 +11,7 @@ import { wholeList } from "../api/paging";
 import { authenticateRequest, unauthenticated } from "../auth/identity";
 import { createAccess, notFoundResponse } from "../authz/access";
 import type { AuthzRoute } from "../authz/internals";
-import { orgChanged, originAllowed, readJson, refusal } from "../authz/routes";
+import { originAllowed, readJson, refusal } from "../authz/routes";
 import { json, noContent, queryInt, queryValue } from "../directory/route-helpers";
 import { cloudAccess, usableCloudAccounts } from "./access";
 import {
@@ -90,8 +90,6 @@ function cloudRoute(
       if (!identity) return unauthenticated();
       if (!originAllowed(internals.authz, request)) return errorResponse("forbidden_origin");
       // The console's second-tab guard (feature 007, research R5), as on every other platform screen's routes.
-      const changed = orgChanged(identity, request);
-      if (changed) return changed;
       if (!identity.orgId) return notFoundResponse();
       const url = new URL(request.url);
       let appId = url.searchParams.get("app") || null;

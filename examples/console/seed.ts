@@ -24,6 +24,7 @@ import { assignRoleAs } from "../../src/server/authz/admin";
 import { builtinId } from "../../src/server/authz/builtins";
 import type { CorePlatformAuthz } from "../../src/server/authz/create-authz";
 import { authzInternalsOf } from "../../src/server/authz/internals";
+import { resolveOrgMode } from "../../src/server/directory/org-mode";
 import type { AppModule, ModuleAuthorization } from "../../src/server/index";
 import { notebooks, noteRows } from "../modules/notes/db/schema";
 import { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE, LARGE_PERSON } from "./fixtures";
@@ -133,11 +134,16 @@ export async function seedExample(db: Db, setup: ExampleSetup, env: Record<strin
     }
   }
 
+  // Feature 013: a single-org installation has only the demo org; a multi-org one also gets "other" and "acme".
+  const multi = resolveOrgMode(undefined, env) === "multi";
+
   // A second org for the fixture member of another org.
   const [otherOrg] = await db.select().from(orgs).where(eq(orgs.slug, "other")).limit(1);
   const otherId = otherOrg?.id ?? newId();
-  if (!otherOrg) await db.insert(orgs).values({ id: otherId, name: "Other Org", slug: "other" });
-  await membership(db, otherId, ids.otherOrg);
+  if (multi) {
+    if (!otherOrg) await db.insert(orgs).values({ id: otherId, name: "Other Org", slug: "other" });
+    await membership(db, otherId, ids.otherOrg);
+  }
 
   const assign = async (orgId: string, userId: string, roleKey: string, appId: string | null = null) => {
     const roleId = builtinId("role", roleKey);
@@ -162,29 +168,31 @@ export async function seedExample(db: Db, setup: ExampleSetup, env: Record<strin
   await assign(DEMO.orgId, ids.userAdmin, "platform:user-admin");
   await assign(DEMO.orgId, ids.appAdminInSales, "platform:app-admin", appIds.sales as string);
   await assign(DEMO.orgId, ids.otherOrg, "notes:viewer", appIds.sales as string);
-  await assign(otherId, ids.otherOrg, "platform:org-owner");
+  if (multi) await assign(otherId, ids.otherOrg, "platform:org-owner");
 
   // Feature 009 (research R15): an org with a billing grant for Reports, so License and modules has a subscription
   // source to show. 007's "on but not entitled" case stays in demo.
-  const [acmeOrg] = await db.select().from(orgs).where(eq(orgs.slug, "acme")).limit(1);
-  const acmeId = acmeOrg?.id ?? newId();
-  if (!acmeOrg) await db.insert(orgs).values({ id: acmeId, name: "Acme", slug: "acme" });
-  await membership(db, acmeId, admin);
-  await assign(acmeId, admin, "platform:org-owner");
-  if (paid.includes("reports")) {
-    const [granted] = await db
-      .select({ id: entitlements.id })
-      .from(entitlements)
-      .where(and(eq(entitlements.orgId, acmeId), eq(entitlements.moduleId, "reports")))
-      .limit(1);
-    if (!granted) {
-      await db.insert(entitlements).values({
-        id: newId(),
-        orgId: acmeId,
-        moduleId: "reports",
-        limits: { seats: 5 },
-        expiresAt: new Date(Date.now() + 365 * 86_400_000),
-      });
+  if (multi) {
+    const [acmeOrg] = await db.select().from(orgs).where(eq(orgs.slug, "acme")).limit(1);
+    const acmeId = acmeOrg?.id ?? newId();
+    if (!acmeOrg) await db.insert(orgs).values({ id: acmeId, name: "Acme", slug: "acme" });
+    await membership(db, acmeId, admin);
+    await assign(acmeId, admin, "platform:org-owner");
+    if (paid.includes("reports")) {
+      const [granted] = await db
+        .select({ id: entitlements.id })
+        .from(entitlements)
+        .where(and(eq(entitlements.orgId, acmeId), eq(entitlements.moduleId, "reports")))
+        .limit(1);
+      if (!granted) {
+        await db.insert(entitlements).values({
+          id: newId(),
+          orgId: acmeId,
+          moduleId: "reports",
+          limits: { seats: 5 },
+          expiresAt: new Date(Date.now() + 365 * 86_400_000),
+        });
+      }
     }
   }
 

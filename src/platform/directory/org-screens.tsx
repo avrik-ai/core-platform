@@ -1,10 +1,5 @@
 "use client";
 
-/**
- * The org's settings and lifecycle screens (005 US6; FR-021, FR-022, FR-022a to FR-022c): General settings with a logo,
- * a danger zone to hand over ownership or delete the org, creating an org, and the page where Org Owners review or
- * cancel a scheduled deletion. They follow the template's account settings layout.
- */
 import { type FormEvent, useEffect, useState } from "react";
 
 import {
@@ -36,6 +31,12 @@ import {
 } from "../../ui/index";
 import { useAccess } from "../authz/access-provider";
 import { useLoad } from "../authz/api";
+/**
+ * The org's settings and lifecycle screens (005 US6; FR-021, FR-022, FR-022a to FR-022c): General settings with a logo,
+ * a danger zone to hand over ownership or delete the org, creating an org, and the page where Org Owners review or
+ * cancel a scheduled deletion. They follow the template's account settings layout.
+ */
+import { useConsoleContext } from "../shell/console-context";
 import { type DirectoryScreenProps, messagesOf, query, useDirectoryApi } from "./api";
 import { slugFrom } from "./apps-screen";
 import { LoadError, Loading, Problems } from "./parts";
@@ -170,6 +171,8 @@ function OwnershipDialog(props: { open: boolean; onOpenChange: (open: boolean) =
 export function OrgSettingsScreen(props: DirectoryScreenProps & { customization?: boolean } = {}) {
   const api = useDirectoryApi(props.apiBase);
   const { can } = useAccess();
+  // A single-org installation's one org isn't deleted from the console (feature 013, FR-009).
+  const deletable = useConsoleContext().orgMode !== "single" && can("platform:org:delete");
   const settings = useLoad(() => api<OrgSettings>("/org/settings"), []);
   const [current, setCurrent] = useState<OrgSettings | null>(null);
   const shown = current ?? settings.data ?? null;
@@ -401,7 +404,7 @@ export function OrgSettingsScreen(props: DirectoryScreenProps & { customization?
         </CardContent>
       </Card>
 
-      {can("platform:org:delete") || can("platform:role:grant-any") ? (
+      {deletable || can("platform:role:grant-any") ? (
         <Card className="border-destructive/40">
           <CardHeader>
             <CardTitle>Danger zone</CardTitle>
@@ -416,7 +419,7 @@ export function OrgSettingsScreen(props: DirectoryScreenProps & { customization?
                 </Button>
               </div>
             ) : null}
-            {can("platform:org:delete") ? (
+            {deletable ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm">
                   Delete the organization. Members lose access at once; Org Owners can cancel within 30 days.

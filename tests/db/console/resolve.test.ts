@@ -64,17 +64,26 @@ describe("resolveFor", () => {
     expect((await resolveAs(setup, member.person, `/${removed.slug}`)).outcome).toBe("not-found");
   });
 
-  it("asks to switch org when the address names another of the person's orgs", async () => {
+  it("renders the org the address names, another of the person's orgs, with no switch step (feature 013)", async () => {
     const { org, member } = await world();
     const second = await make.org({ name: "Second" });
     await make.orgMember(second.id, member.userId, { status: "active" });
     const result = await resolveAs(setup, member.person, `/${second.slug}/settings/profile`);
-    expect(result).toMatchObject({
-      outcome: "switch-org",
-      org: { id: second.id },
-      returnTo: `/${second.slug}/settings/profile`,
-    });
+    expect(result).toMatchObject({ outcome: "allowed", shell: { org: { id: second.id, base: `/${second.slug}` } } });
     expect(org.id).not.toBe(second.id);
+    // The session's last-used org is still the first one: rendering a page changes nothing (the shell records it).
+    expect(await resolveAs(setup, member.person, "/")).toEqual({ outcome: "redirect", to: `/${org.slug}` });
+  });
+
+  it("is not found for an org the person isn't in, the same as one that doesn't exist", async () => {
+    const { member } = await world();
+    const elsewhere = await make.org({ name: "Elsewhere" });
+    expect(await resolveAs(setup, member.person, `/${elsewhere.slug}/settings/profile`)).toMatchObject({
+      outcome: "not-found",
+    });
+    expect(await resolveAs(setup, member.person, "/no-such-org/settings/profile")).toMatchObject({
+      outcome: "not-found",
+    });
   });
 
   it("is not found for an App the person can't reach, and a module the console doesn't have", async () => {

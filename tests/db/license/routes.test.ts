@@ -48,8 +48,13 @@ describe("license routes (contracts/http.md)", () => {
     for (const route of CONTRACT) expect(registered.has(route), route).toBe(true);
   });
 
-  it("answers 404 with no-store to an Org Admin, who lacks platform:license:manage, on every route", async () => {
-    const { member, call } = await person("platform:org-admin");
+  it("answers an Org Admin, who manages the license since feature 013", async () => {
+    const { call } = await person("platform:org-admin");
+    expect((await call("GET", "/license")).status).toBe(200);
+  });
+
+  it("answers 404 with no-store to a Security Admin, who lacks platform:license:manage, on every route", async () => {
+    const { member, call } = await person("platform:security-admin");
     for (const route of CONTRACT) {
       const [method = "GET"] = route.split(" ");
       const response = await call(method, pathOf(route, member.userId), method === "PUT" ? { key: "x" } : undefined);
@@ -58,18 +63,19 @@ describe("license routes (contracts/http.md)", () => {
     }
   });
 
-  it("refuses a cross-site request that carries a session cookie, and a stale org with 409 org_changed", async () => {
+  it("refuses a cross-site request that carries a session cookie, and an org the caller can't enter", async () => {
     const { member, call } = await person("platform:org-owner");
     for (const route of CONTRACT.filter((item) => !item.startsWith("GET"))) {
       const [method = "PUT"] = route.split(" ");
       const evil = await call(method, pathOf(route, member.userId), {}, { origin: "https://evil.example" });
       expect(evil.status, route).toBe(403);
     }
-    const changed = await call("GET", "/license", undefined, {
+    // Feature 013: a request naming an org the caller can't enter acts in no org.
+    const elsewhere = await call("GET", "/license", undefined, {
       "x-core-platform-org": "00000000-0000-7000-8000-000000000000",
     });
-    expect(changed.status).toBe(409);
-    expect((await changed.json()).error).toBe("org_changed");
+    expect(elsewhere.status).toBe(404);
+    expect((await elsewhere.json()).error).toBe("not_found");
   });
 
   it("answers with no-store and writes each mutating route's audit action", async () => {

@@ -3,7 +3,7 @@
  * data-model.md). The rate table holds only the current minute per key; refusals are counted per hour (research R6).
  */
 import { sql } from "drizzle-orm";
-import { boolean, check, integer, primaryKey, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, integer, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import { apiKeys } from "./access";
 import { corePlatform, updatedAt } from "./columns";
@@ -40,10 +40,14 @@ export const installationSettings = corePlatform.table(
     id: boolean("id").primaryKey().default(true),
     /** Retention for installation-level audit records, in days; NULL means forever (FR-022). */
     auditRetentionDays: integer("audit_retention_days"),
+    /** Feature 013: the mode a console last started in, for the operator CLI. NULL until one has started. */
+    orgMode: text("org_mode"),
+    orgModeRecordedAt: timestamp("org_mode_recorded_at", { withTimezone: true }),
     updatedAt: updatedAt(),
   },
   (t) => [
     check("installation_settings_single_row", sql`${t.id}`),
+    check("installation_settings_org_mode_allowed", sql`${t.orgMode} is null or ${t.orgMode} in ('single', 'multi')`),
     check(
       "installation_settings_audit_retention_days_allowed",
       sql`${t.auditRetentionDays} is null or ${t.auditRetentionDays} in (${sql.raw(AUDIT_RETENTION_DAYS.join(", "))})`,
