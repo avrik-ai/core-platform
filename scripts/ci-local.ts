@@ -566,11 +566,15 @@ async function main() {
   }
 
   const failed = results.filter((result) => !result.passed);
-  console.log(`\n${results.length - failed.length} of ${results.length} jobs passed. Logs: ${logs}`);
-  if (failed.length > 0) {
-    console.error(`Failed: ${failed.map((result) => result.job).join(", ")}`);
-    process.exit(1);
+  if (failed.length === 0) {
+    // Nothing to look into, so the logs go too; a failed run keeps them.
+    rmSync(logs, { recursive: true, force: true });
+    console.log(`\n${results.length} of ${results.length} jobs passed.`);
+    return;
   }
+  console.log(`\n${results.length - failed.length} of ${results.length} jobs passed. Logs: ${logs}`);
+  console.error(`Failed: ${failed.map((result) => result.job).join(", ")}`);
+  process.exit(1);
 }
 
 if (import.meta.main) await main();
