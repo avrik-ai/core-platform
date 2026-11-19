@@ -87,6 +87,8 @@ export type AuthzDefinition = {
   resourceTypesByCedar: Map<string, DefinedResourceType>;
   /** Feature 012: the condition kinds extensions register, by kind. */
   ruleKinds: Map<string, RuleKind>;
+  /** Feature 012: the licensed feature of each kind's extension, for kinds whose extension has one. */
+  ruleKindFeatures: Map<string, string>;
   /** Feature 012: extensions' licensed features, by feature id, such as "enterprise". */
   features: Map<string, { extension: string; version: string }>;
   /** Cedar's JSON schema form. */
@@ -152,6 +154,7 @@ export function buildDefinition(
     events: new Map(),
     resourceTypesByCedar: new Map(),
     ruleKinds: new Map(),
+    ruleKindFeatures: new Map(),
     features: new Map(),
     schema: {},
   };
@@ -170,6 +173,7 @@ export function buildDefinition(
         throw new ExtensionDeclarationError(extension.id, `the rule kind "${kind.kind}" is declared twice`);
       }
       definition.ruleKinds.set(kind.kind, kind);
+      if (extension.feature) definition.ruleKindFeatures.set(kind.kind, extension.feature);
     }
   }
   for (const declaration of declarations) {

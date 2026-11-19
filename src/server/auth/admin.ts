@@ -48,7 +48,9 @@ export type AdminErrorCode =
   | "keys-disabled"
   | "seat-limit"
   | "app-limit"
-  | "module-read-only";
+  | "module-read-only"
+  // Feature 012: adding conditions of an extension's rule kind without its license for changes.
+  | "module-not-entitled";
 
 /** A refused admin action. "not-found" is also the answer for another org's record (constitution Principle II). */
 export class CorePlatformAdminError extends Error {

@@ -117,6 +117,7 @@ export function refusal(error: unknown): Response {
       return errorResponse("limit", error.message, { code: error.code });
     case "keys-disabled":
     case "module-read-only":
+    case "module-not-entitled":
       return errorResponse("managed", error.message, { code: error.code });
     default:
       return errorResponse("invalid", error.message, { problems: [error.message] });

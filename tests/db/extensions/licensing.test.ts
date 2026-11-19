@@ -2,16 +2,19 @@
  * Licensing an extension's feature (feature 012, US5, task T050, FR-010, FR-026, research R10): the feature is a
  * module_registry row of kind `extension`; without a license its `read` and `remove` actions work and `change` is
  * refused; an active license allows all three; past grace only `change` is refused again; and the Admin items take the
- * platform's groups. Sign-in and compiled rules don't go through these actions, so the license never stops them.
+ * platform's groups. Sign-in and compiled rules don't go through these actions, so the license never stops them. The
+ * extension's rule kinds are licensed too: without the license for changes, a permission set can keep or remove their
+ * conditions but not add or change one, in a save or a rollback.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { defineModule } from "../../../src/platform/module/define-module.ts";
+import { rollbackPermissionSet, savePermissionSet } from "../../../src/server/authz/admin-sets.ts";
 import { buildRouteTable } from "../../../src/server/console/routes.ts";
 import { createProvisioningApi } from "../../../src/server/directory/provisioning.ts";
 import { testExtension } from "../../extensions/test-extension.ts";
 import { fakeModule } from "../../unit/console/helpers.ts";
-import { asUser, builtInRole, createTestAuthz, type TestAuthz, worlds } from "../authz/helpers.ts";
+import { asUser, builtInRole, createTestAuthz, demoRule, type TestAuthz, worlds } from "../authz/helpers.ts";
 import { migratedDatabase } from "../helpers.ts";
 
 const DAY = 86_400_000;
@@ -90,6 +93,55 @@ describe("an extension's licensed feature", () => {
       [org.id, user.id],
     );
     expect(member).toEqual({ managed_by: "testext:conn-1" });
+  });
+
+  describe("its rule kinds", () => {
+    const sandbox = { kind: "match", name: "environment", values: ["sandbox"] };
+    const production = { kind: "match", name: "environment", values: ["production"] };
+    async function owner() {
+      const { org, user } = await world();
+      await assign({ org: org.id, role: builtInRole("platform:org-owner"), user: user.id });
+      return { org, access: asUser(setup.authz, user, org.id) };
+    }
+    const draft = (conditions: Record<string, unknown>[], baseVersion: number | null, id?: string) => ({
+      ...(id ? { id } : {}),
+      kind: "role" as const,
+      name: "Sandbox projects",
+      rules: [demoRule({ conditions: conditions as never })],
+      baseVersion,
+    });
+
+    it("refuses their conditions without a license, and allows them with one", async () => {
+      const { org, access } = await owner();
+      await expect(savePermissionSet(access, draft([sandbox], null))).rejects.toMatchObject({
+        code: "module-not-entitled",
+        message: expect.stringContaining('"Attribute is" conditions need a license that includes test-enterprise'),
+      });
+      await grant(org.id, 100);
+      const saved = await savePermissionSet(access, draft([sandbox], null));
+      expect(saved.version.rules[0]?.conditions).toEqual([sandbox]);
+    });
+
+    it("keeps and removes conditions past grace, but doesn't add or change them, or roll back to them", async () => {
+      const { org, access } = await owner();
+      await grant(org.id, 100);
+      const first = await savePermissionSet(access, draft([sandbox, { kind: "owner" }], null));
+      await grant(org.id, -1);
+      const save = (conditions: Record<string, unknown>[], base: number) =>
+        savePermissionSet(access, draft(conditions, base, first.id));
+      // Saved again as it is, with a condition removed, and with conditions changed or added.
+      const same = await save([sandbox, { kind: "owner" }], 1);
+      const fewer = await save([{ kind: "owner" }], same.version.version);
+      await expect(save([production], fewer.version.version)).rejects.toMatchObject({ code: "module-read-only" });
+      await expect(save([{ kind: "owner" }, sandbox], fewer.version.version)).rejects.toMatchObject({
+        code: "module-read-only",
+      });
+      await expect(
+        rollbackPermissionSet(access, { id: first.id, toVersion: 1, baseVersion: fewer.version.version }),
+      ).rejects.toMatchObject({ code: "module-read-only" });
+      const none = await save([], fewer.version.version);
+      expect(none.version.rules[0]?.conditions).toEqual([]);
+    });
   });
 
   it("puts the extension's Admin items in the platform's groups", () => {

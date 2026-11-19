@@ -31,7 +31,16 @@ import { recordAdminChange } from "./audit";
 import { CompileError, compileRule } from "./compiler";
 import { validatePolicies } from "./engine";
 import { heldDenies, lockOrg, lockoutProblem, missingGrants } from "./grants";
-import { type GuardrailSettings, guardrailSchema, type PermissionRule, ruleSchema, rulesSchema } from "./rules";
+import { featureProblem } from "./loader";
+import {
+  type GuardrailSettings,
+  guardrailSchema,
+  type PermissionCondition,
+  type PermissionRule,
+  ruleSchema,
+  rulesSchema,
+} from "./rules";
+import type { AuthzDefinition } from "./schema";
 import { type AuthzBundle, indexBundle } from "./snapshot";
 import { type Change, diffRules, type Marker, markersFor, problemsFor, summarizeSet, warningsFor } from "./summaries";
 
@@ -584,6 +593,62 @@ type Prepared = {
   roleIds: string[];
 };
 
+/** A condition as text with its fields in order, so equal conditions compare equal. */
+function conditionKey(condition: PermissionCondition): string {
+  const sorted = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(sorted)
+      : value && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([key, item]) => [key, sorted(item)]),
+          )
+        : value;
+  return JSON.stringify(sorted(condition));
+}
+
+/**
+ * Feature 012 (FR-026): an extension's rule kinds are licensed with its feature. Without the license for changes, a
+ * save may keep a set's conditions or remove them, but not add one or change one, which counts as adding it. Returns
+ * the refusal for the first condition the draft adds without its license, or null.
+ */
+function conditionLicenseProblem(
+  definition: AuthzDefinition,
+  prepared: Prepared,
+): { code: "module-read-only" | "module-not-entitled"; message: string } | null {
+  const kept = new Map<string, number>();
+  for (const rule of prepared.currentRules ?? []) {
+    for (const condition of rule.conditions) {
+      const key = conditionKey(condition);
+      kept.set(key, (kept.get(key) ?? 0) + 1);
+    }
+  }
+  let snapshot: ReturnType<typeof indexBundle> | null = null;
+  for (const rule of prepared.draft.rules) {
+    for (const condition of rule.conditions) {
+      const key = conditionKey(condition);
+      const left = kept.get(key) ?? 0;
+      if (left > 0) {
+        kept.set(key, left - 1);
+        continue;
+      }
+      const feature = definition.ruleKindFeatures.get(condition.kind);
+      if (!feature) continue;
+      snapshot ??= indexBundle(prepared.bundle);
+      const problem = featureProblem(snapshot, feature, "change");
+      if (problem === "module-read-only" || problem === "module-not-entitled") {
+        const label = definition.ruleKinds.get(condition.kind)?.label ?? condition.kind;
+        return {
+          code: problem,
+          message: `"${label}" conditions need a license that includes ${feature}. You can remove conditions, but not add or change them.`,
+        };
+      }
+    }
+  }
+  return null;
+}
+
 /** Validates and compiles a draft against the org's current data, collecting every problem in plain words. */
 async function prepare(
   actor: AdminActor,
@@ -776,6 +841,8 @@ export async function previewPermissionSetAs(
   const { draft, bundle } = prepared;
   const problems = [...prepared.problems];
   if (problems.length === 0) {
+    const license = conditionLicenseProblem(actor.internals.definition, prepared);
+    if (license) problems.push(license.message);
     problems.push(...(await grantProblems(actor, prepared, db)).problems);
     const lockout = lockoutProblem(bundleAfter(prepared));
     if (lockout) problems.push(lockout);
@@ -898,6 +965,8 @@ export async function savePermissionSetAs(
     }
     if (prepared.problems.length > 0)
       throw new CorePlatformAdminError("invalid", prepared.problems[0] as string, { problems: prepared.problems });
+    const license = conditionLicenseProblem(actor.internals.definition, prepared);
+    if (license) throw new CorePlatformAdminError(license.code, license.message);
     const grants = await grantProblems(actor, prepared, db);
     if (grants.missing.length > 0)
       throw new CorePlatformAdminError("escalation", grants.problems[0] as string, { missing: grants.missing });
@@ -946,6 +1015,8 @@ export async function rollbackPermissionSetAs(
     }
     if (prepared.problems.length > 0)
       throw new CorePlatformAdminError("invalid", prepared.problems[0] as string, { problems: prepared.problems });
+    const license = conditionLicenseProblem(actor.internals.definition, prepared);
+    if (license) throw new CorePlatformAdminError(license.code, license.message);
     const grants = await grantProblems(actor, prepared, db);
     if (grants.missing.length > 0)
       throw new CorePlatformAdminError("escalation", grants.problems[0] as string, { missing: grants.missing });
