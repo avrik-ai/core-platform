@@ -21,6 +21,7 @@
     "./ui/styles.css": "./src/ui/styles/globals.css",
     "./platform": "./src/platform/index.ts",
     "./server": "./src/server/index.ts",
+    "./extensions": "./src/extensions/index.ts",
     "./db": "./src/db/index.ts",
     "./api": "./src/api/index.ts",
     "./package.json": "./package.json"

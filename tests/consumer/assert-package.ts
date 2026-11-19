@@ -17,7 +17,16 @@ const FORBIDDEN_PATHS = [
   // The examples, including the product starter (feature 008), are copied, never installed.
   /^package\/examples\//,
 ];
-const ALLOWED_EXPORTS = ["./ui", "./ui/styles.css", "./platform", "./server", "./db", "./api", "./package.json"];
+const ALLOWED_EXPORTS = [
+  "./ui",
+  "./ui/styles.css",
+  "./platform",
+  "./server",
+  "./extensions",
+  "./db",
+  "./api",
+  "./package.json",
+];
 
 export function assertTarball(tarball: string) {
   const files = execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" }).trim().split("\n");

@@ -1,0 +1,25 @@
+/**
+ * `@avrik/core-platform/extensions`: the extension API without the console (feature 012,
+ * specs/012-editions-extension-points/contracts/extensions.md). `defineExtension` and `extensionServices` are here for
+ * an extension's one-off commands, such as its migrate command, which build services with no console and are bundled
+ * on their own: this entry reaches no React, Next.js or screens. `./server` exports the same, beside the console.
+ */
+import "server-only";
+
+export {
+  type ProvisioningApi,
+  type ProvisioningAudit,
+  ProvisioningError,
+} from "../server/directory/provisioning";
+export type { ExtensionCertificate } from "../server/extensions/certificate";
+export { defineExtension } from "../server/extensions/define-extension";
+export { ExtensionDeclarationError, ExtensionServiceError, SecretUnreadableError } from "../server/extensions/errors";
+export { extensionServices } from "../server/extensions/services";
+export type {
+  Extension,
+  ExtensionActionDeclaration,
+  ExtensionActor,
+  ExtensionAuthorization,
+  ExtensionDeclaration,
+  ExtensionServices,
+} from "../server/extensions/types";
