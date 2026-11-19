@@ -189,15 +189,15 @@ export class SecretUnreadableError extends Error {
 //
 // types/server/extensions/certificate.d.ts:20:5 - (ae-forgotten-export) The symbol "ExtensionNamespace" needs to be exported by the entry point index.d.ts
 // types/server/extensions/types.d.ts:24:5 - (ae-forgotten-export) The symbol "ActionUse" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:177:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:179:5 - (ae-forgotten-export) The symbol "CorePlatformAuthz" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:190:9 - (ae-forgotten-export) The symbol "SignInRequirement" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:271:9 - (ae-forgotten-export) The symbol "SignInProvider" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:273:5 - (ae-forgotten-export) The symbol "ProvisioningContribution" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:274:5 - (ae-forgotten-export) The symbol "RuleKind" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:275:5 - (ae-forgotten-export) The symbol "ExtensionAdminItem" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:276:5 - (ae-forgotten-export) The symbol "ExtensionDashboard" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:277:5 - (ae-forgotten-export) The symbol "AuthParts" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:186:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:188:5 - (ae-forgotten-export) The symbol "CorePlatformAuthz" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:199:9 - (ae-forgotten-export) The symbol "SignInRequirement" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:280:9 - (ae-forgotten-export) The symbol "SignInProvider" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:282:5 - (ae-forgotten-export) The symbol "ProvisioningContribution" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:283:5 - (ae-forgotten-export) The symbol "RuleKind" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:284:5 - (ae-forgotten-export) The symbol "ExtensionAdminItem" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:285:5 - (ae-forgotten-export) The symbol "ExtensionDashboard" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:286:5 - (ae-forgotten-export) The symbol "AuthParts" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

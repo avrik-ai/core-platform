@@ -13,6 +13,20 @@ import type { Extension, ExtensionDeclaration } from "./types";
 export const EXTENSION_ID = /^[a-z][a-z0-9-]{1,30}$/;
 const PLATFORM_ACTION = /^platform:[a-z0-9-]+:[a-z0-9-]+$/;
 const PROVIDER_ID = /^[a-z0-9-]{1,63}$/;
+/** Paths whose limits core-platform and Better Auth set, which a provider's rate limits can't change. */
+const LIMITED_BY_CORE = [
+  "/sign-in",
+  "/sign-up",
+  "/change-password",
+  "/change-email",
+  "/request-password-reset",
+  "/send-verification-email",
+  "/forget-password",
+  "/reset-password",
+  "/verify-email",
+  "/email-otp",
+];
+const RATE_LIMIT_PATH = /^\/[A-Za-z0-9_./:-]+(\/\*)?$/;
 const RULE_KIND = /^[a-z][a-zA-Z0-9-]{0,62}$/;
 const PATH = /^[a-z0-9-]{1,63}$/;
 const USES = new Set(["read", "remove", "change"]);
@@ -59,6 +73,17 @@ export function defineExtension(declaration: ExtensionDeclaration): Extension {
   const providers = declaration.signIn?.providers ?? [];
   for (const provider of providers) {
     if (!PROVIDER_ID.test(provider.id)) refuse(`sign-in provider "${provider.id}" must match ^[a-z0-9-]{1,63}$`);
+    for (const [path, rule] of Object.entries(provider.rateLimits ?? {})) {
+      if (!RATE_LIMIT_PATH.test(path) || LIMITED_BY_CORE.some((prefix) => path.startsWith(prefix))) {
+        refuse(`sign-in provider "${provider.id}" can't set the rate limit of "${path}"`);
+      }
+      if (
+        rule !== false &&
+        !(Number.isInteger(rule.window) && rule.window > 0 && Number.isInteger(rule.max) && rule.max > 0)
+      ) {
+        refuse(`sign-in provider "${provider.id}": the rate limit of "${path}" needs a whole window and max above 0`);
+      }
+    }
     for (const plugin of provider.plugins ?? []) {
       for (const [model, table] of Object.entries(plugin.schema ?? {})) {
         if (CORE_MODELS.has(model) && Object.keys(table.fields ?? {}).length > 0) {

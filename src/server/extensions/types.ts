@@ -71,6 +71,12 @@ export type SignInProvider = {
   providerUrlFor?: (orgId: string) => Promise<string | null>;
   /** Callback addresses and the provider's own routes. */
   apiRoutes?: AuthParts["apiRoutes"];
+  /**
+   * Better Auth's rate limits for the provider's own paths under /api/auth, such as `/acme/v2/*`, as Better Auth's
+   * `customRules`: a limit per client address and path, or `false` where the provider limits requests itself. Paths
+   * core-platform limits (sign-in, sign-up, password and email changes, resets and verification) are refused.
+   */
+  rateLimits?: Record<string, { window: number; max: number } | false>;
 };
 
 /** A field the permission builder shows for a condition, as data (research R7). */

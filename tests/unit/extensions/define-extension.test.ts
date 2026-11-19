@@ -124,6 +124,23 @@ describe("defineExtension", () => {
       'extension "acme": sign-in provider "acme-sso": plugin "acme-plugin" adds the field "acmeTenant" to the core model "session"',
     );
   });
+
+  it("takes a provider's rate limits for its own paths, and refuses them for core's", () => {
+    const provider = (rateLimits: Record<string, { window: number; max: number } | false>) => ({
+      signIn: { providers: [{ id: "acme-sso", satisfies: async () => false, rateLimits }] },
+    });
+    expect(() =>
+      defineExtension(base(provider({ "/acme/v2/*": false, "/acme/token": { window: 60, max: 10 } }))),
+    ).not.toThrow();
+    for (const path of ["/sign-in/email", "/sign-up/*", "/reset-password", "/verify-email", "*", "acme"]) {
+      expect(() => defineExtension(base(provider({ [path]: false }))), path).toThrow(
+        `sign-in provider "acme-sso" can't set the rate limit of "${path}"`,
+      );
+    }
+    expect(() => defineExtension(base(provider({ "/acme/v2/*": { window: 0, max: 10 } })))).toThrow(
+      "needs a whole window and max above 0",
+    );
+  });
 });
 
 describe("checkExtensions", () => {

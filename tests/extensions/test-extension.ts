@@ -92,6 +92,10 @@ export const ownerKind: RuleKind<Owner> = {
 
 export const TEST_PROVIDER = "test-sso";
 export const TEST_SIGN_IN_PATH = "/sign-in/test-sso";
+/** Better Auth limits this path to 2 requests a minute for the test provider. */
+export const TEST_LIMITED_PATH = "/test-sso/limited";
+/** The test provider turns Better Auth's limit off for this path. */
+export const TEST_UNLIMITED_PATH = "/test-sso/unlimited";
 
 type EndpointContext = {
   body: { email: string; callbackURL?: string };
@@ -128,6 +132,9 @@ const testSsoPlugin = {
         return ctx.json({ url: ctx.body.callbackURL?.startsWith("/") ? ctx.body.callbackURL : "/" });
       },
     ),
+    // Two paths for the provider's rate limits: one it limits through Better Auth, one it leaves unlimited.
+    testSsoLimited: createAuthEndpoint(TEST_LIMITED_PATH, { method: "GET" }, async (ctx) => ctx.json({ ok: true })),
+    testSsoUnlimited: createAuthEndpoint(TEST_UNLIMITED_PATH, { method: "GET" }, async (ctx) => ctx.json({ ok: true })),
   },
 };
 
@@ -140,6 +147,7 @@ export const testProvider: SignInProvider = {
   id: TEST_PROVIDER,
   option: { label: "Sign in with test SSO", asks: "email", path: TEST_SIGN_IN_PATH },
   plugins: [testSsoPlugin as never],
+  rateLimits: { [TEST_LIMITED_PATH]: { window: 60, max: 2 }, [TEST_UNLIMITED_PATH]: false },
   sessionCreate: async (_session, context) => {
     if (!signedInThroughTest(context)) return undefined;
     if (testProviderFaults.failNext) {

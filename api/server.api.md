@@ -2449,6 +2449,10 @@ export type SignInProvider = {
     }) => Promise<boolean>;
     providerUrlFor?: (orgId: string) => Promise<string | null>;
     apiRoutes?: AuthParts["apiRoutes"];
+    rateLimits?: Record<string, {
+        window: number;
+        max: number;
+    } | false>;
 };
 
 // @public
