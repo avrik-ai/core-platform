@@ -28,6 +28,8 @@ import type { Extension, ExtensionActor, ExtensionServices, SignInProvider } fro
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 
 const PURPOSE = /^[a-z0-9-]{1,63}$/;
+/** Better Auth's base path, where `auth.handler` answers. */
+const AUTH_BASE_PATH = "/api/auth/";
 const SECRET_VERSION = "v1";
 /** Fresh sessions a first sign-in may set the org of: the one that just signed in, created moments before. */
 const JOIN_SESSION_WINDOW_MS = 5 * 60_000;
@@ -35,6 +37,8 @@ const JOIN_SESSION_WINDOW_MS = 5 * 60_000;
 type ServiceContext = {
   db: CorePlatformDatabase;
   authz: CorePlatformAuthz | null;
+  /** The console's Better Auth handler; none in one-off commands. */
+  authHandler?: (request: Request) => Promise<Response>;
   secret: string;
   extension: Extension;
   /** Every extension's sign-in providers, which decide whether a session meets a requirement. */
@@ -70,6 +74,16 @@ function secretKey(secret: string, extension: Extension, purpose: string): Buffe
   return Buffer.from(hkdfSync("sha256", secret, "core-platform:extension-secrets", `${extension.id}:${purpose}`, 32));
 }
 
+/** `auth.handler`: the console's handler, for requests under Better Auth's base path only. */
+function authHandler(extension: Extension, handle: (request: Request) => Promise<Response>) {
+  return (request: Request) => {
+    if (!new URL(request.url).pathname.startsWith(AUTH_BASE_PATH)) {
+      throw new ExtensionServiceError(extension.id, "auth.handler answers only requests under /api/auth");
+    }
+    return handle(request);
+  };
+}
+
 export function createExtensionServices(context: ServiceContext): ExtensionServices {
   const { db, extension } = context;
   const own = new Set(extension.signIn.providers.map((provider) => provider.id));
@@ -82,6 +96,7 @@ export function createExtensionServices(context: ServiceContext): ExtensionServi
   return {
     db,
     authz: context.authz,
+    auth: context.authHandler ? { handler: authHandler(extension, context.authHandler) } : null,
     requirements: {
       list: (orgId) => listRequirements(db, orgId),
       async set(actor, input) {
@@ -224,7 +239,7 @@ export function connectExtensions(
 
 /**
  * The services each extension gets, for one-off commands with no console, such as an extension's migrate command. It
- * calls each extension's `connect` as a console would. `authz` is null, since there are no requests to authorize.
+ * calls each extension's `connect` as a console would. `authz` and `auth` are null, since there are no requests.
  */
 export function extensionServices(options: {
   database: CorePlatformDatabase;

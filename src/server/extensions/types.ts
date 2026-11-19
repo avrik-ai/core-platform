@@ -163,6 +163,12 @@ export type ExtensionServices = {
   db: CorePlatformDatabase;
   /** For `authorizeRequest` in routes. Null in one-off commands, which have no console. */
   authz: CorePlatformAuthz | null;
+  /**
+   * The console's Better Auth handler, for an extension route that serves a plugin's endpoints at another address, such
+   * as SCIM under /api/core-platform/v1. It answers requests under /api/auth only, as if they had been sent there:
+   * hooks and rate limits apply. Null in one-off commands.
+   */
+  auth: { handler(request: Request): Promise<Response> } | null;
   requirements: {
     /** The org's sign-in requirements, by domain. */
     list(orgId: string): Promise<SignInRequirement[]>;

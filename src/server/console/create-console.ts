@@ -255,6 +255,8 @@ export function createConsole(options: ConsoleOptions): Console {
   connectExtensions({
     db: options.database,
     authz,
+    // Better Auth answers every method with the one handler.
+    authHandler: (request) => auth.handler.GET(request),
     secret: options.auth.secret,
     extensions,
     provisioning: (extension) => {
