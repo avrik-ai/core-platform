@@ -169,6 +169,12 @@ export async function ownerWithMember(page: Page, prefix: string) {
   );
   const app = await createApp(org, "Sales");
   await assignRole(org, ownerEmail, "platform:org-owner");
+  // The test extension's rule kinds are licensed with its feature (feature 012), so adding conditions needs it.
+  await sql(
+    `insert into core_platform.entitlements (id, org_id, module_id, expires_at, grace_days, read_only_days)
+     values (gen_random_uuid(), $1, 'test-enterprise', now() + interval '365 days', 0, 30)`,
+    [org],
+  );
   await chooseOrg(page, orgName);
   return { org, app, orgName, ownerEmail, memberEmail };
 }
