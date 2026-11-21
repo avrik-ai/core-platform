@@ -32,8 +32,10 @@ export function ThemeToggle(props: { save?: boolean }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="Theme">
-          <SunIcon className="dark:hidden" />
-          <MoonIcon className="hidden dark:block" />
+          <span className="relative size-4">
+            <SunIcon className="absolute inset-0 dark:hidden" />
+            <MoonIcon className="absolute inset-0 hidden dark:block" />
+          </span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

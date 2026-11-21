@@ -15,8 +15,16 @@ export function ConsoleHeader(props: { breadcrumbs?: ReactNode; palette?: ReactN
           {props.breadcrumbs}
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {props.palette}
-          {props.actions}
+          {props.palette ? (
+            <div key="palette" className="contents">
+              {props.palette}
+            </div>
+          ) : null}
+          {props.actions ? (
+            <div key="actions" className="contents">
+              {props.actions}
+            </div>
+          ) : null}
         </div>
       </div>
     </header>
