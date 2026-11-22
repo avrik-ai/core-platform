@@ -2,7 +2,8 @@
 
     authorizer = Authorizer(base_url="https://console.example.com", credential=os.environ["CORE_PLATFORM_BACKEND_KEY"],
                             spool_dir="/var/lib/compliance/authz-spool")
-    decision = authorizer.check(claims, "compliance:policy:update", Resource(type="compliance::Policy", id=pid, app_id=app))
+    policy = Resource(type="compliance::Policy", id=pid, app_id=app)
+    decision = authorizer.check(claims, "compliance:policy:update", policy)
     if not decision.allowed:
         ...  # answer 404, the same as a missing resource
 

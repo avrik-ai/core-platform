@@ -38,7 +38,11 @@ def test_the_record_of_a_check() -> None:
     a.check(claims(), "compliance:policy:update", RESOURCE)
     [record] = sink.records
     assert (record.org_id, record.app_id, record.principal_type, record.principal_id) == (ORG, APP, "user", USER)
-    assert (record.action, record.resource_type, record.resource_id) == ("compliance:policy:update", "compliance::Policy", "p1")
+    assert (record.action, record.resource_type, record.resource_id) == (
+        "compliance:policy:update",
+        "compliance::Policy",
+        "p1",
+    )
     assert record.allowed
     assert record.policies == (POLICY,)
     assert record.error == ""

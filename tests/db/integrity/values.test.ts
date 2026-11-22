@@ -70,7 +70,12 @@ describe("allowed values and limits", () => {
     { table: "apps", column: "enabled_modules", bad: [{ insights: true }, '"insights"'], good: [[], ["insights"]] },
     { table: "apps", column: "module_config", bad: [[], '"x"'], good: [{}, { insights: { rowLimit: 5 } }] },
     { table: "apps", column: "description", bad: [long(1001)], good: [null] },
-    { table: "entitlements", column: "module_id", bad: ["Insights", "1insights", "say_ql", long(64)], good: ["insights", "x"] },
+    {
+      table: "entitlements",
+      column: "module_id",
+      bad: ["Insights", "1insights", "say_ql", long(64)],
+      good: ["insights", "x"],
+    },
     { table: "entitlements", column: "limits", bad: [[]], good: [{ seats: 5 }] },
     { table: "cloud_accounts", column: "provider", bad: ["oci", "AWS"], good: ["aws", "azure", "gcp"] },
     {

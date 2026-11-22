@@ -2,12 +2,9 @@ import type { Brand } from "@avrik-ai/core-platform/ui";
 import { defineBrand } from "@avrik-ai/core-platform/ui";
 
 /**
- * The playground's brands (feature 007, research R17): the platform default, which needs no entry, and each Avrik
- * product's. None of the product repositories next to this one has final product assets: the only marks there are
- * Avrik AI's own (`avrik-website/docs/brand-kit`, copied into a product's `public/brand`), which are
- * proprietary and stay out of this repository. So every product uses a placeholder wordmark, and its name
- * says so. Replace a placeholder's files in `public/brands/{id}/` and `app/_brands/{id}.css` once the product has a
- * final brand, and note where they came from here.
+ * The playground's example brands: the platform default, which needs no entry, and five sample brands that show a
+ * product's brand reaching every screen, in light and dark mode. Each is a placeholder wordmark, and its name says so.
+ * A brand is its files in `public/brands/{id}/` and its theme in `app/_brands/{id}.css`.
  */
 const placeholder = (id: string, name: string) =>
   defineBrand({

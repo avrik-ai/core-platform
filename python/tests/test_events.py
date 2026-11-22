@@ -178,7 +178,12 @@ def test_the_line_escapes_html_as_go_does() -> None:
             {"resource": EventResource("compliance::Rule", "r1")},
             "compliance::Rule isn't a resource type of compliance:policy:publish",
         ),
-        (claims(), "compliance:policy:publish", {"resource": POLICY, "app": OTHER_ORG}, "the resource is in another App"),
+        (
+            claims(),
+            "compliance:policy:publish",
+            {"resource": POLICY, "app": OTHER_ORG},
+            "the resource is in another App",
+        ),
         (
             claims(app=OTHER_ORG),
             "compliance:policy:publish",
@@ -323,7 +328,10 @@ async def test_async_events_never_wait_on_the_disk_on_the_loop(tmp_path: Path, m
 
     monkeypatch.setattr(os, "fsync", fsync)
     ids = await asyncio.gather(
-        *(a.record_event_async(claims(), "compliance:policy:publish", resource=POLICY, details={"i": i}) for i in range(200))
+        *(
+            a.record_event_async(claims(), "compliance:policy:publish", resource=POLICY, details={"i": i})
+            for i in range(200)
+        )
     )
     assert len(set(ids)) == 200
     assert syncing

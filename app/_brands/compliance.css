@@ -1,7 +1,6 @@
 /*
- * The Compliance brand for the playground (feature 007, research R17). A placeholder until the product has a final brand:
- * its colors are chosen here, and only the tokens that make it recognizable are set; the rest come from the default
- * theme. `pnpm core-platform brand check app/_brands/compliance.css` passes in both modes.
+ * The Compliance example brand for the playground. Only the tokens that make it recognizable are set; the rest come
+ * from the default theme. `pnpm core-platform brand check app/_brands/compliance.css` passes in both modes.
  */
 :root[data-brand="compliance"] {
   --radius: 0.875rem;

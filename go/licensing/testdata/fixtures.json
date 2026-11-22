@@ -1,0 +1,494 @@
+{
+  "publicJwks": {
+    "keys": [
+      {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "K_VMDHpGrnagM8Lg4i5wnuKUDGX1FHTZPWPB8yJSw1k",
+        "kid": "test-fixtures",
+        "use": "sig",
+        "alg": "EdDSA"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "valid, active",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTgwNzQwMTYwMH0.svG2Cb4r03m3GZBuF7ap_Xvud85XrtrpK6LHNUAoMm_vgkYERefIdEXia3VZOqm6CCm6QahDEDxP9ptpgg24CQ",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "active",
+        "endsAt": "2027-04-11T00:00:00.000Z",
+        "nextStageAt": "2027-03-12T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "valid, unlimited module",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTgwNzQwMTYwMH0.svG2Cb4r03m3GZBuF7ap_Xvud85XrtrpK6LHNUAoMm_vgkYERefIdEXia3VZOqm6CCm6QahDEDxP9ptpgg24CQ",
+      "options": {
+        "module": "compliance",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "active",
+        "endsAt": "2027-04-11T00:00:00.000Z",
+        "nextStageAt": "2027-03-12T00:00:00.000Z",
+        "limits": {},
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "module not covered",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTgwNzQwMTYwMH0.svG2Cb4r03m3GZBuF7ap_Xvud85XrtrpK6LHNUAoMm_vgkYERefIdEXia3VZOqm6CCm6QahDEDxP9ptpgg24CQ",
+      "options": {
+        "module": "forecast",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "module-not-covered"
+      }
+    },
+    {
+      "name": "unknown signer",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC11bmtub3duIn0.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTgwNzQwMTYwMH0.L8sKDQNXScz2kjxCLVowzB_1WbrbcOzBvrRZ1I5urZOEJZ3t583lKfzaF5Q3VgoBUmgoDxZRsjDRqo09pMAQCA",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "unknown-signer"
+      }
+    },
+    {
+      "name": "tampered",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCEiLCJzY29wZSI6eyJvcmciOiI2ZjFjMmQ4ZS00YjdhLTRjMWUtOWQwZi0yYTNiNGM1ZDZlN2YifSwiZWRpdGlvbiI6ImVudGVycHJpc2UiLCJtb2R1bGVzIjp7InJlcG9ydHMiOnsic2VhdHMiOjUsImFwcHMiOjJ9LCJjb21wbGlhbmNlIjp7fX0sImlhdCI6MTc2NDIwMTYwMCwibmJmIjoxNzY0MjAxNjAwLCJleHAiOjE4MDc0MDE2MDB9.svG2Cb4r03m3GZBuF7ap_Xvud85XrtrpK6LHNUAoMm_vgkYERefIdEXia3VZOqm6CCm6QahDEDxP9ptpgg24CQ",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "invalid-signature"
+      }
+    },
+    {
+      "name": "tampered and ended",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCEiLCJzY29wZSI6eyJvcmciOiI2ZjFjMmQ4ZS00YjdhLTRjMWUtOWQwZi0yYTNiNGM1ZDZlN2YifSwiZWRpdGlvbiI6ImVudGVycHJpc2UiLCJtb2R1bGVzIjp7InJlcG9ydHMiOnsic2VhdHMiOjUsImFwcHMiOjJ9LCJjb21wbGlhbmNlIjp7fX0sImlhdCI6MTc2NDIwMTYwMCwibmJmIjoxNzY0MjAxNjAwLCJleHAiOjE3OTM1Nzc2MDB9.G8iPKccG2Y2PsPydZ9X3Ca2J7HbgxRX61kzZ11_IZqs5U36VDKbflWsUIGHmKKy9iF6dDf8RS5ujtQatVT14Cw",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "invalid-signature"
+      }
+    },
+    {
+      "name": "wrong org",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTgwNzQwMTYwMH0.svG2Cb4r03m3GZBuF7ap_Xvud85XrtrpK6LHNUAoMm_vgkYERefIdEXia3VZOqm6CCm6QahDEDxP9ptpgg24CQ",
+      "options": {
+        "module": "reports",
+        "orgId": "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "wrong-scope"
+      }
+    },
+    {
+      "name": "installation key, matching",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Imluc3RhbGxhdGlvbiI6IjBiOGUzZjhhLTVkNGMtNGEzYi04YzJkLTFlMGY5YThiN2M2ZCJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTgwNzQwMTYwMH0.UOvvTJG3ndwwy4_CTZQnVgfYKErdrWhXMRMj0aLWMqn5uezkBaTtfDMEqfenZVeMa7Mudue37YGAxpAe82wUBw",
+      "options": {
+        "module": "reports",
+        "now": "2027-01-01T00:00:00.000Z",
+        "installationId": "0b8e3f8a-5d4c-4a3b-8c2d-1e0f9a8b7c6d"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "active",
+        "endsAt": "2027-04-11T00:00:00.000Z",
+        "nextStageAt": "2027-03-12T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "installation key, wrong installation",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Imluc3RhbGxhdGlvbiI6IjBiOGUzZjhhLTVkNGMtNGEzYi04YzJkLTFlMGY5YThiN2M2ZCJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTgwNzQwMTYwMH0.UOvvTJG3ndwwy4_CTZQnVgfYKErdrWhXMRMj0aLWMqn5uezkBaTtfDMEqfenZVeMa7Mudue37YGAxpAe82wUBw",
+      "options": {
+        "module": "reports",
+        "now": "2027-01-01T00:00:00.000Z",
+        "installationId": "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "wrong-scope"
+      }
+    },
+    {
+      "name": "not yet valid",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3OTg4NDgwMDAsImV4cCI6MTc5OTYyNTYwMH0.Ivre_ejWk1_0DdiSsk1i40XLl6Skx95lXoe_1Cfaa3DnIc_wKOWVlh6cRTrnvXVMHwsB4gChNEGmn4Cd-t97BA",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "not-yet-valid"
+      }
+    },
+    {
+      "name": "clock tolerance, 4 minutes ahead",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3OTg3NjE4NDAsImV4cCI6MTgwNzQwMTYwMH0.0p8KU8q-F7x34uwPWpNMlrBnad3YcZsUYHA4mz47V_aagbvMKCCeMWgUUheOSZ1enUVjWGqEjPmK44mosw8TBA",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "active",
+        "endsAt": "2027-04-11T00:00:00.000Z",
+        "nextStageAt": "2027-03-12T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "clock tolerance, 6 minutes ahead",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3OTg3NjE5NjAsImV4cCI6MTgwNzQwMTYwMH0.Hdb-Tloc2YFPkCqXQGMG09vCGgfy0G9Arj3f3CnPZZhiSklr4_dUn6XyD_PKGaJmuyRM84g0wKzNmy0pwxXtCg",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "not-yet-valid"
+      }
+    },
+    {
+      "name": "malformed, wrong typ",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsImtpZCI6InRlc3QtZml4dHVyZXMifQ.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTgwNzQwMTYwMH0.5-zUn7pcUFZofKEkG6K6y7DTb_Yi8rGJz8M6N52-OmaZtmvbqGdt1_9AElCZbpUDz-y41dIq5K9i0I1PgpBLAw",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "malformed"
+      }
+    },
+    {
+      "name": "malformed, grace_days 366",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTgwNzQwMTYwMCwiZ3JhY2VfZGF5cyI6MzY2fQ.gdcAGT5ApaN_Bk3E0-MjG-yU0Nyp-ahnzCDWzRueCyj8JrRxLot7hLgZf43nk3W3FE94IWRQxHCYQHHdpE4ZAQ",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "malformed"
+      }
+    },
+    {
+      "name": "malformed, read_only_days -1",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTgwNzQwMTYwMCwicmVhZF9vbmx5X2RheXMiOi0xfQ.MKC0zNfP6RCLIjdDqAVrdiHFO5KMi7cSRV3Lwrasj6WArYX3UKF2gN1oUN9hdhSVx727VviwFO9CmvL57-NOBA",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "malformed"
+      }
+    },
+    {
+      "name": "malformed, no modules",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnt9LCJpYXQiOjE3NjQyMDE2MDAsIm5iZiI6MTc2NDIwMTYwMCwiZXhwIjoxODA3NDAxNjAwfQ.1Qn3t13vls0qV_PHJdq43koB3neuo99OZ2QSrO-zOR3JQCNBYtZ1Ku9rpN6wb7bQ2v7OBPNUxNSrjhQSAft2Dg",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "malformed"
+      }
+    },
+    {
+      "name": "malformed, not a token",
+      "token": "not.a-token",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "malformed"
+      }
+    },
+    {
+      "name": "stage: active, just before expiring",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTc5ODc2MTYwMH0.DkBWCotWM1Qk84T_bUBRjHcz1hG8PGRi5wJq4JUVYVPKtuX_pHkBALoNdrIrwItx7-4e8Z5vyjwaQV99tCdHAg",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2026-12-01T23:59:59.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "active",
+        "endsAt": "2027-01-01T00:00:00.000Z",
+        "nextStageAt": "2026-12-02T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "stage: expiring",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTc5ODc2MTYwMH0.DkBWCotWM1Qk84T_bUBRjHcz1hG8PGRi5wJq4JUVYVPKtuX_pHkBALoNdrIrwItx7-4e8Z5vyjwaQV99tCdHAg",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2026-12-02T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "expiring",
+        "endsAt": "2027-01-01T00:00:00.000Z",
+        "nextStageAt": "2027-01-01T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "stage: expiring, just before the end",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTc5ODc2MTYwMH0.DkBWCotWM1Qk84T_bUBRjHcz1hG8PGRi5wJq4JUVYVPKtuX_pHkBALoNdrIrwItx7-4e8Z5vyjwaQV99tCdHAg",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2026-12-31T23:59:59.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "expiring",
+        "endsAt": "2027-01-01T00:00:00.000Z",
+        "nextStageAt": "2027-01-01T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "stage: grace",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTc5ODc2MTYwMH0.DkBWCotWM1Qk84T_bUBRjHcz1hG8PGRi5wJq4JUVYVPKtuX_pHkBALoNdrIrwItx7-4e8Z5vyjwaQV99tCdHAg",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "grace",
+        "endsAt": "2027-01-01T00:00:00.000Z",
+        "nextStageAt": "2027-01-15T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "stage: grace, just before read-only",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTc5ODc2MTYwMH0.DkBWCotWM1Qk84T_bUBRjHcz1hG8PGRi5wJq4JUVYVPKtuX_pHkBALoNdrIrwItx7-4e8Z5vyjwaQV99tCdHAg",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-14T23:59:59.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "grace",
+        "endsAt": "2027-01-01T00:00:00.000Z",
+        "nextStageAt": "2027-01-15T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "stage: read-only",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTc5ODc2MTYwMH0.DkBWCotWM1Qk84T_bUBRjHcz1hG8PGRi5wJq4JUVYVPKtuX_pHkBALoNdrIrwItx7-4e8Z5vyjwaQV99tCdHAg",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-15T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "read-only",
+        "endsAt": "2027-01-01T00:00:00.000Z",
+        "nextStageAt": "2027-02-14T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "stage: read-only, just before locked",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTc5ODc2MTYwMH0.DkBWCotWM1Qk84T_bUBRjHcz1hG8PGRi5wJq4JUVYVPKtuX_pHkBALoNdrIrwItx7-4e8Z5vyjwaQV99tCdHAg",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-02-13T23:59:59.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "read-only",
+        "endsAt": "2027-01-01T00:00:00.000Z",
+        "nextStageAt": "2027-02-14T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "stage: ended, at locked",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTc5ODc2MTYwMH0.DkBWCotWM1Qk84T_bUBRjHcz1hG8PGRi5wJq4JUVYVPKtuX_pHkBALoNdrIrwItx7-4e8Z5vyjwaQV99tCdHAg",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-02-14T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "ended"
+      }
+    },
+    {
+      "name": "custom lengths: no grace",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTc5ODc2MTYwMCwiZ3JhY2VfZGF5cyI6MCwicmVhZF9vbmx5X2RheXMiOjN9.Icx0CCZ3kLfEnm3Ysw544OxteV36KrH7xSqtahzlQwu_UPFE1jSqZK33rA7OqUMYkhbz2QrQoB9cCRxw23lpAQ",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-01T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "read-only",
+        "endsAt": "2027-01-01T00:00:00.000Z",
+        "nextStageAt": "2027-01-04T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    },
+    {
+      "name": "custom lengths: locked after 3 days",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTc5ODc2MTYwMCwiZ3JhY2VfZGF5cyI6MCwicmVhZF9vbmx5X2RheXMiOjN9.Icx0CCZ3kLfEnm3Ysw544OxteV36KrH7xSqtahzlQwu_UPFE1jSqZK33rA7OqUMYkhbz2QrQoB9cCRxw23lpAQ",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-01-04T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": false,
+        "reason": "ended"
+      }
+    },
+    {
+      "name": "custom lengths: 365 days of grace",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImF2cmlrLWxpY2Vuc2Urand0Iiwia2lkIjoidGVzdC1maXh0dXJlcyJ9.eyJpc3MiOiJhdnJpayIsImp0aSI6ImxpY19maXh0dXJlIiwic3ViIjoiY3VzX2ZpeHR1cmUiLCJjdXN0b21lciI6IkZpeHR1cmUgQ29ycCIsInNjb3BlIjp7Im9yZyI6IjZmMWMyZDhlLTRiN2EtNGMxZS05ZDBmLTJhM2I0YzVkNmU3ZiJ9LCJlZGl0aW9uIjoiZW50ZXJwcmlzZSIsIm1vZHVsZXMiOnsicmVwb3J0cyI6eyJzZWF0cyI6NSwiYXBwcyI6Mn0sImNvbXBsaWFuY2UiOnt9fSwiaWF0IjoxNzY0MjAxNjAwLCJuYmYiOjE3NjQyMDE2MDAsImV4cCI6MTc5ODc2MTYwMCwiZ3JhY2VfZGF5cyI6MzY1LCJyZWFkX29ubHlfZGF5cyI6MzY1fQ.J-AJqS_6Ym7_-49KsbgrCy3F2yw52FAykZcThoQJZeREh0nTm8hcj4QIMiP0-WM5GbHdaZZYzI3e_Bh56NewCw",
+      "options": {
+        "module": "reports",
+        "orgId": "6f1c2d8e-4b7a-4c1e-9d0f-2a3b4c5d6e7f",
+        "now": "2027-12-31T00:00:00.000Z"
+      },
+      "expected": {
+        "licensed": true,
+        "stage": "grace",
+        "endsAt": "2027-01-01T00:00:00.000Z",
+        "nextStageAt": "2028-01-01T00:00:00.000Z",
+        "limits": {
+          "seats": 5,
+          "apps": 2
+        },
+        "edition": "enterprise",
+        "licenseId": "lic_fixture",
+        "customer": "Fixture Corp"
+      }
+    }
+  ]
+}

@@ -1,7 +1,6 @@
 /*
- * The CloudOps brand for the playground (feature 007, research R17). A placeholder until the product has a final brand:
- * its colors are chosen here, and only the tokens that make it recognizable are set; the rest come from the default
- * theme. `pnpm core-platform brand check app/_brands/cloudops.css` passes in both modes.
+ * The CloudOps example brand for the playground. Only the tokens that make it recognizable are set; the rest come
+ * from the default theme. `pnpm core-platform brand check app/_brands/cloudops.css` passes in both modes.
  */
 :root[data-brand="cloudops"] {
   --radius: 0.75rem;

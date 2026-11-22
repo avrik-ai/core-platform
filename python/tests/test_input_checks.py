@@ -73,7 +73,9 @@ def test_unknown_fields_are_ignored() -> None:
     changes["somethingNew"] = {"a": [1, 2]}
     changes["actions"][1]["newField"] = "x"
     assert check(
-        {"somethingNew": changes["somethingNew"], "actions": changes["actions"]}, "compliance:policy:update", POLICY_RESOURCE
+        {"somethingNew": changes["somethingNew"], "actions": changes["actions"]},
+        "compliance:policy:update",
+        POLICY_RESOURCE,
     ) == (
         True,
         None,

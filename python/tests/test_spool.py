@@ -47,7 +47,11 @@ def test_a_record_is_on_disk_when_check_returns(tmp_path: Path) -> None:
     [path] = spool_files(tmp_path)
     [line] = path.read_text().splitlines()
     record = json.loads(line)
-    assert (record["action"], record["decision"], record["resource"]["id"]) == ("compliance:policy:update", "allow", "p1")
+    assert (record["action"], record["decision"], record["resource"]["id"]) == (
+        "compliance:policy:update",
+        "allow",
+        "p1",
+    )
     a._bundles.close()
 
 
@@ -56,7 +60,9 @@ def test_concurrent_checks_share_fsyncs(tmp_path: Path) -> None:
     console.decisions_down = True
     a = make(console, tmp_path)
     a.check(claims(), "compliance:policy:read", RESOURCE)
-    threads = [threading.Thread(target=lambda: a.check(claims(), "compliance:policy:read", RESOURCE)) for _ in range(100)]
+    threads = [
+        threading.Thread(target=lambda: a.check(claims(), "compliance:policy:read", RESOURCE)) for _ in range(100)
+    ]
     for thread in threads:
         thread.start()
     for thread in threads:

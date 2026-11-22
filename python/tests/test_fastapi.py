@@ -36,7 +36,9 @@ def build(tmp_path: Path) -> tuple[FastAPI, CorePlatform, Issuer, FakeConsole]:
     def resource_of(request: Request) -> Resource:
         return Resource("compliance::Policy", request.path_params["policy_id"], request.headers.get("x-app"))
 
-    @app.put("/policies/{policy_id}", dependencies=[Depends(platform.requires("compliance:policy:update", resource_of))])
+    @app.put(
+        "/policies/{policy_id}", dependencies=[Depends(platform.requires("compliance:policy:update", resource_of))]
+    )
     def update_policy(policy_id: str) -> dict[str, str]:  # a sync route: FastAPI runs it in its threadpool
         return {"updated": policy_id}
 
