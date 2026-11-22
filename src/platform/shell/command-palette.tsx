@@ -90,8 +90,9 @@ export function CommandPalette(props: {
   const counts = new Map<string, number>();
   for (const item of props.items) counts.set(item.label, (counts.get(item.label) ?? 0) + 1);
 
+  // Single root: a Fragment here flattens into ConsoleHeader's action row and trips React's missing-key warning.
   return (
-    <>
+    <div className="contents">
       <Button
         variant="outline"
         size="sm"
@@ -131,6 +132,6 @@ export function CommandPalette(props: {
           </CommandList>
         </Command>
       </CommandDialog>
-    </>
+    </div>
   );
 }
