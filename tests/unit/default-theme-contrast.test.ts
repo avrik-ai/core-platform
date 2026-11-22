@@ -8,7 +8,7 @@ import { CONTRAST_PAIRS, TOKEN_NAMES } from "../../src/tools/brand-check/tokens.
 import { readFileSync } from "node:fs";
 
 const css = readFileSync("src/ui/styles/globals.css", "utf8");
-const contract = readFileSync("specs/001-monorepo-design-system/contracts/theme-tokens.md", "utf8");
+const contract = readFileSync("docs/theme-tokens.md", "utf8");
 const theme = parseThemeCss(css);
 
 /** Reads token names from the contract's Tokens table, expanding `--chart-1` to `--chart-5`. */

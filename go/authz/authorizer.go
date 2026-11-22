@@ -124,7 +124,7 @@ func NewAuthorizer(ctx context.Context, opts Options) (*Authorizer, error) {
 		opts.MaxStale = 60 * time.Second
 	}
 	if opts.Refresh > time.Minute || opts.MaxStale > time.Minute {
-		return nil, errors.New("authz: Refresh and MaxStale can be at most 60 seconds, so changes apply within a minute (FR-034)")
+		return nil, errors.New("authz: Refresh and MaxStale can be at most 60 seconds, so changes apply within a minute")
 	}
 	a := &Authorizer{
 		options: opts,

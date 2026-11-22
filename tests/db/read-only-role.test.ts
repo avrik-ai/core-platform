@@ -17,7 +17,7 @@ const suffix = randomBytes(4).toString("hex");
 const roles = {
   migrator: `core_platform_migrator_${suffix}`,
   reader: `core_platform_reader_${suffix}`,
-  service: `insights_api_${suffix}`,
+  service: `notes_api_${suffix}`,
 };
 const password = randomBytes(12).toString("hex");
 
@@ -30,7 +30,7 @@ function documentedSql(): string {
   return sql
     .replaceAll("core_platform_migrator", roles.migrator)
     .replaceAll("core_platform_reader", roles.reader)
-    .replaceAll("insights_api", roles.service)
+    .replaceAll("notes_api", roles.service)
     .replaceAll("'...'", `'${password}'`);
 }
 

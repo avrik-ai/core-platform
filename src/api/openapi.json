@@ -21,35 +21,35 @@
     },
     {
       "name": "audit",
-      "description": "The audit log, its export and retention (feature 008)."
+      "description": "The audit log, its export and retention."
     },
     {
       "name": "auth",
-      "description": "Short-lived tokens and the keys that verify them (feature 003)."
+      "description": "Short-lived tokens and the keys that verify them."
     },
     {
       "name": "authz",
-      "description": "Roles, permission sets, assignments, decisions and backend bundles (feature 004)."
+      "description": "Roles, permission sets, assignments, decisions and backend bundles."
     },
     {
       "name": "cloud",
-      "description": "Cloud accounts and access to them (feature 006)."
+      "description": "Cloud accounts and access to them."
     },
     {
       "name": "directory",
-      "description": "Orgs, members, invitations, teams, Apps and a person's own settings (feature 005)."
+      "description": "Orgs, members, invitations, teams, Apps and a person's own settings."
     },
     {
       "name": "license",
-      "description": "License keys, paid modules and their seats (feature 009)."
+      "description": "License keys, paid modules and their seats."
     },
     {
       "name": "security",
-      "description": "The org tenant (feature 007)."
+      "description": "The org tenant."
     },
     {
       "name": "service-accounts",
-      "description": "Service accounts and their API keys (feature 008)."
+      "description": "Service accounts and their API keys."
     }
   ],
   "paths": {
@@ -13969,7 +13969,7 @@
             }
           },
           "extensionActions": {
-            "description": "Feature 012: actions extensions declare, with their licensed feature. Console use only.",
+            "description": "Actions that extensions declare, with their licensed feature. Console use only.",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -13997,7 +13997,7 @@
             }
           },
           "entitlements": {
-            "description": "Module id → when its actions stop for consumers before feature 009: the read-only start.",
+            "description": "Module id → when its actions stop: the read-only start. Kept for backends that predate `licensing`.",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -18664,7 +18664,7 @@
       "session": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "better-auth.session_token",
+        "name": "core-platform.session_token",
         "description": "A console session."
       },
       "bearer": {

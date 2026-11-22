@@ -2061,7 +2061,7 @@ export interface components {
                 [key: string]: string[];
             };
             paidModules?: string[];
-            /** @description Feature 012: actions extensions declare, with their licensed feature. Console use only. */
+            /** @description Actions that extensions declare, with their licensed feature. Console use only. */
             extensionActions?: {
                 [key: string]: {
                     feature: string;
@@ -2069,7 +2069,7 @@ export interface components {
                     use: "read" | "remove" | "change";
                 };
             };
-            /** @description Module id → when its actions stop for consumers before feature 009: the read-only start. */
+            /** @description Module id → when its actions stop: the read-only start. Kept for backends that predate `licensing`. */
             entitlements?: {
                 [key: string]: string | null;
             };

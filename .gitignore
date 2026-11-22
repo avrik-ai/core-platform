@@ -41,3 +41,10 @@ upstream.diff
 
 # Playwright MCP browser sessions
 .playwright-mcp/
+
+# Internal: design notes, specs and Spec Kit files, kept out of the public repository
+docs/internal/
+specs/
+.specify/
+.claude/skills/speckit-*/
+CLAUDE.md

@@ -19,7 +19,7 @@ const unavailable = (id: string, title: string, group: string, route: string, de
   status: "unavailable",
 });
 
-/** Every planned platform screen (docs/core-platform-design.md, Navigation), plus sign-in, sign-up and App settings. */
+/** Every planned platform screen (docs/architecture.md, "Modules and the console"), plus sign-in, sign-up and App settings. */
 export const platformScreens: PlatformScreen[] = [
   {
     id: "sign-in",

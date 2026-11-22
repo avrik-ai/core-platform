@@ -1,17 +1,15 @@
 # Contributing to core-platform
 
-Thanks for helping. Bug reports, requests and pull requests are all welcome. The rules here come from the project's
-constitution, [.specify/memory/constitution.md](.specify/memory/constitution.md), which wins wherever they differ.
+Thanks for helping. Bug reports, feature requests and pull requests are all welcome. Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## Before you start
 
 - **Bugs**: open an [issue](https://github.com/avrik-ai/core-platform/issues) with the steps to reproduce it, or send a
   pull request that fixes it with a test that fails without the fix.
-- **Features**: open an issue first and name the product that needs it. Every feature needs a consuming product need
-  (Principle X), and features go through the Spec Kit flow in `specs/`, so a maintainer agrees the scope with you before
-  you write code.
-- **Security problems**: don't open a public issue. Report them privately through the repository's **Security** tab,
-  under "Report a vulnerability".
+- **Features**: open an issue first and describe the use case it serves. A maintainer agrees the scope and design with
+  you before you write code, so your work isn't wasted on something that can't be merged.
+- **Security problems**: don't open a public issue. Report them privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## What belongs here
 
@@ -21,7 +19,7 @@ public extension points. Pull requests that add EE features here can't be accept
 
 The security baseline is always here and never EE-only: server-side authorization with Cedar, explicit deny, failing
 closed, full audit, password sign-in and sessions, orgs, users, teams, Apps, built-in roles, API keys, service accounts,
-the Go and Python SDKs, and every security fix (Principle VI).
+the Go and Python SDKs, and every security fix. [docs/editions.md](docs/editions.md) lists the split.
 
 ## Setting up
 
@@ -34,14 +32,16 @@ cd python && uv sync && cd ..
 docker compose up        # the console on http://localhost:3000, admin@example.com / core-platform-dev
 ```
 
-[README.md](README.md) lists every command, and [CLAUDE.md](CLAUDE.md) the rules that come up most. The ones reviews
-catch most often:
+[README.md](README.md) lists every command, and [docs/architecture.md](docs/architecture.md) explains how the pieces fit
+together. The rules reviews catch most often:
 
 - Never hand-edit `src/ui/components/`. Change it through `scripts/apply-ui-transforms.ts`.
 - Use theme tokens only; hard-coded colors, fonts, radius and spacing fail `pnpm check:tokens`.
 - Every route under `/api/core-platform/v1` has an `api` description. Run `pnpm api:generate` after changing one.
 - After changing `src/db/schema`, run `pnpm db:generate`. Never edit a migration already on `main`.
-- Every route, action and screen needs an authorization test that tries the forbidden path (Principle IX).
+- Every route, action and screen needs an authorization test that tries the forbidden path, not only the allowed one.
+- Never use `export *` in `src/ui/index.ts`; it makes every page load every component.
+- Keep the playground mock-only: no server actions, API routes or real data. `pnpm check:playground` enforces it.
 
 ## Sending a pull request
 
@@ -51,7 +51,7 @@ catch most often:
    merged; `git rebase --signoff main` adds the line to commits you've already made.
 2. **Record the version impact** with `pnpm changeset` when you change anything in the contract: the package entry
    points, the module API, the REST API, the Go module, the Python package, action names or the `core_platform` schema
-   (Principle V). Minor versions are additive only.
+   Minor versions are additive only; a breaking change needs a major version.
 3. **Run `pnpm ci:local`** and say in the pull request that it passed. The project has no hosted CI, so a maintainer
    runs it again before merging. `pnpm ci:local --only=check,db` runs part of it while you work.
 

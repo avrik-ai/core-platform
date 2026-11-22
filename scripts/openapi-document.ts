@@ -20,14 +20,14 @@ const SECURITY: Record<RouteAuth, Record<string, string[]>[]> = {
 };
 
 const TAG_DESCRIPTIONS: Record<string, string> = {
-  auth: "Short-lived tokens and the keys that verify them (feature 003).",
-  authz: "Roles, permission sets, assignments, decisions and backend bundles (feature 004).",
-  directory: "Orgs, members, invitations, teams, Apps and a person's own settings (feature 005).",
-  security: "The org tenant (feature 007).",
-  cloud: "Cloud accounts and access to them (feature 006).",
-  "service-accounts": "Service accounts and their API keys (feature 008).",
-  audit: "The audit log, its export and retention (feature 008).",
-  license: "License keys, paid modules and their seats (feature 009).",
+  auth: "Short-lived tokens and the keys that verify them.",
+  authz: "Roles, permission sets, assignments, decisions and backend bundles.",
+  directory: "Orgs, members, invitations, teams, Apps and a person's own settings.",
+  security: "The org tenant.",
+  cloud: "Cloud accounts and access to them.",
+  "service-accounts": "Service accounts and their API keys.",
+  audit: "The audit log, its export and retention.",
+  license: "License keys, paid modules and their seats.",
   api: "This document.",
 };
 
@@ -134,7 +134,12 @@ export function buildDocument(routes: DescribedRoute[], version: string): Docume
     tags: [...tags].sort().map((name) => ({ name, description: TAG_DESCRIPTIONS[name] ?? name })),
     components: {
       securitySchemes: {
-        session: { type: "apiKey", in: "cookie", name: "better-auth.session_token", description: "A console session." },
+        session: {
+          type: "apiKey",
+          in: "cookie",
+          name: "core-platform.session_token",
+          description: "A console session.",
+        },
         bearer: {
           type: "http",
           scheme: "bearer",

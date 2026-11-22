@@ -1,17 +1,37 @@
 # core-platform
 
-The shared platform layer for Avrik products: Studio, CloudOps, Compliance, Insights and Forecast. This package,
-`@avrik-ai/core-platform`, provides the design system, theme tokens and data widgets those products build on.
+The foundation for multi-tenant B2B products: sign-in, organizations, teams and workspaces, Cedar-based authorization,
+API keys and service accounts, an audit log, licensing for paid modules, and a brandable admin console. It runs inside
+your product's Next.js console, and your Go and Python services use the same identities and permissions through small
+SDKs.
+
+- **Authentication**: email and password, social sign-in, sessions, account recovery, and short-lived tokens for
+  services, command-line tools and agents.
+- **Orgs, teams and workspaces**: invitations, memberships, single-org or multi-org installations.
+- **Authorization**: built-in and custom roles with Allow and Deny rules, guardrails, a policy simulator, and the same
+  decisions in TypeScript, Go and Python. Admins never write policy code.
+- **API keys and the audit log**: service accounts, personal tokens, key rotation, and a searchable, exportable record
+  of every decision and admin change.
+- **A console you brand**: platform screens, a module system for your own features, and a design system of components
+  and data widgets built on theme tokens.
+
+[docs/](docs/README.md) has the architecture and the guides.
+
+## License
+
+core-platform is source-available under the [Business Source License 1.1](LICENSE). Non-production use is free for
+everyone, and production use is free for organizations with under US$1M in annual revenue and under US$1M in funding;
+larger organizations need a commercial license for production use. Each version becomes Apache-2.0 four years after
+it's published. [LICENSING.md](LICENSING.md) explains the terms.
+
+Enterprise features, such as enterprise single sign-on and SCIM provisioning, are in a separate commercial edition that
+builds on this package ([docs/editions.md](docs/editions.md)).
 
 ## Contributing
 
-Contributions are welcome: bug reports and requests through [issues](https://github.com/avrik-ai/core-platform/issues),
-and pull requests with a DCO sign-off on every commit. [CONTRIBUTING.md](CONTRIBUTING.md) says how.
-
-core-platform is the source-available edition, under the Business Source License 1.1: free for any non-production use,
-and free in production for organizations under US$1M in revenue and funding ([LICENSING.md](LICENSING.md)). Enterprise features, such as enterprise SSO and SCIM, live in
-the separate commercial edition, core-platform-ee, which builds on this package (constitution Principle VI).
-[docs/editions.md](docs/editions.md) lists which features are in which edition.
+Bug reports and requests are welcome through [issues](https://github.com/avrik-ai/core-platform/issues), and pull
+requests with a DCO sign-off on every commit. [CONTRIBUTING.md](CONTRIBUTING.md) says how. Report security problems
+privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Testing
 
@@ -21,8 +41,8 @@ This project doesn't use hosted CI. Run everything locally, and pass it before m
 pnpm ci:local
 ```
 
-It needs Docker, pnpm, Go 1.26 or later and uv 0.13.0, takes about 10 minutes, and tests a copy of what git would
-commit. Run part of it with `--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `db`
+It needs Docker, pnpm, Go 1.26 or later and uv 0.13.0, takes about 45 minutes for every job, and tests a copy of what
+git would commit. Run part of it with `--only`, for example `pnpm ci:local --only=check,e2e`. Jobs: `check`, `changeset`, `db`
 (database tests on Postgres 16 and 18), `go` (the Go module), `python` (the Python SDK on Python 3.12 and 3.13),
 `consumer`, `e2e`, `auth-e2e` (authentication screens
 against Postgres), `console-e2e` (the reference console against Postgres), `console-timings` (the console's timing
@@ -171,7 +191,7 @@ audited. Modules declare their actions with `defineModuleAuthorization()`. The R
 simulator and Effective permissions screens are in `@avrik-ai/core-platform/platform`, and the `go/authz` package makes
 the same decisions in Go backends. The Python SDK, `avrik-core-platform` on PyPI, does the same for Python backends,
 with FastAPI and gRPC integrations ([docs/python.md](docs/python.md)). Modules also record their own events in the
-audit log, such as "Insights ran this query", with `access.audit.record()` in the console and the same call in Go and
+audit log, such as "a report was exported", with `access.audit.record()` in the console and the same call in Go and
 Python. [docs/authz.md](docs/authz.md) covers setup, the builder, module events, the CLI and backends.
 
 
@@ -280,7 +300,8 @@ Maintainers:
 
 1. Add a changeset to any change under `src/` or `bin/` with `pnpm changeset`. `pnpm ci:local` fails without one.
 2. `pnpm check:api` compares the public API and token names with the committed copies in `api/`. A removed or
-   changed line fails unless the changeset is major, or nothing has been released yet (constitution Principle V). It can't see behavior changes, so reviewers check those.
+   changed line fails unless the changeset is major, or nothing has been released yet. It can't see behavior changes,
+   so reviewers check those.
 3. After an intended API change, run `pnpm api:update` and commit the result.
 4. Breaking changes need migration notes in the changeset.
 

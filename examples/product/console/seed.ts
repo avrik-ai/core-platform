@@ -105,9 +105,9 @@ async function seed() {
         })),
       );
     }
-    console.log(
-      `Seeded the product. Sign in as ${DEV_EMAIL} with the password ${DEV_PASSWORD}, then open /${ORG}/${APP}/notes/notes.`,
-    );
+    // Single-org addresses carry no org (docs/directory.md).
+    const home = `${process.env.CORE_PLATFORM_ORG_MODE === "multi" ? `/${ORG}` : ""}/${APP}/notes/notes`;
+    console.log(`Seeded the product. Sign in as ${DEV_EMAIL} with the password ${DEV_PASSWORD}, then open ${home}.`);
   } finally {
     await pool.end();
   }

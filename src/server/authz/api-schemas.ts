@@ -343,9 +343,10 @@ export const bundleSchema = z
     paidModules: z.array(z.string()).optional(),
     extensionActions: stringRecord(z.strictObject({ feature: z.string(), use: z.enum(["read", "remove", "change"]) }))
       .optional()
-      .meta({ description: "Feature 012: actions extensions declare, with their licensed feature. Console use only." }),
+      .meta({ description: "Actions that extensions declare, with their licensed feature. Console use only." }),
     entitlements: stringRecord(z.string().nullable()).optional().meta({
-      description: "Module id → when its actions stop for consumers before feature 009: the read-only start.",
+      description:
+        "Module id → when its actions stop: the read-only start. Kept for backends that predate `licensing`.",
     }),
     // Feature 009 (specs/009-licensing-paid-modules/contracts/authz-bundle.md).
     licensing: stringRecord(
