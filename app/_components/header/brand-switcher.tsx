@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@avrik/core-platform/ui";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@avrik-ai/core-platform/ui";
 
 import { PLAYGROUND_BRAND_IDS, playgroundBrands } from "../../_brands/index";
 

@@ -2,7 +2,7 @@
  * A product's server module that uses platform records (FR-021). test-consumer type-checks it with drizzle-orm
  * installed and pg missing, as for a product that queries through the Aurora Data API.
  */
-import { type App, apps, type NewApp, newId, notRemoved } from "@avrik/core-platform/db";
+import { type App, apps, type NewApp, newId, notRemoved } from "@avrik-ai/core-platform/db";
 import { pgSchema, text, uuid } from "drizzle-orm/pg-core";
 
 export const product = pgSchema("consumer_product");

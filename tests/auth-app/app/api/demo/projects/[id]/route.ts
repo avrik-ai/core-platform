@@ -1,4 +1,4 @@
-import { authorizeRequest } from "@avrik/core-platform/server";
+import { authorizeRequest } from "@avrik-ai/core-platform/server";
 
 import { authz } from "../../../../../lib/authz";
 import { deleteProject, findProject, projectRef } from "../../../../../lib/demo-data";

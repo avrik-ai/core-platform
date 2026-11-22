@@ -1,4 +1,4 @@
-import { Card, CardDescription, CardHeader, CardTitle } from "@avrik/core-platform/ui";
+import { Card, CardDescription, CardHeader, CardTitle } from "@avrik-ai/core-platform/ui";
 
 export default function CatalogEntryNotFound() {
   return (

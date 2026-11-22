@@ -21,8 +21,8 @@ const performanceRun = process.env.CORE_PLATFORM_PERFORMANCE === "1";
 export default defineConfig({
   resolve: {
     alias: {
-      "@avrik/core-platform/db": fileURLToPath(new URL("./src/db/index.ts", import.meta.url)),
-      "@avrik/core-platform/server": fileURLToPath(new URL("./src/server/index.ts", import.meta.url)),
+      "@avrik-ai/core-platform/db": fileURLToPath(new URL("./src/db/index.ts", import.meta.url)),
+      "@avrik-ai/core-platform/server": fileURLToPath(new URL("./src/server/index.ts", import.meta.url)),
       // `./server` modules import "server-only", which throws outside React Server Components. Tests run on the server.
       "server-only": fileURLToPath(new URL("./node_modules/server-only/empty.js", import.meta.url)),
     },

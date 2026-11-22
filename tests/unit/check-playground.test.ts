@@ -26,8 +26,8 @@ describe("scanSource", () => {
   it.each([
     ["a use server directive", `"use server";\nexport async function a() {}`],
     ["an inline use server directive", `async function a() {\n  "use server";\n}`],
-    ["the server entry point", `import { x } from "@avrik/core-platform/server";`],
-    ["the db entry point", `import { x } from "@avrik/core-platform/db";`],
+    ["the server entry point", `import { x } from "@avrik-ai/core-platform/server";`],
+    ["the db entry point", `import { x } from "@avrik-ai/core-platform/db";`],
     ["pg", `import { Client } from "pg";`],
     ["postgres", `import sql from "postgres";`],
     ["mysql2", `const m = await import("mysql2");`],
@@ -41,7 +41,7 @@ describe("scanSource", () => {
   });
 
   it.each([
-    ["the ui entry point", `import { Button } from "@avrik/core-platform/ui";`],
+    ["the ui entry point", `import { Button } from "@avrik-ai/core-platform/ui";`],
     ["fetch to localhost", `await fetch("http://localhost:3000/x");`],
     ["fetch to a relative path", `await fetch("/brand/logo.svg");`],
     ["the words in prose", `const note = "use server actions never";`],
@@ -73,14 +73,14 @@ describe("scanPlayground", () => {
     it("passes a mock-safe view, followed through its own imports", () => {
       const root = tree({
         "app/(shell)/console/page.tsx": page,
-        "examples/modules/notes/views/notes-table.tsx": `import { Button } from "@avrik/core-platform/ui";\nimport { x } from "./parts";`,
+        "examples/modules/notes/views/notes-table.tsx": `import { Button } from "@avrik-ai/core-platform/ui";\nimport { x } from "./parts";`,
         "examples/modules/notes/views/parts.ts": "export const x = 1;",
       });
       expect(scanPlayground(root)).toEqual([]);
     });
 
     it.each([
-      ["the server entry point", `import { createConsole } from "@avrik/core-platform/server";`],
+      ["the server entry point", `import { createConsole } from "@avrik-ai/core-platform/server";`],
       ["pg", `import { Pool } from "pg";`],
       ["drizzle-orm", `import { eq } from "drizzle-orm";`],
       ["a use server directive", `"use server";\nexport async function save() {}`],

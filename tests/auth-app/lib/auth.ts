@@ -1,6 +1,6 @@
 import "server-only";
 
-import { consoleMailer, createCorePlatformAuth } from "@avrik/core-platform/server";
+import { consoleMailer, createCorePlatformAuth } from "@avrik-ai/core-platform/server";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 

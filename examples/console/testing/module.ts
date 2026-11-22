@@ -1,4 +1,4 @@
-import { defineModule } from "@avrik/core-platform/platform";
+import { defineModule } from "@avrik-ai/core-platform/platform";
 import { FlaskConical } from "lucide-react";
 
 import { testingAuthorization } from "./authorization";

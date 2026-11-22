@@ -1,7 +1,7 @@
 "use client";
 
 /** The notes dashboard tab: platform widgets only (feature 001's KPI and chart cards, FR-027). */
-import { ChartCard, KpiCard } from "@avrik/core-platform/ui";
+import { ChartCard, KpiCard } from "@avrik-ai/core-platform/ui";
 
 export function NotesDashboard(props: { total: number; series: { day: string; notes: number }[] }) {
   const recent = props.series.reduce((sum, point) => sum + point.notes, 0);

@@ -14,7 +14,7 @@ import {
   type SwitchOrgResult,
   switchOrg,
   unauthenticated,
-} from "@avrik/core-platform/server";
+} from "@avrik-ai/core-platform/server";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 

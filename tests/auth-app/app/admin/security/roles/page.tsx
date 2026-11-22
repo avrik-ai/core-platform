@@ -1,4 +1,4 @@
-import { RolesScreen } from "@avrik/core-platform/platform";
+import { RolesScreen } from "@avrik-ai/core-platform/platform";
 
 import { AdminPage } from "../../../../lib/admin-page";
 

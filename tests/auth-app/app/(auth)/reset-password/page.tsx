@@ -1,4 +1,4 @@
-import { ResetPasswordScreen } from "@avrik/core-platform/platform";
+import { ResetPasswordScreen } from "@avrik-ai/core-platform/platform";
 
 export default function Page() {
   return <ResetPasswordScreen />;

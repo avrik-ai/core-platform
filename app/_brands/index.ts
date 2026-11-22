@@ -1,5 +1,5 @@
-import type { Brand } from "@avrik/core-platform/ui";
-import { defineBrand } from "@avrik/core-platform/ui";
+import type { Brand } from "@avrik-ai/core-platform/ui";
+import { defineBrand } from "@avrik-ai/core-platform/ui";
 
 /**
  * The playground's brands (feature 007, research R17): the platform default, which needs no entry, and each Avrik

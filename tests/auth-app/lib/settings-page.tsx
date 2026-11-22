@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { requireSession } from "@avrik/core-platform/server";
+import { requireSession } from "@avrik-ai/core-platform/server";
 
 import { ConsoleHeader } from "../components/console-header";
 import { auth } from "./auth";

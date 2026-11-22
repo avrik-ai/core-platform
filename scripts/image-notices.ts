@@ -58,7 +58,7 @@ for (const dir of packageDirs(join(resolve(rootArg), "node_modules"))) {
   const manifestPath = join(dir, "package.json");
   if (!existsSync(manifestPath)) continue;
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  if (!manifest.name || !manifest.version || String(manifest.name).startsWith("@avrik/")) continue;
+  if (!manifest.name || !manifest.version || String(manifest.name).startsWith("@avrik-ai/")) continue;
   found.set(`${manifest.name}@${manifest.version}`, {
     name: manifest.name,
     version: manifest.version,

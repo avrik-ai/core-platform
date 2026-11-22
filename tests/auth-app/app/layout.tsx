@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { cookies } from "next/headers";
 
-import { BrandProvider, defineBrand, ThemeProvider, Toaster, TooltipProvider } from "@avrik/core-platform/ui";
+import { BrandProvider, defineBrand, ThemeProvider, Toaster, TooltipProvider } from "@avrik-ai/core-platform/ui";
 import type { Metadata } from "next";
 
 import "./globals.css";

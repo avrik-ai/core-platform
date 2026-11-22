@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
-import { CreateOrgScreen } from "@avrik/core-platform/platform";
-import { orgCreationAllowed, requireSession } from "@avrik/core-platform/server";
+import { CreateOrgScreen } from "@avrik-ai/core-platform/platform";
+import { orgCreationAllowed, requireSession } from "@avrik-ai/core-platform/server";
 
 import { auth } from "../../../lib/auth";
 import { directory } from "../../../lib/directory";

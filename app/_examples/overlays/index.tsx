@@ -51,7 +51,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 
 import type { ExampleMap } from "../types";
 

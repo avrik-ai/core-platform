@@ -22,7 +22,7 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   useSidebar,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 import { ChevronRight } from "lucide-react";
 
 import type { NavGroup, NavItem } from "../../_data/nav";

@@ -18,7 +18,7 @@ import { join, relative, resolve, sep } from "node:path";
 export type EditionFinding = { file: string; line: number; rule: string; match: string };
 
 const EDITION = ["core-platform", "ee"].join("-");
-const NAMES = [`@avrik/${EDITION}`, EDITION];
+const NAMES = [`@avrik-ai/${EDITION}`, EDITION];
 const PLUGINS = ["@better-auth/sso", "@better-auth/scim"];
 const REMOVED = [["Sign in with", "SSO"].join(" "), ["scim", "v2"].join("/")];
 

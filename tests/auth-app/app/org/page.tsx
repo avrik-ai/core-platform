@@ -1,4 +1,4 @@
-import { requireSession } from "@avrik/core-platform/server";
+import { requireSession } from "@avrik-ai/core-platform/server";
 
 import { auth } from "../../lib/auth";
 

@@ -1,5 +1,5 @@
 {
-  "name": "@avrik/core-platform",
+  "name": "@avrik-ai/core-platform",
   "version": "0.0.0",
   "description": "Shared source-available platform layer for Avrik products: design system, theme tokens and data widgets.",
   "license": "BUSL-1.1",

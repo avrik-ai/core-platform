@@ -2,7 +2,7 @@
  * The sample module (004 task T014): what a product module declares for authorization. The test app, the
  * authorization tests and the shared fixtures all use it.
  */
-import { defineAppModule, defineModuleAuthorization } from "@avrik/core-platform/server";
+import { defineAppModule, defineModuleAuthorization } from "@avrik-ai/core-platform/server";
 import { z } from "zod";
 
 export const demoModule = defineModuleAuthorization({

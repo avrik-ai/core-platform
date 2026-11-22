@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
  * The reference console (feature 007, research R16).
  * (This copy serves examples/standalone.) It imports the package's source from the repository root, so
  * `transpilePackages` isn't needed here; a product installing the package from npm adds
- * `transpilePackages: ["@avrik/core-platform"]` (contracts/console.md).
+ * `transpilePackages: ["@avrik-ai/core-platform"]` (contracts/console.md).
  */
 const nextConfig: NextConfig = {
   turbopack: { root: fileURLToPath(new URL("../..", import.meta.url)) },

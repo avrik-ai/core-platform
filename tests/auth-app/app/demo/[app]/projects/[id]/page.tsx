@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
-import { AccessProvider, Gate } from "@avrik/core-platform/platform";
-import { getAccess } from "@avrik/core-platform/server";
+import { AccessProvider, Gate } from "@avrik-ai/core-platform/platform";
+import { getAccess } from "@avrik-ai/core-platform/server";
 
 import { ConsoleHeader } from "../../../../../components/console-header";
 import { DeleteProjectButton } from "../../../../../components/delete-project-button";

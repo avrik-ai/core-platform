@@ -1,4 +1,4 @@
-import type { ModuleAdminPageProps } from "@avrik/core-platform/server";
+import type { ModuleAdminPageProps } from "@avrik-ai/core-platform/server";
 
 import { ReportsView } from "../views/lazy";
 

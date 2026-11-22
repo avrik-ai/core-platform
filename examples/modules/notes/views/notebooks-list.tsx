@@ -10,7 +10,7 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 
 export function NotebooksList(props: { notebooks: { id: string; name: string; notes: number }[] }) {
   return (

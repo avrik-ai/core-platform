@@ -1,5 +1,5 @@
 /** A minimal product, "insights", with its own schema that references platform Apps (contracts/product-integration.md). */
-import { apps } from "@avrik/core-platform/db";
+import { apps } from "@avrik-ai/core-platform/db";
 import { pgSchema, text, uuid } from "drizzle-orm/pg-core";
 
 export const insights = pgSchema("insights");

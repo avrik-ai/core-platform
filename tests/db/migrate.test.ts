@@ -1,6 +1,6 @@
 /** US1: one command brings an empty database to the current version, and running it again changes nothing. */
 
-import { CORE_PLATFORM_MIGRATIONS_TABLE, migrateCorePlatform } from "@avrik/core-platform/db";
+import { CORE_PLATFORM_MIGRATIONS_TABLE, migrateCorePlatform } from "@avrik-ai/core-platform/db";
 import { describe, expect, it } from "vitest";
 
 import { emptyDatabase, objectsOutsideCorePlatform, PLATFORM_TABLES, schemaFingerprint } from "./helpers.ts";

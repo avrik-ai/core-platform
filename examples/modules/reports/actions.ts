@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 
-import { consoleAccess } from "@avrik/core-platform/server";
+import { consoleAccess } from "@avrik-ai/core-platform/server";
 import { z } from "zod";
 
 /**

@@ -13,7 +13,7 @@ import {
   cloudAccess,
   createCorePlatformCloud,
   usableCloudAccounts,
-} from "@avrik/core-platform/server";
+} from "@avrik-ai/core-platform/server";
 
 import { directory } from "./directory";
 

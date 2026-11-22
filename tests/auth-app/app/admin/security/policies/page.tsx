@@ -1,4 +1,4 @@
-import { PermissionSetsScreen } from "@avrik/core-platform/platform";
+import { PermissionSetsScreen } from "@avrik-ai/core-platform/platform";
 
 import { AdminPage } from "../../../../lib/admin-page";
 

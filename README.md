@@ -1,7 +1,7 @@
 # core-platform
 
 The shared platform layer for Avrik products: Studio, CloudOps, Compliance, Insights and Forecast. This package,
-`@avrik/core-platform`, provides the design system, theme tokens and data widgets those products build on.
+`@avrik-ai/core-platform`, provides the design system, theme tokens and data widgets those products build on.
 
 ## Contributing
 
@@ -58,14 +58,14 @@ Products use Next.js 16, React 19 and Tailwind CSS 4. The package ships TypeScri
 with your app.
 
 ```bash
-pnpm add @avrik/core-platform
+pnpm add @avrik-ai/core-platform
 ```
 
 ```ts
 // next.config.ts
 const nextConfig = {
-  transpilePackages: ["@avrik/core-platform"],
-  experimental: { optimizePackageImports: ["@avrik/core-platform"] },
+  transpilePackages: ["@avrik-ai/core-platform"],
+  experimental: { optimizePackageImports: ["@avrik-ai/core-platform"] },
 };
 
 export default nextConfig;
@@ -77,7 +77,7 @@ export default nextConfig;
 ```css
 /* app/globals.css: the order matters */
 @import "tailwindcss";
-@import "@avrik/core-platform/ui/styles.css";
+@import "@avrik-ai/core-platform/ui/styles.css";
 ```
 
 Mount the providers once in your root layout. `suppressHydrationWarning` is required for theme switching.
@@ -85,7 +85,7 @@ Mount the providers once in your root layout. `suppressHydrationWarning` is requ
 
 ```tsx
 // app/layout.tsx
-import { ThemeProvider, Toaster, TooltipProvider } from "@avrik/core-platform/ui";
+import { ThemeProvider, Toaster, TooltipProvider } from "@avrik-ai/core-platform/ui";
 
 import "./globals.css";
 
@@ -105,18 +105,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
-Then import components from `@avrik/core-platform/ui`. [COMPONENTS.md](COMPONENTS.md) documents all of them, with
+Then import components from `@avrik-ai/core-platform/ui`. [COMPONENTS.md](COMPONENTS.md) documents all of them, with
 examples.
 
 ```tsx
-import { Button, Card, CardContent, CardHeader, CardTitle } from "@avrik/core-platform/ui";
+import { Button, Card, CardContent, CardHeader, CardTitle } from "@avrik-ai/core-platform/ui";
 ```
 
 Minimum browsers: Safari 16.4, Chrome 111 and Firefox 128.
 
 ## Database
 
-The platform's data lives in the Postgres schema `core_platform`, defined and migrated by `@avrik/core-platform/db`.
+The platform's data lives in the Postgres schema `core_platform`, defined and migrated by `@avrik-ai/core-platform/db`.
 Products keep their own data in their own schema and reference platform records with foreign keys. Install the
 optional peers to use it:
 
@@ -137,9 +137,9 @@ for Go and Python services, AWS Lambda, and how the schema changes between versi
 
 ## Authentication
 
-`@avrik/core-platform/server` signs people in with a password, Google, GitHub or Microsoft, enforces sign-in
+`@avrik-ai/core-platform/server` signs people in with a password, Google, GitHub or Microsoft, enforces sign-in
 requirements for an org's domains, and authenticates services with API keys, personal tokens and short-lived tokens.
-`@avrik/core-platform/platform` has the sign-in screens, and the `go/` module verifies tokens in Go.
+`@avrik-ai/core-platform/platform` has the sign-in screens, and the `go/` module verifies tokens in Go.
 [docs/auth.md](docs/auth.md) covers mounting the handlers, the options, sign-in requirements, and verifying tokens in Go
 and Python.
 
@@ -165,10 +165,10 @@ and Python.
 
 ## Authorization
 
-`createCorePlatformAuthz()` in `@avrik/core-platform/server` decides who can see and do what, with Cedar on the
+`createCorePlatformAuthz()` in `@avrik-ai/core-platform/server` decides who can see and do what, with Cedar on the
 server: `requireAccess()`, `authorizeRequest()` and `getAccess()` protect pages, actions and APIs, and every decision is
 audited. Modules declare their actions with `defineModuleAuthorization()`. The Roles, Permission sets, Policy
-simulator and Effective permissions screens are in `@avrik/core-platform/platform`, and the `go/authz` package makes
+simulator and Effective permissions screens are in `@avrik-ai/core-platform/platform`, and the `go/authz` package makes
 the same decisions in Go backends. The Python SDK, `avrik-core-platform` on PyPI, does the same for Python backends,
 with FastAPI and gRPC integrations ([docs/python.md](docs/python.md)). Modules also record their own events in the
 audit log, such as "Insights ran this query", with `access.audit.record()` in the console and the same call in Go and
@@ -177,16 +177,16 @@ Python. [docs/authz.md](docs/authz.md) covers setup, the builder, module events,
 
 ## Orgs, users, teams and Apps
 
-`createCorePlatformDirectory()` in `@avrik/core-platform/server` lets orgs run themselves: invitations with roles,
+`createCorePlatformDirectory()` in `@avrik-ai/core-platform/server` lets orgs run themselves: invitations with roles,
 members, teams, Apps with their members and modules, org settings and scheduled deletion, and each person's own
-Settings. The screens and the org and App switchers are in `@avrik/core-platform/platform`.
+Settings. The screens and the org and App switchers are in `@avrik-ai/core-platform/platform`.
 [docs/directory.md](docs/directory.md) covers setup, the screens and the CLI.
 
 ## Cloud accounts
 
-`createCorePlatformCloud()` in `@avrik/core-platform/server` connects customers' AWS accounts through a role each
+`createCorePlatformCloud()` in `@avrik-ai/core-platform/server` connects customers' AWS accounts through a role each
 customer creates with a generated template, checks them daily, and gives modules short-lived access for actions the
-caller may perform, with no credential stored. The screens and an account picker are in `@avrik/core-platform/platform`,
+caller may perform, with no credential stored. The screens and an account picker are in `@avrik-ai/core-platform/platform`,
 and `go/cloudaccess` and the Python SDK get the same access from Go and Python backends. [docs/cloud.md](docs/cloud.md) covers setup, modules,
 scheduled checks and products' use.
 
@@ -212,7 +212,7 @@ brand/
 
 ```ts
 // brand/brand.ts
-import { defineBrand } from "@avrik/core-platform/ui";
+import { defineBrand } from "@avrik-ai/core-platform/ui";
 
 export const brand = defineBrand({
   name: "Example Product",
@@ -237,7 +237,7 @@ Import the CSS after the package stylesheet, and wrap your app in the provider:
 
 ```css
 @import "tailwindcss";
-@import "@avrik/core-platform/ui/styles.css";
+@import "@avrik-ai/core-platform/ui/styles.css";
 @import "../brand/theme.css";
 ```
 
@@ -306,7 +306,7 @@ never overwritten.
   --goproxy <dir> --out <dir>` does the same against local registries. `pnpm ci:local --only=release` runs one end to end in a
   scratch copy and checks what it published.
 
-Before the first release, confirm control of the `@avrik` npm scope and review the public names in `COMPONENTS.md` and
+The `@avrik-ai` npm scope is Avrik's. Before the first release, review the public names in `COMPONENTS.md` and
 `api/`, because those become hard to change once published.
 
 ## License

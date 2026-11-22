@@ -1,4 +1,4 @@
-import { OrganizationScreen } from "@avrik/core-platform/platform";
+import { OrganizationScreen } from "@avrik-ai/core-platform/platform";
 
 import { SettingsPage } from "../../../lib/settings-page";
 

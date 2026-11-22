@@ -22,7 +22,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 
 export type NoteRow = { id: string; title: string; notebook: string; visibility: string; createdAt: string };
 

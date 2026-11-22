@@ -1,5 +1,5 @@
 /** The reference console's brand (feature 007). A theme definition, so literal colors are allowed here (check-tokens). */
-import { defineBrand } from "@avrik/core-platform/ui";
+import { defineBrand } from "@avrik-ai/core-platform/ui";
 
 export const exampleBrand = defineBrand({
   name: "Example Console",

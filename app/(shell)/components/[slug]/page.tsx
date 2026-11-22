@@ -13,7 +13,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 
 import { CATEGORY_LABELS, catalog } from "../../../../src/ui/catalog/index";
 import { CatalogExample } from "../../../_components/catalog-example";

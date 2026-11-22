@@ -62,7 +62,7 @@ describe("entry point boundaries", () => {
   it("./db imports nothing from the UI", () => {
     for (const file of sources("src/db")) {
       for (const spec of importsOf(readFileSync(file, "utf8"))) {
-        expect(spec, file).not.toMatch(/(^|\/)ui(\/|$)|@avrik\/core-platform\/ui/);
+        expect(spec, file).not.toMatch(/(^|\/)ui(\/|$)|@avrik-ai\/core-platform\/ui/);
       }
     }
   });
@@ -76,7 +76,7 @@ describe("entry point boundaries", () => {
   it("the module system and the shell import nothing from ./server or ./db at run time (feature 007)", () => {
     for (const file of [...sources("src/platform/module"), ...sources("src/platform/shell")]) {
       for (const spec of runtimeImportsOf(readFileSync(file, "utf8"))) {
-        expect(spec, file).not.toMatch(/@avrik\/core-platform\/(server|db)|^server-only$/);
+        expect(spec, file).not.toMatch(/@avrik-ai\/core-platform\/(server|db)|^server-only$/);
         if (spec.startsWith(".")) {
           const target = resolve(dirname(file), spec);
           expect(target.startsWith(resolve("src/server")), `${file} imports ${spec}`).toBe(false);
@@ -104,7 +104,7 @@ describe("entry point boundaries", () => {
     for (const file of server) expect(importsOf(readFileSync(file, "utf8")), file).toContain("server-only");
     for (const file of sources("src/platform/license")) {
       for (const spec of runtimeImportsOf(readFileSync(file, "utf8"))) {
-        expect(spec, file).not.toMatch(/@avrik\/core-platform\/(server|db)|^server-only$/);
+        expect(spec, file).not.toMatch(/@avrik-ai\/core-platform\/(server|db)|^server-only$/);
         if (spec.startsWith("."))
           expect(resolve(dirname(file), spec).startsWith(resolve("src/server")), file).toBe(false);
       }
@@ -124,7 +124,7 @@ describe("entry point boundaries", () => {
   it("./ui imports nothing from the other entry points", () => {
     for (const file of sources("src/ui")) {
       for (const spec of importsOf(readFileSync(file, "utf8"))) {
-        expect(spec, file).not.toMatch(/@avrik\/core-platform\/(platform|server|db)/);
+        expect(spec, file).not.toMatch(/@avrik-ai\/core-platform\/(platform|server|db)/);
         if (spec.startsWith(".")) {
           const target = resolve(dirname(file), spec);
           expect(target, file).toContain(resolve("src/ui"));

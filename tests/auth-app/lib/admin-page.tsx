@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import { AccessProvider } from "@avrik/core-platform/platform";
-import { getAccess, type ResourceRef, requireAccess, requireSession } from "@avrik/core-platform/server";
+import { AccessProvider } from "@avrik-ai/core-platform/platform";
+import { getAccess, type ResourceRef, requireAccess, requireSession } from "@avrik-ai/core-platform/server";
 
 import { ConsoleHeader } from "../components/console-header";
 import { authz } from "./authz";

@@ -8,7 +8,7 @@ import {
   Toggle,
   ToggleGroup,
   ToggleGroupItem,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 import { BoldIcon, ItalicIcon, MailIcon, PlusIcon, UnderlineIcon } from "lucide-react";
 
 import type { ExampleMap } from "../types";

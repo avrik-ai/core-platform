@@ -1,5 +1,5 @@
 /**
- * @avrik/core-platform/api: the typed client for non-UI clients of the versioned REST API: CLIs, agents, MCP servers
+ * @avrik-ai/core-platform/api: the typed client for non-UI clients of the versioned REST API: CLIs, agents, MCP servers
  * and scripts (feature 008, FR-026, contracts/api-client.md). No React and no server-only code, so it runs anywhere
  * with `fetch`: Node 22 or later, Bun, Deno and edge runtimes. Its types are generated from openapi.json.
  */

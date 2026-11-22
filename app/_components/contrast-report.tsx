@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { Alert, AlertDescription, AlertTitle, useTheme } from "@avrik/core-platform/ui";
+import { Alert, AlertDescription, AlertTitle, useTheme } from "@avrik-ai/core-platform/ui";
 
 import { evaluatePairs, type PairResult } from "../../src/tools/brand-check/contrast.ts";
 import { CONTRAST_PAIRS, TOKEN_NAMES } from "../../src/tools/brand-check/tokens.ts";

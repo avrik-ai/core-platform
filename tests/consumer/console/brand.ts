@@ -1,5 +1,5 @@
 /** A product brand with every field (feature 007, contracts/brand.md). A theme definition, so literal colors are allowed. */
-import { defineBrand } from "@avrik/core-platform/ui";
+import { defineBrand } from "@avrik-ai/core-platform/ui";
 
 export const consumerBrand = defineBrand({
   name: "Consumer Console",

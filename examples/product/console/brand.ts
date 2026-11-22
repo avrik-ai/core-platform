@@ -1,5 +1,5 @@
 /** The product's brand (docs/console.md, section 5). A theme definition, so literal colors are allowed here. */
-import { defineBrand } from "@avrik/core-platform/ui";
+import { defineBrand } from "@avrik-ai/core-platform/ui";
 
 export const productBrand = defineBrand({
   name: "Example Product",

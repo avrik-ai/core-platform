@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { getAccess, paginateAuthorized } from "@avrik/core-platform/server";
+import { getAccess, paginateAuthorized } from "@avrik-ai/core-platform/server";
 
 import { ConsoleHeader } from "../../../../components/console-header";
 import { authz } from "../../../../lib/authz";

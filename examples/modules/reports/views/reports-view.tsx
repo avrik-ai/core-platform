@@ -1,8 +1,16 @@
 "use client";
 
 /** The reports page. Its marker lets the bundle test prove other modules' pages don't load it (SC-009). */
-import { Gate } from "@avrik/core-platform/platform";
-import { Button, Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@avrik/core-platform/ui";
+import { Gate } from "@avrik-ai/core-platform/platform";
+import {
+  Button,
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@avrik-ai/core-platform/ui";
 
 export const REPORTS_MARKER = "__REPORTS_MODULE_MARKER__";
 

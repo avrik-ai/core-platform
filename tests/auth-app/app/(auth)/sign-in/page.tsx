@@ -1,5 +1,5 @@
-import { SignInScreen } from "@avrik/core-platform/platform";
-import { getEnabledProviders, getSignInOptions } from "@avrik/core-platform/server";
+import { SignInScreen } from "@avrik-ai/core-platform/platform";
+import { getEnabledProviders, getSignInOptions } from "@avrik-ai/core-platform/server";
 
 import { auth } from "../../../lib/auth";
 

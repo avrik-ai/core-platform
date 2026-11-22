@@ -37,7 +37,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-export const PACKAGE = "@avrik/core-platform";
+export const PACKAGE = "@avrik-ai/core-platform";
 export const GO_MODULE = "github.com/avrik-ai/core-platform/go";
 export const PUBLIC_NPM = "https://registry.npmjs.org";
 export const PUBLIC_IMAGE = "ghcr.io/avrik-ai/core-platform";
@@ -374,7 +374,7 @@ export function pinStarter(root: string, version: string): string[] {
     text.replace(/^CORE_PLATFORM_VERSION=.*$/m, `CORE_PLATFORM_VERSION=${version}`),
   );
   edit("examples/product/console/package.json", (text) =>
-    text.replace(/("@avrik\/core-platform":\s*")[^"]*"/, `$1${version}"`),
+    text.replace(/("@avrik-ai\/core-platform":\s*")[^"]*"/, `$1${version}"`),
   );
   edit("examples/product/backend/go.mod", (text) =>
     text.replace(new RegExp(`(${GO_MODULE.replaceAll(".", "\\.")}) v[^\\s]+`), `$1 v${version}`),
@@ -520,7 +520,7 @@ async function rehearsalNpmrc(options: ReleaseOptions, work: string): Promise<st
   const file = join(work, ".npmrc");
   writeFileSync(
     file,
-    `registry=${options.npmRegistry}/\n@avrik:registry=${options.npmRegistry}/\n//${host}/:_authToken=${token}\n`,
+    `registry=${options.npmRegistry}/\n@avrik-ai:registry=${options.npmRegistry}/\n//${host}/:_authToken=${token}\n`,
   );
   return file;
 }

@@ -1,4 +1,4 @@
-import { defineModuleAuthorization } from "@avrik/core-platform/server";
+import { defineModuleAuthorization } from "@avrik-ai/core-platform/server";
 
 export const reportsAuthorization = defineModuleAuthorization({
   id: "reports",

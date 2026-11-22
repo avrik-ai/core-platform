@@ -28,7 +28,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
 
 import type { ExampleMap } from "../types";
@@ -97,11 +97,11 @@ export const dataDisplayExamples: ExampleMap = {
       <CodeBlockHeader>
         <CodeBlockTitle>install.sh</CodeBlockTitle>
         <CodeBlockActions>
-          <CodeBlockCopyButton value="pnpm add @avrik/core-platform" />
+          <CodeBlockCopyButton value="pnpm add @avrik-ai/core-platform" />
         </CodeBlockActions>
       </CodeBlockHeader>
       <CodeBlockContent>
-        <CodeBlockLine>pnpm add @avrik/core-platform</CodeBlockLine>
+        <CodeBlockLine>pnpm add @avrik-ai/core-platform</CodeBlockLine>
       </CodeBlockContent>
     </CodeBlock>
   ),

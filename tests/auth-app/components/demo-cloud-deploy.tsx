@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 
-import { CloudAccountSelect } from "@avrik/core-platform/platform";
-import { Button } from "@avrik/core-platform/ui";
+import { CloudAccountSelect } from "@avrik-ai/core-platform/platform";
+import { Button } from "@avrik-ai/core-platform/ui";
 
 /**
  * How a product uses cloud accounts (006 US3): pick one of the accounts available in the App, then ask the product's

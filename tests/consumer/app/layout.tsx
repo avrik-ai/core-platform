@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { BrandProvider, ThemeProvider, Toaster, TooltipProvider } from "@avrik/core-platform/ui";
+import { BrandProvider, ThemeProvider, Toaster, TooltipProvider } from "@avrik-ai/core-platform/ui";
 
 import { brand } from "../brand/brand";
 

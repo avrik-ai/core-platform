@@ -3,7 +3,7 @@
  * navigation and views, and the Admin and Settings menus as a full administrator would see them. Nothing here is
  * fetched; the links stay inside the playground.
  */
-import type { HomeTab, PaletteItem } from "@avrik/core-platform/platform";
+import type { HomeTab, PaletteItem } from "@avrik-ai/core-platform/platform";
 
 export type ConsoleView = "notes" | "settings";
 

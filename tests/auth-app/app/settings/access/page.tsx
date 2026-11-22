@@ -1,4 +1,4 @@
-import { MyAccessScreen } from "@avrik/core-platform/platform";
+import { MyAccessScreen } from "@avrik-ai/core-platform/platform";
 
 import { SettingsPage } from "../../../lib/settings-page";
 

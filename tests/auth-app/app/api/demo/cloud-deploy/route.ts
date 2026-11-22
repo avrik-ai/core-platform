@@ -1,4 +1,4 @@
-import { cloudAccess, getAccess } from "@avrik/core-platform/server";
+import { cloudAccess, getAccess } from "@avrik-ai/core-platform/server";
 
 import { authz } from "../../../../lib/authz";
 

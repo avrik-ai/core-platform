@@ -17,7 +17,7 @@ import {
   KpiCard,
   useWidgetFormat,
   WidgetProvider,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 import { MoreHorizontalIcon, UsersIcon } from "lucide-react";
 
 import { createMockUsers, type MockUser, mockUsers, ROLES, STATUSES, TEAMS } from "../../_data/users";

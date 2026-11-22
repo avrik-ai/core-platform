@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { ResourceRef } from "@avrik/core-platform/server";
+import type { ResourceRef } from "@avrik-ai/core-platform/server";
 
 /**
  * The sample module's data (004 task T014): six projects in every App, kept in memory. A real module keeps its data

@@ -93,18 +93,20 @@ export function comparePublicApi(baseline: ApiSnapshot, current: ApiSnapshot, bu
 
 /**
  * Whether the package has never been released (feature 012, research R12): its version is still 0.0.0 and no release
- * tag exists, neither `@avrik/core-platform@*` (written by the version step) nor `go/v*` (the Go module's). Until then,
+ * tag exists, neither `@avrik-ai/core-platform@*` (written by the version step) nor `go/v*` (the Go module's). Until then,
  * constitution Principle V (2.0.1) lets pending changesets remove or change any part of the contract.
  */
 export function neverReleased(version: string, tags: readonly string[]): boolean {
-  return version === "0.0.0" && !tags.some((tag) => tag.startsWith("@avrik/core-platform@") || tag.startsWith("go/v"));
+  return (
+    version === "0.0.0" && !tags.some((tag) => tag.startsWith("@avrik-ai/core-platform@") || tag.startsWith("go/v"))
+  );
 }
 
 /** neverReleased for this checkout. History comes from CORE_PLATFORM_GIT_DIR when it's set, as in `pnpm ci:local`. */
 export function isUnreleased(): boolean {
   const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string };
   const gitDir = process.env.CORE_PLATFORM_GIT_DIR;
-  const args = ["tag", "--list", "@avrik/core-platform@*", "go/v*"];
+  const args = ["tag", "--list", "@avrik-ai/core-platform@*", "go/v*"];
   const result = spawnSync("git", gitDir ? ["--git-dir", gitDir, ...args] : args, { cwd: root, encoding: "utf8" });
   if (result.status !== 0) return false;
   return neverReleased(version, result.stdout.split("\n").filter(Boolean));
@@ -123,7 +125,7 @@ function generateReports(): Record<string, string> {
   const work = mkdtempSync(join(tmpdir(), "core-platform-api-"));
   try {
     // API Extractor looks for a package.json above the entry point it analyzes.
-    writeFileSync(join(work, "package.json"), JSON.stringify({ name: "@avrik/core-platform", version: "0.0.0" }));
+    writeFileSync(join(work, "package.json"), JSON.stringify({ name: "@avrik-ai/core-platform", version: "0.0.0" }));
     const declarations = join(work, "types");
     const tsconfig = join(work, "tsconfig.json");
     writeFileSync(
@@ -214,7 +216,7 @@ export function pendingBump(): VersionBump {
   for (const name of readdirSync(directory)) {
     if (!name.endsWith(".md") || name === "README.md") continue;
     const match = readFileSync(join(directory, name), "utf8").match(
-      /^["']@avrik\/core-platform["']:\s*(major|minor|patch)/m,
+      /^["']@avrik-ai\/core-platform["']:\s*(major|minor|patch)/m,
     );
     const found = match?.[1] as VersionBump | undefined;
     if (found && order.indexOf(found) > order.indexOf(bump)) bump = found;

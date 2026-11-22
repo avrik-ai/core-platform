@@ -9,7 +9,7 @@ import {
   createCorePlatformAuthz,
   defineModuleAuthorization,
   requireAccess,
-} from "@avrik/core-platform/server";
+} from "@avrik-ai/core-platform/server";
 
 import { auth } from "./auth";
 

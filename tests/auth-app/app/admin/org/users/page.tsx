@@ -1,4 +1,4 @@
-import { MembersScreen } from "@avrik/core-platform/platform";
+import { MembersScreen } from "@avrik-ai/core-platform/platform";
 
 import { AdminPage } from "../../../../lib/admin-page";
 

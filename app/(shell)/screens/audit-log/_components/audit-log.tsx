@@ -14,7 +14,7 @@ import {
   type DataTableColumn,
   DateRangeFilter,
   type DateRangeValue,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 
 import { PreviewMarker } from "../../../../_components/preview-marker";
 import { usePreviewState } from "../../../../_components/use-preview-state";

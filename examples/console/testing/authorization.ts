@@ -1,5 +1,5 @@
 /** A test-only module for the console end-to-end tests (tasks.md T054): pages that fail and load slowly on purpose. */
-import { defineModuleAuthorization } from "@avrik/core-platform/server";
+import { defineModuleAuthorization } from "@avrik-ai/core-platform/server";
 
 export const testingAuthorization = defineModuleAuthorization({
   id: "testing",

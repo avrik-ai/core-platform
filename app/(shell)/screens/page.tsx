@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@avrik/core-platform/ui";
+import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@avrik-ai/core-platform/ui";
 
 import { platformScreens, SCREEN_GROUPS } from "../../_data/screens";
 

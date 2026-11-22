@@ -63,7 +63,7 @@ export function renderDocument(entries: CatalogEntry[], sources: Map<string, str
     "",
     "Generated from the catalog by `scripts/generate-components-doc.ts`. Do not edit by hand.",
     "",
-    "Everything here is imported from `@avrik/core-platform/ui`. See the README for setup.",
+    "Everything here is imported from `@avrik-ai/core-platform/ui`. See the README for setup.",
     "",
   ];
   for (const [category, label] of Object.entries(CATEGORY_LABELS)) {

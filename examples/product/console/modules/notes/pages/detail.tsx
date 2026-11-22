@@ -1,5 +1,5 @@
 /** `notes/[id]`: one note, authorized on the note itself, so a note the person can't read is not found. */
-import type { ModulePageProps } from "@avrik/core-platform/server";
+import type { ModulePageProps } from "@avrik-ai/core-platform/server";
 
 import { getNote, listNotebooks } from "../data";
 import { NoteDetail } from "../views/lazy";

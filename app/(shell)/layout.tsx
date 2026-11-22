@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { cookies } from "next/headers";
 
-import { Separator, SidebarInset, SidebarProvider, SidebarTrigger } from "@avrik/core-platform/ui";
+import { Separator, SidebarInset, SidebarProvider, SidebarTrigger } from "@avrik-ai/core-platform/ui";
 import { cn } from "cn";
 
 import { isPlaygroundBrandId } from "../_brands/index";

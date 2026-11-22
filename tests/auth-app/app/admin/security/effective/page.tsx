@@ -1,4 +1,4 @@
-import { EffectivePermissionsScreen } from "@avrik/core-platform/platform";
+import { EffectivePermissionsScreen } from "@avrik-ai/core-platform/platform";
 
 import { AdminPage } from "../../../../lib/admin-page";
 

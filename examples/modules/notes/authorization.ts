@@ -2,7 +2,7 @@
  * The notes module's authorization (feature 004's declaration, taken unchanged by defineModule). Built-in Viewer,
  * Editor, Admin and Owner roles come from each action's level (004 research R7).
  */
-import { defineModuleAuthorization } from "@avrik/core-platform/server";
+import { defineModuleAuthorization } from "@avrik-ai/core-platform/server";
 
 export const notesAuthorization = defineModuleAuthorization({
   id: "notes",

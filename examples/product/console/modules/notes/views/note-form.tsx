@@ -13,7 +13,7 @@ import {
   NativeSelect,
   NativeSelectOption,
   Textarea,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 
 export function NoteForm(props: {
   action: (formData: FormData) => Promise<void>;

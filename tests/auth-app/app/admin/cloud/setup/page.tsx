@@ -1,4 +1,4 @@
-import { CloudSetupScreen } from "@avrik/core-platform/platform";
+import { CloudSetupScreen } from "@avrik-ai/core-platform/platform";
 
 import { AdminPage } from "../../../../lib/admin-page";
 

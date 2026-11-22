@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
  * The notes module's server actions. They can't receive the page's context, so they get the request's access from the
  * console with consoleAccess, scoped to the App, and authorize in data.ts like every other path.
  */
-import { consoleAccess } from "@avrik/core-platform/server";
+import { consoleAccess } from "@avrik-ai/core-platform/server";
 import { z } from "zod";
 
 import { createNote, getNote } from "./data";

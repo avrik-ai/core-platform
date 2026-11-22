@@ -2,7 +2,7 @@
  * The notes module's own schema (feature 002's product rules, docs/database.md): its own Postgres schema, referring to
  * platform records with foreign keys, and never adding columns to platform tables.
  */
-import { apps, orgs, users } from "@avrik/core-platform/db";
+import { apps, orgs, users } from "@avrik-ai/core-platform/db";
 import { index, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const notes = pgSchema("notes");

@@ -4,7 +4,7 @@
  */
 import "server-only";
 
-import { type Access, type LicenseCheck, licenseKeysFor, verifyLicense } from "@avrik/core-platform/server";
+import { type Access, type LicenseCheck, licenseKeysFor, verifyLicense } from "@avrik-ai/core-platform/server";
 
 export async function reportsLicense(access: Access): Promise<LicenseCheck | null> {
   for (const key of await licenseKeysFor(access)) {

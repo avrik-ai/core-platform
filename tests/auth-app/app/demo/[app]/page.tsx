@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { requireApp } from "@avrik/core-platform/server";
+import { requireApp } from "@avrik-ai/core-platform/server";
 
 import { directory } from "../../../lib/directory";
 

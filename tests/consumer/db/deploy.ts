@@ -2,7 +2,7 @@
  * A product's deploy script calling migrateCorePlatform through tsx (FR-022). test-consumer runs it against a port
  * with nothing listening, so it must load the package and then fail to connect.
  */
-import { migrateCorePlatform } from "@avrik/core-platform/db";
+import { migrateCorePlatform } from "@avrik-ai/core-platform/db";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 

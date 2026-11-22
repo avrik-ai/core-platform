@@ -2,7 +2,7 @@
  * The reports module's manifest: a paid module with one page and one Admin item (feature 007), and what its upgrade
  * screen says (feature 009, FR-021).
  */
-import { defineModule } from "@avrik/core-platform/platform";
+import { defineModule } from "@avrik-ai/core-platform/platform";
 import { ChartColumn } from "lucide-react";
 
 import { reportsApp } from "./app";

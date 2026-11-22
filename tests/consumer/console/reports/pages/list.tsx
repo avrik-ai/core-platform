@@ -1,4 +1,4 @@
-import type { ModulePageProps } from "@avrik/core-platform/server";
+import type { ModulePageProps } from "@avrik-ai/core-platform/server";
 
 import { ReportActions } from "../views/report-actions";
 

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { cookies } from "next/headers";
 
-import { BrandProvider, ThemeProvider, Toaster, TooltipProvider } from "@avrik/core-platform/ui";
+import { BrandProvider, ThemeProvider, Toaster, TooltipProvider } from "@avrik-ai/core-platform/ui";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import type { Metadata } from "next";

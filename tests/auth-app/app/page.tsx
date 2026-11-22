@@ -1,5 +1,5 @@
-import { NoAccessScreen } from "@avrik/core-platform/platform";
-import { getAccess, homeFor, requireSession } from "@avrik/core-platform/server";
+import { NoAccessScreen } from "@avrik-ai/core-platform/platform";
+import { getAccess, homeFor, requireSession } from "@avrik-ai/core-platform/server";
 
 import { ConsoleHeader } from "../components/console-header";
 import { SignOutButton } from "../components/sign-out-button";

@@ -1,7 +1,7 @@
 /** The product's console (feature 007, contracts/console.md): its brand, landing page and modules. */
 import "server-only";
 
-import { consoleMailer, createConsole } from "@avrik/core-platform/server";
+import { consoleMailer, createConsole } from "@avrik-ai/core-platform/server";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 

@@ -2,7 +2,7 @@
  * The notes module's manifest (feature 007, contracts/console.md): feature 004's and 005's declarations unchanged,
  * plus everything the console shell shows. Pages load lazily, so opening one loads no other module's pages.
  */
-import { defineModule } from "@avrik/core-platform/platform";
+import { defineModule } from "@avrik-ai/core-platform/platform";
 import { NotebookPen, NotebookTabs, StickyNote } from "lucide-react";
 
 import { notesApp } from "./app";

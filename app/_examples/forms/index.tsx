@@ -39,7 +39,7 @@ import {
   Slider,
   Switch,
   Textarea,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 import { SearchIcon } from "lucide-react";
 
 import type { ExampleMap } from "../types";

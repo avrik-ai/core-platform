@@ -120,7 +120,7 @@ describe("preflight refuses, publishing nothing", () => {
 
   it("when the version is already on npm, already an image tag, or already a go/ tag", async () => {
     expect(await refusals(PUBLIC, probes({ npmPublished: async () => true }))).toEqual([
-      "@avrik/core-platform@0.1.0 is already on https://registry.npmjs.org.",
+      "@avrik-ai/core-platform@0.1.0 is already on https://registry.npmjs.org.",
     ]);
     expect(
       await refusals(PUBLIC, probes({ imageExists: (ref) => ref === "ghcr.io/avrik-ai/core-platform:0.1.0" })),
@@ -201,7 +201,7 @@ describe("preflight refuses, publishing nothing", () => {
     expect(await refusals(REHEARSAL, probes({ uncommitted: () => ["?? x"] }))).toHaveLength(1);
     expect(await refusals(REHEARSAL, probes({ emulation: () => false }))).toHaveLength(1);
     expect(await refusals(REHEARSAL, probes({ npmPublished: async () => true }))).toEqual([
-      "@avrik/core-platform@0.1.0 is already on http://127.0.0.1:4873.",
+      "@avrik-ai/core-platform@0.1.0 is already on http://127.0.0.1:4873.",
     ]);
   });
 });
@@ -323,14 +323,14 @@ describe("versions, notes and the starter's pins", () => {
     const root = mkdtempSync(join(tmpdir(), "release-test-"));
     mkdirSync(join(root, ".changeset"));
     writeFileSync(join(root, ".changeset/README.md"), "# Changesets\n");
-    writeFileSync(join(root, ".changeset/a.md"), '---\n"@avrik/core-platform": minor\n---\n\nA.\n');
-    writeFileSync(join(root, ".changeset/b.md"), "---\n'@avrik/core-platform': patch\n---\n\nB.\n");
+    writeFileSync(join(root, ".changeset/a.md"), '---\n"@avrik-ai/core-platform": minor\n---\n\nA.\n');
+    writeFileSync(join(root, ".changeset/b.md"), "---\n'@avrik-ai/core-platform': patch\n---\n\nB.\n");
     writeFileSync(join(root, ".changeset/c.md"), '---\n"other": major\n---\n\nC.\n');
     expect(pendingBumps(root).sort()).toEqual(["minor", "patch"]);
   });
 
   it("takes the release notes from the changelog's section", () => {
-    const changelog = "# @avrik/core-platform\n\n## 0.2.0\n\n### Minor Changes\n\n- Two.\n\n## 0.1.0\n\n- One.\n";
+    const changelog = "# @avrik-ai/core-platform\n\n## 0.2.0\n\n### Minor Changes\n\n- Two.\n\n## 0.1.0\n\n- One.\n";
     expect(releaseNotes(changelog, "0.2.0")).toBe("### Minor Changes\n\n- Two.");
     expect(releaseNotes(changelog, "0.1.0")).toBe("- One.");
     expect(releaseNotes(changelog, "9.9.9")).toBe("Release v9.9.9.");
@@ -343,7 +343,7 @@ describe("versions, notes and the starter's pins", () => {
     writeFileSync(join(root, "examples/product/.env.example"), "# pin\nCORE_PLATFORM_VERSION=0.0.0\nOTHER=1\n");
     writeFileSync(
       join(root, "examples/product/console/package.json"),
-      '{ "dependencies": { "@avrik/core-platform": "0.0.0", "next": "16.0.0" } }\n',
+      '{ "dependencies": { "@avrik-ai/core-platform": "0.0.0", "next": "16.0.0" } }\n',
     );
     writeFileSync(
       join(root, "examples/product/backend/go.mod"),
@@ -354,7 +354,7 @@ describe("versions, notes and the starter's pins", () => {
       "CORE_PLATFORM_VERSION=0.1.0\nOTHER=1",
     );
     expect(readFileSync(join(root, "examples/product/console/package.json"), "utf8")).toContain(
-      '"@avrik/core-platform": "0.1.0", "next": "16.0.0"',
+      '"@avrik-ai/core-platform": "0.1.0", "next": "16.0.0"',
     );
     expect(readFileSync(join(root, "examples/product/backend/go.mod"), "utf8")).toContain(
       "github.com/avrik-ai/core-platform/go v0.1.0",

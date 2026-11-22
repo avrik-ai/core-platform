@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@avrik/core-platform/ui";
+import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@avrik-ai/core-platform/ui";
 
 import { exportNoteAction } from "../actions";
 

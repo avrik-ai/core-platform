@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@avrik/core-platform/ui";
+import { Button } from "@avrik-ai/core-platform/ui";
 
 /** The test app's sign-out control. A product's console shell provides its own. */
 export function SignOutButton() {

@@ -7,8 +7,8 @@ import "server-only";
 
 import { notFound } from "next/navigation";
 
-import { newId } from "@avrik/core-platform/db";
-import type { Access, ConsoleContext, ResourceRef } from "@avrik/core-platform/server";
+import { newId } from "@avrik-ai/core-platform/db";
+import type { Access, ConsoleContext, ResourceRef } from "@avrik-ai/core-platform/server";
 import { and, desc, eq, gte } from "drizzle-orm";
 
 import { notesDb } from "./db/client";

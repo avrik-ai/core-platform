@@ -64,7 +64,7 @@ import {
   ToggleGroup,
   Tooltip,
   Trace,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 
 const allComponents = [
   Accordion,

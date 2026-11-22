@@ -1,4 +1,4 @@
-import { ProfileScreen } from "@avrik/core-platform/platform";
+import { ProfileScreen } from "@avrik-ai/core-platform/platform";
 
 import { SettingsPage } from "../../../lib/settings-page";
 

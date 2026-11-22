@@ -1,5 +1,5 @@
 /** The reports module's authorization: a small paid module, for the entitlement gate (feature 007, research R16). */
-import { defineModuleAuthorization } from "@avrik/core-platform/server";
+import { defineModuleAuthorization } from "@avrik-ai/core-platform/server";
 
 export const reportsAuthorization = defineModuleAuthorization({
   id: "reports",

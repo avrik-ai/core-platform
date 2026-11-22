@@ -1,5 +1,5 @@
 /**
- * `@avrik/core-platform/extensions`: the extension API without the console (feature 012,
+ * `@avrik-ai/core-platform/extensions`: the extension API without the console (feature 012,
  * specs/012-editions-extension-points/contracts/extensions.md). `defineExtension` and `extensionServices` are here for
  * an extension's one-off commands, such as its migrate command, which build services with no console and are bundled
  * on their own: this entry reaches no React, Next.js or screens. `./server` exports the same, beside the console.

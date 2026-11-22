@@ -11,8 +11,8 @@ import {
   ConsoleSidebar,
   HomeTabs,
   ThemeToggle,
-} from "@avrik/core-platform/platform";
-import { SidebarInset, SidebarProvider } from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/platform";
+import { SidebarInset, SidebarProvider } from "@avrik-ai/core-platform/ui";
 import { NotebookPenIcon } from "lucide-react";
 import type { Metadata } from "next";
 

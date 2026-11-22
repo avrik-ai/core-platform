@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Button } from "@avrik/core-platform/ui";
+import { Button } from "@avrik-ai/core-platform/ui";
 
 /** Calls the sample module's delete route, which checks demo:project:delete again on the server. */
 export function DeleteProjectButton({ id, appId, disabled }: { id: string; appId: string; disabled?: boolean }) {

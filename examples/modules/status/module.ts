@@ -1,5 +1,5 @@
 /** The status module's manifest: one page, no settings (feature 007). */
-import { defineModule } from "@avrik/core-platform/platform";
+import { defineModule } from "@avrik-ai/core-platform/platform";
 import { Activity } from "lucide-react";
 
 import { statusAuthorization } from "./authorization";

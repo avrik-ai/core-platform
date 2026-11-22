@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-`@avrik/core-platform` is licensed under Apache-2.0. It includes code from the projects below, which
+`@avrik-ai/core-platform` is licensed under Apache-2.0. It includes code from the projects below, which
 remain under their own licenses.
 
 ## next-shadcn-admin-dashboard

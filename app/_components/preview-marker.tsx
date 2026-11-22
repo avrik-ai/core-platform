@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 
-import { Badge, ToggleGroup, ToggleGroupItem } from "@avrik/core-platform/ui";
+import { Badge, ToggleGroup, ToggleGroupItem } from "@avrik-ai/core-platform/ui";
 
 import { PREVIEW_STATES, type PreviewState, usePreviewState } from "./use-preview-state";
 

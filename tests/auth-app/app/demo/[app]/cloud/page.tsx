@@ -1,4 +1,4 @@
-import { requireApp } from "@avrik/core-platform/server";
+import { requireApp } from "@avrik-ai/core-platform/server";
 
 import { ConsoleHeader } from "../../../../components/console-header";
 import { DemoCloudDeploy } from "../../../../components/demo-cloud-deploy";

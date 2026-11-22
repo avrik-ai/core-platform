@@ -1,4 +1,4 @@
-import { PersonalTokensScreen } from "@avrik/core-platform/platform";
+import { PersonalTokensScreen } from "@avrik-ai/core-platform/platform";
 
 import { SettingsPage } from "../../../lib/settings-page";
 

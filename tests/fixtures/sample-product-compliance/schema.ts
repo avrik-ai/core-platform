@@ -1,5 +1,5 @@
 /** A second product, "compliance", sharing the database with insights. */
-import { orgs } from "@avrik/core-platform/db";
+import { orgs } from "@avrik-ai/core-platform/db";
 import { pgSchema, text, uuid } from "drizzle-orm/pg-core";
 
 export const compliance = pgSchema("compliance");

@@ -1,5 +1,5 @@
 /** The status module's authorization: the third, tiny example module (feature 007, research R16). */
-import { defineModuleAuthorization } from "@avrik/core-platform/server";
+import { defineModuleAuthorization } from "@avrik-ai/core-platform/server";
 
 export const statusAuthorization = defineModuleAuthorization({
   id: "status",

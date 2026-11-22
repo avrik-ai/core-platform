@@ -7,8 +7,8 @@
  * admin its Owner, sets the admin's development password, and adds sample notes. Running it again changes nothing.
  * It uses only the package's public exports and the `core-platform` operator CLI.
  */
-import { apps, newId, orgs, users } from "@avrik/core-platform/db";
-import { consoleMailer, createCorePlatformAuth, createCorePlatformAuthz } from "@avrik/core-platform/server";
+import { apps, newId, orgs, users } from "@avrik-ai/core-platform/db";
+import { consoleMailer, createCorePlatformAuth, createCorePlatformAuthz } from "@avrik-ai/core-platform/server";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";

@@ -17,7 +17,7 @@ import {
   Skeleton,
   Spinner,
   toast,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 import { InboxIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 
 import type { ExampleMap } from "../types";

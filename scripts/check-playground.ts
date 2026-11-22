@@ -24,7 +24,7 @@ export function scanSource(source: string): PlaygroundFinding[] {
     const at = { line: index + 1 };
     if (USE_SERVER.test(line)) findings.push({ ...at, rule: "server-action", match: line.trim() });
     for (const [, spec] of line.matchAll(IMPORT)) {
-      if (/^@avrik\/core-platform\/(?:server|db)(?:\/|$)/.test(spec)) {
+      if (/^@avrik-ai\/core-platform\/(?:server|db)(?:\/|$)/.test(spec)) {
         findings.push({ ...at, rule: "server-entry-point", match: spec });
       }
       if (DATABASE_CLIENTS.some((client) => spec === client || spec.startsWith(`${client}/`))) {

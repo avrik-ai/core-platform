@@ -1,4 +1,4 @@
-import { AppsScreen } from "@avrik/core-platform/platform";
+import { AppsScreen } from "@avrik-ai/core-platform/platform";
 
 import { AdminPage } from "../../../../lib/admin-page";
 

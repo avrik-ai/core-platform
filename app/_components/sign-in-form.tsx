@@ -14,7 +14,7 @@ import {
   FieldGroup,
   FieldLabel,
   Input,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";

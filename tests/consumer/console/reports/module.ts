@@ -2,8 +2,8 @@
  * A product's module (feature 007, contracts/console.md): navigation, pages, a dashboard, an Admin page and settings.
  * Feature 009: it's a paid module, with its upgrade screen's text and link.
  */
-import { defineModule } from "@avrik/core-platform/platform";
-import { defineAppModule } from "@avrik/core-platform/server";
+import { defineModule } from "@avrik-ai/core-platform/platform";
+import { defineAppModule } from "@avrik-ai/core-platform/server";
 import { FileChartColumn } from "lucide-react";
 import { z } from "zod";
 

@@ -1,7 +1,7 @@
 /**
  * A temporary local npm registry (Verdaccio) for tests that publish the package: the consumer test
  * (scripts/test-consumer.ts) and the release rehearsal in `pnpm ci:local --only=release` (feature 008, research R17).
- * It serves only `@avrik` packages published during the test; everything else installs from the public registry.
+ * It serves only `@avrik-ai` packages published during the test; everything else installs from the public registry.
  */
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -70,7 +70,7 @@ export class Registry {
     if (!response.ok) throw new Error(`Could not create a registry user: ${response.status}`);
     this.token = ((await response.json()) as { token: string }).token;
     this.npmrc = join(dir, ".npmrc");
-    writeFileSync(this.npmrc, `@avrik:registry=${this.url}/\n//${this.host}/:_authToken=${this.token}\n`);
+    writeFileSync(this.npmrc, `@avrik-ai:registry=${this.url}/\n//${this.host}/:_authToken=${this.token}\n`);
     console.log(`\nLocal registry at ${this.url}`);
   }
 
@@ -91,9 +91,9 @@ export class Registry {
     return Object.keys(((await response.json()) as { versions?: Record<string, unknown> }).versions ?? {});
   }
 
-  /** Points an app's `@avrik` scope at this registry. Installing needs no token. */
+  /** Points an app's `@avrik-ai` scope at this registry. Installing needs no token. */
   writeNpmrc(directory: string) {
-    writeFileSync(join(directory, ".npmrc"), `@avrik:registry=${this.url}/\n`);
+    writeFileSync(join(directory, ".npmrc"), `@avrik-ai:registry=${this.url}/\n`);
   }
 
   stop() {

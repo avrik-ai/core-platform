@@ -1,4 +1,4 @@
-import { defineBrand } from "@avrik/core-platform/ui";
+import { defineBrand } from "@avrik-ai/core-platform/ui";
 
 export const brand = defineBrand({
   name: "Beta Product",

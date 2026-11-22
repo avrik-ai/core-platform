@@ -4,7 +4,7 @@ import {
   CORE_PLATFORM_MIGRATIONS_TABLE,
   CorePlatformMigrationError,
   migrateCorePlatform,
-} from "@avrik/core-platform/db";
+} from "@avrik-ai/core-platform/db";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { describe, expect, it } from "vitest";

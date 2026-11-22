@@ -1,4 +1,4 @@
-import { TeamsScreen } from "@avrik/core-platform/platform";
+import { TeamsScreen } from "@avrik-ai/core-platform/platform";
 
 import { AdminPage } from "../../../../lib/admin-page";
 

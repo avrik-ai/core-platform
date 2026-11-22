@@ -47,7 +47,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 
 import type { ExampleMap } from "../types";
 

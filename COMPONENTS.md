@@ -2,7 +2,7 @@
 
 Generated from the catalog by `scripts/generate-components-doc.ts`. Do not edit by hand.
 
-Everything here is imported from `@avrik/core-platform/ui`. See the README for setup.
+Everything here is imported from `@avrik-ai/core-platform/ui`. See the README for setup.
 
 ## Actions
 
@@ -1359,11 +1359,11 @@ Variants: `default`, `destructive`
       <CodeBlockHeader>
         <CodeBlockTitle>install.sh</CodeBlockTitle>
         <CodeBlockActions>
-          <CodeBlockCopyButton value="pnpm add @avrik/core-platform" />
+          <CodeBlockCopyButton value="pnpm add @avrik-ai/core-platform" />
         </CodeBlockActions>
       </CodeBlockHeader>
       <CodeBlockContent>
-        <CodeBlockLine>pnpm add @avrik/core-platform</CodeBlockLine>
+        <CodeBlockLine>pnpm add @avrik-ai/core-platform</CodeBlockLine>
       </CodeBlockContent>
     </CodeBlock>
   )

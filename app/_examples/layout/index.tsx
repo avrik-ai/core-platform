@@ -34,7 +34,7 @@ import {
   ResizablePanelGroup,
   ScrollArea,
   Separator,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 import { ChevronRightIcon, FolderIcon } from "lucide-react";
 
 import type { ExampleMap } from "../types";

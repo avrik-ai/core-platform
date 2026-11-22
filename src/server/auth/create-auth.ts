@@ -32,7 +32,7 @@ import { socialParts } from "./social";
 import { tokenParts } from "./tokens";
 
 export type CorePlatformAuthOptions = {
-  /** From @avrik/core-platform/db. */
+  /** From @avrik-ai/core-platform/db. */
   db: CorePlatformDatabase;
   /** The installation's URL, such as https://console.example.com. Also the token issuer (FR-027). */
   baseURL: string;

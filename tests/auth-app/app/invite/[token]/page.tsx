@@ -1,4 +1,4 @@
-import { InvitationScreen } from "@avrik/core-platform/platform";
+import { InvitationScreen } from "@avrik-ai/core-platform/platform";
 
 export const dynamic = "force-dynamic";
 

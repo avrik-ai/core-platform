@@ -1,4 +1,4 @@
-import { AccessProvider, Can } from "@avrik/core-platform/platform";
+import { AccessProvider, Can } from "@avrik-ai/core-platform/platform";
 
 import { reportPage } from "../../lib/authz";
 

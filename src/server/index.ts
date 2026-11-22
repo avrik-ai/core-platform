@@ -1,5 +1,5 @@
 /**
- * `@avrik/core-platform/server`: authentication for product consoles and APIs (specs/003-authentication/contracts/
+ * `@avrik-ai/core-platform/server`: authentication for product consoles and APIs (specs/003-authentication/contracts/
  * server-auth.md). Server code only. Named exports only.
  */
 import "server-only";

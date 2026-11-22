@@ -1,8 +1,8 @@
 "use client";
 
 /** A client component importing ./platform: the build must not pull server-only into the browser (T087). */
-import { Can, Gate, useConsoleContext } from "@avrik/core-platform/platform";
-import { Button } from "@avrik/core-platform/ui";
+import { Can, Gate, useConsoleContext } from "@avrik-ai/core-platform/platform";
+import { Button } from "@avrik-ai/core-platform/ui";
 
 export function ReportActions() {
   const { orgName } = useConsoleContext();

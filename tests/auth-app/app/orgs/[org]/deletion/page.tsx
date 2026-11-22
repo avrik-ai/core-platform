@@ -1,5 +1,5 @@
-import { OrgDeletionScreen } from "@avrik/core-platform/platform";
-import { requireSession } from "@avrik/core-platform/server";
+import { OrgDeletionScreen } from "@avrik-ai/core-platform/platform";
+import { requireSession } from "@avrik-ai/core-platform/server";
 
 import { auth } from "../../../../lib/auth";
 import "../../../../lib/directory";

@@ -7,7 +7,7 @@ import {
   createCorePlatformDirectory,
   createCorePlatformKeys,
   simulatedAwsProvider,
-} from "@avrik/core-platform/server";
+} from "@avrik-ai/core-platform/server";
 
 import { auth } from "./auth";
 import { demoApp, demoModule, paidApp, paidModule } from "./demo-module";

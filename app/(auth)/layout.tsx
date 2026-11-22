@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 
-import { BrandLogo, Separator, useBrand } from "@avrik/core-platform/ui";
+import { BrandLogo, Separator, useBrand } from "@avrik-ai/core-platform/ui";
 
 /** Ported from the upstream template's two-column auth layout, using the current brand. */
 export default function AuthLayout({ children }: Readonly<{ children: ReactNode }>) {

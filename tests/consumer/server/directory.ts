@@ -11,7 +11,7 @@ import {
   homeFor,
   requireApp,
   sesMailer,
-} from "@avrik/core-platform/server";
+} from "@avrik-ai/core-platform/server";
 import { z } from "zod";
 
 import { authz } from "./authz";

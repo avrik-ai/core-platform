@@ -1,5 +1,5 @@
 /** `notes/new`: the console checked `notes:note:create`; the server action authorizes the note itself again. */
-import type { ModulePageProps } from "@avrik/core-platform/server";
+import type { ModulePageProps } from "@avrik-ai/core-platform/server";
 
 import { createNoteAction } from "../actions";
 import { listNotebooks } from "../data";

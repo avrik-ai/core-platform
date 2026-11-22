@@ -14,7 +14,7 @@ import {
   CommandItem,
   CommandList,
   CommandSeparator,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 import { Search } from "lucide-react";
 
 import { navGroups } from "../../_data/nav";

@@ -1,5 +1,5 @@
 /**
- * `@avrik/core-platform/platform`: platform screens for product consoles. Feature 003 adds the authentication
+ * `@avrik-ai/core-platform/platform`: platform screens for product consoles. Feature 003 adds the authentication
  * screens (specs/003-authentication/contracts/screens-cli-go.md); feature 007 adds defineModule and the console shell
  * (specs/007-module-system-console-shell/contracts/console.md, shell.md).
  */

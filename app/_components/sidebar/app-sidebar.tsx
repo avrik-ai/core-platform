@@ -12,7 +12,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 
 import { navGroups } from "../../_data/nav";
 import { NavMain } from "./nav-main";

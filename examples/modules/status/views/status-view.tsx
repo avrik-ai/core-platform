@@ -1,7 +1,7 @@
 "use client";
 
 /** The status page. Its marker lets the bundle test prove other modules' pages don't load it (SC-009). */
-import { Badge, Card, CardDescription, CardHeader, CardTitle } from "@avrik/core-platform/ui";
+import { Badge, Card, CardDescription, CardHeader, CardTitle } from "@avrik-ai/core-platform/ui";
 
 export const STATUS_MARKER = "__STATUS_MODULE_MARKER__";
 

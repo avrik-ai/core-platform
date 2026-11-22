@@ -124,7 +124,7 @@ describe("neverReleased", () => {
   it("is true only at 0.0.0 with no release tag", () => {
     expect(neverReleased("0.0.0", [])).toBe(true);
     expect(neverReleased("0.0.0", ["some-other-tag"])).toBe(true);
-    expect(neverReleased("0.0.0", ["@avrik/core-platform@0.1.0"])).toBe(false);
+    expect(neverReleased("0.0.0", ["@avrik-ai/core-platform@0.1.0"])).toBe(false);
     expect(neverReleased("0.0.0", ["go/v0.1.0"])).toBe(false);
     expect(neverReleased("0.1.0", [])).toBe(false);
   });

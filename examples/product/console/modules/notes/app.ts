@@ -1,5 +1,5 @@
 /** How the notes module appears in Apps (feature 005's declaration, taken unchanged by defineModule): free, with a settings tab. */
-import { defineAppModule } from "@avrik/core-platform/server";
+import { defineAppModule } from "@avrik-ai/core-platform/server";
 import { z } from "zod";
 
 export const notesSettingsSchema = z.object({

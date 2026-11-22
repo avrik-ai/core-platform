@@ -60,14 +60,14 @@ function addAnExport(packageDir: string) {
 }
 
 function installedVersion(app: string) {
-  return JSON.parse(readFileSync(join(app, "node_modules/@avrik/core-platform/package.json"), "utf8"))
+  return JSON.parse(readFileSync(join(app, "node_modules/@avrik-ai/core-platform/package.json"), "utf8"))
     .version as string;
 }
 
 function setDependency(app: string, version: string) {
   const manifestPath = join(app, "package.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  manifest.dependencies["@avrik/core-platform"] = version;
+  manifest.dependencies["@avrik-ai/core-platform"] = version;
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 }
 

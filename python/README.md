@@ -11,7 +11,7 @@ products. It gives Python backends what the `go/` module gives Go backends:
 - **FastAPI** (`[fastapi]`) and **gRPC** (`[grpc]`) integrations, and OpenTelemetry metrics (`[otel]`).
 
 ```bash
-pip install "avrik-core-platform[fastapi]==X.Y.Z"   # the same version as @avrik/core-platform
+pip install "avrik-core-platform[fastapi]==X.Y.Z"   # the same version as @avrik-ai/core-platform
 ```
 
 The guide is [docs/python.md](https://github.com/avrik-ai/core-platform/blob/main/docs/python.md). Source-available

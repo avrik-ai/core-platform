@@ -1,5 +1,5 @@
 /**
- * `@avrik/core-platform/db`: the platform's data model and migrations
+ * `@avrik-ai/core-platform/db`: the platform's data model and migrations
  * (specs/002-database-schema-migrations/contracts/db-exports.md). For server code only. It must have no React
  * dependency, and uses named exports only.
  */

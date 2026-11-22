@@ -8,7 +8,7 @@ import {
   type ErrorBody,
   exchangeToken,
   type ServiceAccountSummary,
-} from "@avrik/core-platform/api";
+} from "@avrik-ai/core-platform/api";
 
 export async function deniedToday(baseUrl: string, key: string): Promise<AuditRecordSummary[]> {
   const cp = createCorePlatformClient({ baseUrl, token: key });

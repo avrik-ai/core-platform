@@ -1,5 +1,5 @@
 /** A second brand for the reference console (CONSOLE_BRAND=second), so tests can check every element follows it. */
-import { defineBrand } from "@avrik/core-platform/ui";
+import { defineBrand } from "@avrik-ai/core-platform/ui";
 
 export const secondBrand = defineBrand({
   name: "Second Product",

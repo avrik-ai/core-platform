@@ -4,8 +4,8 @@
  */
 import "server-only";
 
-import { corePlatformPoolOptions, watchPool } from "@avrik/core-platform/db";
-import { consoleMailer, createConsole } from "@avrik/core-platform/server";
+import { corePlatformPoolOptions, watchPool } from "@avrik-ai/core-platform/db";
+import { consoleMailer, createConsole } from "@avrik-ai/core-platform/server";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 

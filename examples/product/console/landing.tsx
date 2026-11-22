@@ -1,6 +1,6 @@
 /** The App home a signed-in person sees (docs/console.md). */
-import type { LandingPageProps } from "@avrik/core-platform/server";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@avrik/core-platform/ui";
+import type { LandingPageProps } from "@avrik-ai/core-platform/server";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@avrik-ai/core-platform/ui";
 
 export default async function Landing({ context }: LandingPageProps) {
   return (

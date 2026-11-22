@@ -1,5 +1,5 @@
-import { AccessProvider } from "@avrik/core-platform/platform";
-import type { ModulePageProps } from "@avrik/core-platform/server";
+import { AccessProvider } from "@avrik-ai/core-platform/platform";
+import type { ModulePageProps } from "@avrik-ai/core-platform/server";
 
 import { createReportAction } from "../actions";
 import { ReportsView } from "../views/lazy";

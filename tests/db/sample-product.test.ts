@@ -1,5 +1,5 @@
 /** US2: products reference platform records from their own schemas and run their own migrations (SC-007). */
-import { apps, newId, orgs } from "@avrik/core-platform/db";
+import { apps, newId, orgs } from "@avrik-ai/core-platform/db";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
@@ -77,7 +77,7 @@ describe("two products sharing one database", () => {
 
 describe("a product's migration tooling", () => {
   it("proposes no change to platform tables (FR-020)", () => {
-    // Inside the repository and outside node_modules, so the product can import @avrik/core-platform/db by name.
+    // Inside the repository and outside node_modules, so the product can import @avrik-ai/core-platform/db by name.
     mkdirSync(join(root, "tests/.tmp"), { recursive: true });
     const work = mkdtempSync(join(root, "tests/.tmp/sample-product-"));
     try {

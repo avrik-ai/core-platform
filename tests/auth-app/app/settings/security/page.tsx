@@ -1,4 +1,4 @@
-import { AccountSecurityScreen } from "@avrik/core-platform/platform";
+import { AccountSecurityScreen } from "@avrik-ai/core-platform/platform";
 
 import { SettingsPage } from "../../../lib/settings-page";
 

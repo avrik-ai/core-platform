@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 
-import { AppSwitcher, OrgSwitcher } from "@avrik/core-platform/platform";
+import { AppSwitcher, OrgSwitcher } from "@avrik-ai/core-platform/platform";
 
 /** The test app's header: both switchers, as feature 007's shell will place them (005 US3). */
 export function ConsoleHeader(props: { canCreateOrgs: boolean }) {

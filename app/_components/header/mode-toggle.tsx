@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, useTheme } from "@avrik/core-platform/ui";
+import { Button, useTheme } from "@avrik-ai/core-platform/ui";
 import { Monitor, Moon, Sun } from "lucide-react";
 
 const MODE_CYCLE = ["light", "dark", "system"];

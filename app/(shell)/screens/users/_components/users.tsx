@@ -16,7 +16,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@avrik/core-platform/ui";
+} from "@avrik-ai/core-platform/ui";
 import { cn } from "cn";
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
 
