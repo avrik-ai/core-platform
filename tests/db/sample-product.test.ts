@@ -37,7 +37,7 @@ describe("two products sharing one database", () => {
     const schemas = await database().query<{ nspname: string }>(
       "select nspname from pg_namespace where nspname in ('core_platform', 'insights', 'compliance') order by 1",
     );
-    expect(schemas.map((row) => row.nspname)).toEqual(["core_platform", "compliance", "insights"]);
+    expect(schemas.map((row) => row.nspname)).toEqual(["compliance", "core_platform", "insights"]);
   });
 
   it("can't reference an App that doesn't exist (FR-018)", async () => {
