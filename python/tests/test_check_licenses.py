@@ -85,3 +85,20 @@ def test_this_environment_passes() -> None:
 
     found = check.problems(distributions(), check.load_allowed(), check.load_exceptions())
     assert found == [], [str(problem) for problem in found]
+
+
+def test_the_package_itself_is_not_checked() -> None:
+    from importlib.metadata import Distribution
+
+    class Dist(Distribution):
+        def __init__(self, name: str, license: str) -> None:
+            self._text = f"Metadata-Version: 2.4\nName: {name}\nVersion: 1.0.0\nLicense-Expression: {license}\n"
+
+        def read_text(self, filename: str) -> str | None:
+            return self._text if filename in ("METADATA", "PKG-INFO") else None
+
+        def locate_file(self, path: object) -> Path:
+            raise NotImplementedError
+
+    found = check.problems([Dist("avrik_core_platform", "BUSL-1.1"), Dist("other", "BUSL-1.1")], ALLOWED, [])
+    assert [problem.name for problem in found] == ["other"]

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import cast
 
 ROOT = Path(__file__).resolve().parents[2]
+PROJECT = "avrik-core-platform"
 UNKNOWN = "UNKNOWN"
 
 # Non-SPDX spellings in the `License` field, mapped to their SPDX id.
@@ -204,6 +205,9 @@ def problems(
     found: list[Problem] = []
     for dist in installed:
         name = dist.metadata["Name"]
+        # The package itself is under core-platform's own license (LICENSING.md); the allow-list is for dependencies.
+        if _normalize(name) == _normalize(PROJECT):
+            continue
         license = license_of(dist)
         if not license_allowed(name, license, allowed_list, exception_list):
             found.append(Problem(name, dist.version, license))
