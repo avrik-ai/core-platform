@@ -1,0 +1,71 @@
+# Licensing
+
+core-platform is source-available under the [Business Source License 1.1](LICENSE) (BSL, SPDX `BUSL-1.1`). This page
+explains the license in plain language. It's a summary, not legal advice; if the two ever differ, [LICENSE](LICENSE)
+is what applies.
+
+## In short
+
+- **Non-production use is free for everyone.** Read, copy, modify and redistribute the code, and use it for
+  development, testing, continuous integration, evaluation, staging, demonstrations, education and research, whatever
+  the size of your organization.
+- **Production use is free for small organizations.** Your organization can run core-platform in production at no
+  cost while both are true:
+  - its total revenue in its most recently completed fiscal year was under US$1,000,000, and
+  - the total funding it has raised since it was formed is under US$1,000,000.
+- **Larger organizations need a commercial license for production use.** If either amount is US$1,000,000 or more,
+  production use needs a paid license from Avrik.
+- **Every version becomes open source after four years.** Four years after a version is published, that version is
+  also available under the Apache License, Version 2.0.
+
+## Who counts as your organization
+
+Your organization is the legal entity you use core-platform for, together with its affiliates: any entity that
+controls it, that it controls, or that is under common control with it (more than 50% of the voting interests, or
+the power to direct its management). Revenue and funding are added up across all of them. A subsidiary of a large
+company is not a small organization, even if the subsidiary itself is small.
+
+If you use core-platform only for yourself, as an individual, your organization is you.
+
+## Revenue and funding
+
+- **Revenue** is gross revenue from all sources, before deductions, in the most recently completed fiscal year.
+- **Funding** is all the money the organization has received from investors since it was formed, through equity,
+  convertible notes, SAFEs and similar instruments, added up over every round.
+- Amounts in other currencies are converted to US dollars at the exchange rate on the last day of the fiscal year,
+  for revenue, or on the day the money was received, for funding.
+
+## Examples
+
+| Situation | Needs a commercial license? |
+| --- | --- |
+| A developer at a large bank trying core-platform on a laptop | No: non-production use |
+| A large company running core-platform in its test and staging environments | No: non-production use |
+| A bootstrapped startup with US$400,000 revenue, in production | No |
+| A startup with no revenue that raised a US$2,000,000 seed round, in production | Yes: funding over the cap |
+| A company with US$5,000,000 revenue, in production | Yes: revenue over the cap |
+| A student or researcher using it for a project | No |
+| An agency building a product on core-platform for a client, which the client runs in production | The client's size decides whether the client needs a license |
+
+## When your organization grows past a cap
+
+The free production grant ends when your organization no longer meets both conditions. To keep running core-platform
+in production, get a commercial license from Avrik.
+
+## Commercial licenses
+
+Contact Avrik for a commercial license. The contact address is added here before the first public release.
+
+## What else to know
+
+- **Third-party code** in this repository keeps its own license. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists
+  it, including the MIT-licensed dashboard template the console is based on.
+- **Each version has its own date.** A version becomes Apache-2.0 four years after it's published; newer versions
+  stay under the BSL until their own date.
+- **Contributions** are accepted under the Apache License, Version 2.0, with a DCO sign-off
+  ([CONTRIBUTING.md](CONTRIBUTING.md)). That lets Avrik include them in core-platform under the BSL, and they stay
+  available under Apache-2.0 from their authors.
+- **The enterprise edition**, core-platform-ee, is a separate commercial product under its own license
+  ([docs/editions.md](docs/editions.md)). The BSL covers core-platform only.
+- **Products' license keys** are a separate thing: they turn on paid modules and enterprise features inside a console
+  ([docs/licensing.md](docs/licensing.md)). Running core-platform itself needs no license key.

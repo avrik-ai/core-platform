@@ -8,7 +8,8 @@ The shared platform layer for Avrik products: Studio, CloudOps, Compliance, Insi
 Contributions are welcome: bug reports and requests through [issues](https://github.com/avrik-ai/core-platform/issues),
 and pull requests with a DCO sign-off on every commit. [CONTRIBUTING.md](CONTRIBUTING.md) says how.
 
-core-platform is the open-source edition, under Apache-2.0. Enterprise features, such as enterprise SSO and SCIM, live in
+core-platform is the source-available edition, under the Business Source License 1.1: free for any non-production use,
+and free in production for organizations under US$1M in revenue and funding ([LICENSING.md](LICENSING.md)). Enterprise features, such as enterprise SSO and SCIM, live in
 the separate commercial edition, core-platform-ee, which builds on this package (constitution Principle VI).
 [docs/editions.md](docs/editions.md) lists which features are in which edition.
 
@@ -310,4 +311,7 @@ Before the first release, confirm control of the `@avrik` npm scope and review t
 
 ## License
 
-[Apache-2.0](LICENSE). Third-party code is credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Business Source License 1.1](LICENSE). Non-production use is free for everyone, and production use is free for
+organizations with under US$1M in annual revenue and under US$1M in funding; larger organizations need a commercial
+license for production use. Each version becomes Apache-2.0 four years after it's published. [LICENSING.md](LICENSING.md)
+explains the terms. Third-party code is credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

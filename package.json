@@ -1,8 +1,8 @@
 {
   "name": "@avrik/core-platform",
   "version": "0.0.0",
-  "description": "Shared open-source platform layer for Avrik products: design system, theme tokens and data widgets.",
-  "license": "Apache-2.0",
+  "description": "Shared source-available platform layer for Avrik products: design system, theme tokens and data widgets.",
+  "license": "BUSL-1.1",
   "type": "module",
   "repository": {
     "type": "git",

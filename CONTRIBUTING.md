@@ -15,7 +15,7 @@ constitution, [.specify/memory/constitution.md](.specify/memory/constitution.md)
 
 ## What belongs here
 
-core-platform is the open-source edition of the platform. Enterprise features, such as enterprise SSO, SCIM and
+core-platform is the source-available edition of the platform. Enterprise features, such as enterprise SSO, SCIM and
 condition-based policies, live in the commercial edition, core-platform-ee, which builds on this package through its
 public extension points. Pull requests that add EE features here can't be accepted.
 
@@ -55,4 +55,6 @@ catch most often:
 3. **Run `pnpm ci:local`** and say in the pull request that it passed. The project has no hosted CI, so a maintainer
    runs it again before merging. `pnpm ci:local --only=check,db` runs part of it while you work.
 
-Contributions are accepted under the project's license, Apache-2.0.
+core-platform is distributed under the Business Source License 1.1 ([LICENSING.md](LICENSING.md)). Contributions are
+accepted under the Apache License, Version 2.0, which lets Avrik include them in core-platform under the BSL; each
+contribution also stays available under Apache-2.0 from its author.
