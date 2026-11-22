@@ -5,8 +5,8 @@
     "version": "0.0.0",
     "description": "The versioned REST API every core-platform console serves under /api/core-platform/v1. Minor versions only add to it; anything that changes or removes part of it ships in a major version.",
     "license": {
-      "name": "Apache-2.0",
-      "identifier": "Apache-2.0"
+      "name": "Business Source License 1.1",
+      "identifier": "BUSL-1.1"
     }
   },
   "servers": [

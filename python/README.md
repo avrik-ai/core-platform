@@ -14,5 +14,6 @@ products. It gives Python backends what the `go/` module gives Go backends:
 pip install "avrik-core-platform[fastapi]==X.Y.Z"   # the same version as @avrik/core-platform
 ```
 
-The guide is [docs/python.md](https://github.com/avrik-ai/core-platform/blob/main/docs/python.md). Licensed under
-Apache-2.0. Issues are welcome; external pull requests are not accepted.
+The guide is [docs/python.md](https://github.com/avrik-ai/core-platform/blob/main/docs/python.md). Source-available
+under the Business Source License 1.1, with free production use for small organizations: see
+[LICENSING.md](https://github.com/avrik-ai/core-platform/blob/main/LICENSING.md).
