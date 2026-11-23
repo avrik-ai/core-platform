@@ -7,8 +7,8 @@
  *
  * 1. `pnpm ci:local` (not in a rehearsal, and not when resuming).
  * 2. `changeset version`, the starter's pins (examples/product), python/pyproject.toml's version
- *    (scripts/sync-python-version.ts), the commit `chore: release vX.Y.Z` with your git identity, and the tags
- *    `vX.Y.Z` and `go/vX.Y.Z`.
+ *    (scripts/sync-python-version.ts), the API description (`pnpm api:generate`), the commit `chore: release vX.Y.Z`
+ *    with your git identity, and the tags `vX.Y.Z` and `go/vX.Y.Z`.
  * 3. Build every artifact before publishing any: the npm tarball, the Python sdist and wheel, and the image. A failure
  *    stops here, with nothing published.
  * 4. The npm package's very first version, with npm's two-factor approval: npm only lets a trusted publisher be added
@@ -757,6 +757,8 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
       const pinned = pinStarter(root, version);
       if (pinned.length > 0) console.log(`Pinned the product starter to ${version}: ${pinned.join(", ")}`);
       run(process.execPath, [join(root, "scripts/sync-python-version.ts")], root);
+      // The API description carries the package's version, so it changes with every release.
+      run("pnpm", ["api:generate"], root);
       run("git", ["add", "--all"], root);
       run("git", ["commit", "--quiet", "--message", releaseSubject(version)], root);
     }
