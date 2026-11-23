@@ -1,5 +1,11 @@
 # @avrik-ai/core-platform
 
+## 0.1.0-next.1
+
+### Patch Changes
+
+- be52ec7: The API description (`openapi.json`) now carries the package's version instead of `0.0.0`.
+
 ## 0.1.0-next.0
 
 ### Minor Changes

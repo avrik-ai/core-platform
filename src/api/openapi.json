@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "core-platform API",
-    "version": "0.1.0-next.0",
+    "version": "0.1.0-next.1",
     "description": "The versioned REST API every core-platform console serves under /api/core-platform/v1. Minor versions only add to it; anything that changes or removes part of it ships in a major version.",
     "license": {
       "name": "Business Source License 1.1",
