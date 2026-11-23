@@ -29,6 +29,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -221,6 +222,37 @@ export function preflightProblems(
     }
   }
   return problems;
+}
+
+/** The host ports `docker compose up` binds by default, which the clean-checkout job starts the stack on. */
+export const COMPOSE_PORTS = [3000, 3001, 5432] as const;
+
+/** Why the selected jobs can't run while these ports are in use, such as by the development stack. */
+export function portProblems(jobs: readonly JobName[], busy: readonly number[]): string[] {
+  if (!jobs.includes("clean-checkout") || busy.length === 0) return [];
+  return [
+    `port${busy.length === 1 ? "" : "s"} ${busy.join(", ")} ${busy.length === 1 ? "is" : "are"} in use, and the clean-checkout job starts the stack on ${COMPOSE_PORTS.join(", ")}. Stop the development stack with \`docker compose stop\` (and \`docker compose start\` after), or leave the job out with --only`,
+  ];
+}
+
+/** Which of the ports something on this machine is listening on. */
+async function busyPorts(ports: readonly number[]): Promise<number[]> {
+  const listening = (port: number) =>
+    new Promise<boolean>((done) => {
+      const socket = connect({ host: "127.0.0.1", port });
+      socket.setTimeout(500);
+      socket.once("connect", () => {
+        socket.destroy();
+        done(true);
+      });
+      socket.once("timeout", () => {
+        socket.destroy();
+        done(false);
+      });
+      socket.once("error", () => done(false));
+    });
+  const results = await Promise.all(ports.map(listening));
+  return ports.filter((_, index) => results[index]);
 }
 
 function toolVersion(command: string, args: string[]): string | null {
@@ -481,10 +513,10 @@ async function runCleanCheckoutJob(copy: string, logPath: string) {
 
 async function main() {
   const jobs = selectJobs(process.argv.slice(2));
-  const problems = preflightProblems(jobs, {
-    go: toolVersion("go", ["version"]),
-    uv: toolVersion("uv", ["--version"]),
-  });
+  const problems = [
+    ...preflightProblems(jobs, { go: toolVersion("go", ["version"]), uv: toolVersion("uv", ["--version"]) }),
+    ...portProblems(jobs, jobs.includes("clean-checkout") ? await busyPorts(COMPOSE_PORTS) : []),
+  ];
   if (problems.length > 0) {
     console.error(`ci-local can't start:\n${problems.map((problem) => `  ${problem}`).join("\n")}`);
     process.exit(1);

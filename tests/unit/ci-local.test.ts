@@ -8,6 +8,7 @@ import {
   JOB_NAMES,
   PYTHON_IMAGES,
   parseContainerResults,
+  portProblems,
   preflightProblems,
   pythonJobScript,
   requiredTools,
@@ -98,5 +99,12 @@ describe("the python job and the preflight (feature 010, T007)", () => {
     expect(preflightProblems(["python"], { go: null, uv: null })[0]).toMatch(/uv isn't installed/);
     expect(preflightProblems(["python"], { go: null, uv: "uv 0.12.1 (x)" })[0]).toMatch(/uv 0.13.0 is required/);
     expect(preflightProblems(["db", "go"], { go: "go version go1.26.1", uv: "uv 0.13.0 (abc)" })).toEqual([]);
+  });
+
+  it("refuses at the start when clean-checkout's ports are in use, naming the fix", () => {
+    expect(portProblems(["clean-checkout"], [5432])[0]).toMatch(/^port 5432 is in use.*docker compose stop/);
+    expect(portProblems(["clean-checkout"], [3000, 5432])[0]).toMatch(/^ports 3000, 5432 are in use/);
+    expect(portProblems(["check", "db"], [5432])).toEqual([]);
+    expect(portProblems(["clean-checkout"], [])).toEqual([]);
   });
 });
