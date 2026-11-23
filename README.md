@@ -35,7 +35,8 @@ privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Testing
 
-This project doesn't use hosted CI. Run everything locally, and pass it before merging:
+This project doesn't use hosted CI: the only workflow publishes releases, and runs no tests. Run everything locally, and
+pass it before merging:
 
 ```bash
 pnpm ci:local
@@ -305,7 +306,7 @@ Maintainers:
 3. After an intended API change, run `pnpm api:update` and commit the result.
 4. Breaking changes need migration notes in the changeset.
 
-To release, a maintainer runs one command from an up-to-date `main`, with no hosted CI:
+To release, a maintainer runs one command from an up-to-date `main`:
 
 ```bash
 pnpm release                 # everything
@@ -313,23 +314,36 @@ pnpm release --skip=image    # without the container image (or --skip=python, or
 ```
 
 It refuses, publishing nothing, unless the branch is `main`, clean and equal to `origin/main`, changesets are pending,
-the version isn't published anywhere yet, the license public keys allow the version, every license is allowed, and the
-credentials and tools for each part are in place:
+the version isn't published anywhere yet, the license public keys allow the version, every license is allowed, and
+the GitHub CLI is logged in. Then, on your machine, it runs `pnpm ci:local`, versions with Changesets (and
+`python/pyproject.toml`) and commits `chore: release vX.Y.Z` with your git identity, tags `vX.Y.Z` and `go/vX.Y.Z`,
+builds every artifact to prove they build, and pushes `main` and the tags.
 
-| Part | Where it goes | Needs |
+The `vX.Y.Z` tag starts the release workflow, [`.github/workflows/release.yml`](.github/workflows/release.yml). It
+runs no tests, only publishes, and needs no stored token:
+
+| Part | Where it goes | How |
 | --- | --- | --- |
-| The npm package | npmjs.com, `@avrik-ai/core-platform` | `npm login`, or a publish token in `~/.npmrc` |
-| Its mirror | GitHub Packages, the same package, for projects that also install the enterprise edition | `GITHUB_PACKAGES_TOKEN`, or the GitHub CLI's token, with `write:packages` |
-| The Python package | PyPI, `avrik-core-platform` | `UV_PUBLISH_TOKEN`, and uv 0.13.0 |
-| The image | `ghcr.io/avrik-ai/core-platform`, for linux/amd64 and linux/arm64 | `docker login ghcr.io`, and arm64 emulation |
-| The Go module | the `go/vX.Y.Z` tag | push access to the repository |
-| The GitHub release | the changelog's notes, `openapi.json` and the image's SBOMs | the GitHub CLI |
+| The npm package | npmjs.com, `@avrik-ai/core-platform` | npm Trusted Publishing |
+| Its mirror | GitHub Packages, the same package, for projects that also install the enterprise edition | the run's own token |
+| The Python package | PyPI, `avrik-core-platform` | PyPI Trusted Publishing |
+| The GitHub release | the changelog's notes and `openapi.json` | the run's own token |
 
-Then it runs `pnpm ci:local`, versions with Changesets (and `python/pyproject.toml`) and commits `chore: release
-vX.Y.Z` with your git identity, tags `vX.Y.Z` and `go/vX.Y.Z`, builds every artifact before publishing any, publishes
-each part, pushes `main` and the tags, and creates the GitHub release. Every part carries the same version. Each step
-checks first whether it's done, so after a failure, run it again to finish only what's missing. Published versions are
-never overwritten.
+`pnpm release` follows the run and then checks each package is there. Each step, on your machine and in the workflow,
+checks first whether it's done, so after a failure, run it again (or re-run the workflow's failed steps) to finish only
+what's missing. Published versions are never overwritten. The Go module is released by the `go/vX.Y.Z` tag, and the
+image, unless skipped, is pushed from your machine: `docker login ghcr.io` and arm64 emulation are needed for it.
+
+Set up once:
+
+- **npm**: npm only lets a trusted publisher be added to a package that exists, so `pnpm release` publishes the
+  package's very first version from your machine, after `npm login`, with npm's two-factor approval. Then, on
+  npmjs.com, add a trusted publisher to `@avrik-ai/core-platform`: GitHub Actions, organization `avrik-ai`, repository
+  `core-platform`, workflow `release.yml`, environment `release`.
+- **PyPI**: before the first release, add a pending trusted publisher for the project `avrik-core-platform` with the
+  same repository, workflow and environment.
+- **GitHub**: Actions enabled for the repository. Give the `release` environment required reviewers to approve each
+  publish.
 
 - **Prereleases**: while Changesets is in prerelease mode (`pnpm changeset pre enter next`), releases are versions such
   as `0.1.0-next.0`, published under the `next` dist-tag and marked as prereleases on GitHub; PyPI gets `0.1.0rc0`.

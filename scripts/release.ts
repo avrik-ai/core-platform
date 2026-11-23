@@ -1,7 +1,6 @@
 /**
  * `pnpm release`: releases the package, the Go module, the Python package, the image and the API description with one
- * version, from the maintainer's machine (feature 008, FR-030 to FR-034, research R17, contracts/release.md; feature
- * 010, research R19). There's no hosted CI.
+ * version. Tests and versioning run on the maintainer's machine; the release workflow only publishes, from the tag.
  *
  * Preflight refuses, publishing nothing, with every reason it finds. Then each step checks whether it's already done,
  * so running the command again after a failure finishes only what's missing:
@@ -12,24 +11,25 @@
  *    `vX.Y.Z` and `go/vX.Y.Z`.
  * 3. Build every artifact before publishing any: the npm tarball, the Python sdist and wheel, and the image. A failure
  *    stops here, with nothing published.
- * 4. `changeset publish --no-git-tag`.
- * 5. The same tarball to GitHub Packages, where projects that also install the enterprise edition get it: one npm
- *    scope can only point at one registry, and the edition is only there. The token is GITHUB_PACKAGES_TOKEN, or the
- *    GitHub CLI's, and needs the write:packages scope. A rehearsal publishes to `--mirror-registry`, if given.
- * 6. `uv publish` of the Python package to PyPI, with UV_PUBLISH_TOKEN (a rehearsal: the local index).
- * 7. The image for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `X.Y` and `latest`. `X.Y.Z` is never overwritten.
- * 8. `git push` of `main` and both tags. A rehearsal writes a file GOPROXY instead (scripts/goproxy).
- * 9. `gh release create`, with the changelog's notes and the PyPI link, `openapi.json` and the image's SBOMs. A
- *    rehearsal writes them to `--out` instead.
+ * 4. The npm package's very first version, with npm's two-factor approval: npm only lets a trusted publisher be added
+ *    to a package that exists. Later versions are the release workflow's.
+ * 5. The image for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `X.Y` and `latest`. `X.Y.Z` is never overwritten.
+ * 6. `git push` of `main` and both tags. Pushing the go/ tag releases the Go module.
+ * 7. The release workflow (.github/workflows/release.yml), which the `vX.Y.Z` tag starts, publishes npm and PyPI with
+ *    Trusted Publishing, so no token is stored anywhere, mirrors the package to GitHub Packages for projects that also
+ *    install the enterprise edition, and creates the GitHub release. This command follows its run, then checks each
+ *    package is there. The workflow runs no tests: step 1 did.
+ *
+ * `--rehearsal` targets local registries and does every step here instead, the workflow's too: npm, the mirror
+ * (`--mirror-registry`, if given), the Python package, a file GOPROXY in place of the push, and the release's notes and
+ * assets in `--out`. It skips the branch checks, the credential checks and `ci:local`. `pnpm ci:local --only=release`
+ * runs one end to end. In a rehearsal, NPM_TOKEN and MIRROR_NPM_TOKEN are the local registries' tokens; without
+ * NPM_TOKEN, the rehearsal registers a throwaway user.
  *
  * `--skip=image` or `--skip=python` (or both, comma-separated) leaves those out of the release.
  *
  * Changesets' prerelease mode (`pnpm changeset pre enter next`) releases versions such as `0.1.0-next.0`, published
  * under the `next` dist-tag; a prerelease may go out before Avrik's first license public key exists.
- *
- * `--rehearsal` targets local registries and skips the branch checks, the credential checks, `ci:local`, the push and
- * the GitHub release. `pnpm ci:local --only=release` runs one end to end. In a rehearsal, NPM_TOKEN is the local
- * registry's token; without it, the rehearsal registers a throwaway user on that registry.
  *
  * GH names the GitHub CLI command, for example `GH="mise exec gh@2.81.0 -- gh"`; it defaults to `gh`.
  *
@@ -167,14 +167,14 @@ export type Probes = {
   npmLoggedIn(): boolean;
   /** Whether the version is on the mirror. Throws when the mirror can't answer. */
   mirrorPublished(version: string): Promise<boolean>;
-  /** Why publishing to the mirror would fail (no token, or no write:packages scope), or null. A public release only. */
-  mirrorCredentialProblem(): Promise<string | null>;
+  /** Whether npm has the package at all, in any version. Throws when the registry can't answer. */
+  npmPackageExists(): Promise<boolean>;
+  /** The latest run of the release workflow for a tag, or null when none has started. */
+  workflowRun(tag: string): { id: number; status: string; conclusion: string | null; url: string } | null;
   /** Why the version can't be released with the license public keys as they are, or null (scripts/check-license-keys.ts). */
   licenseKeysProblem(version: string): string | null;
   /** Whether the Python package's version is on the index. Throws when the index can't answer. */
   pythonPublished(version: string): Promise<boolean>;
-  /** UV_PUBLISH_TOKEN is set (a public release only). */
-  pypiToken(): boolean;
   /** `uv --version`, or null when uv isn't installed. */
   uvVersion(): string | null;
   /** python/pyproject.toml's version. */
@@ -191,7 +191,24 @@ export type Probes = {
   licenses(): { ok: boolean; message: string };
 };
 
-export const STEPS = ["ci", "version", "build", "npm", "mirror", "python", "image", "push", "github"] as const;
+export const STEPS = [
+  "ci",
+  "version",
+  "build",
+  "npm",
+  "mirror",
+  "python",
+  "image",
+  "push",
+  "github",
+  "workflow",
+] as const;
+
+/** The release workflow, `.github/workflows/release.yml`, which publishes a public release from its tag. */
+export const RELEASE_WORKFLOW = "release.yml";
+
+/** Steps the release workflow does in a public release, with no token stored anywhere (npm and PyPI Trusted Publishing). */
+export const WORKFLOW_STEPS = ["npm", "mirror", "python", "github"] as const satisfies readonly Step[];
 export type Step = (typeof STEPS)[number];
 
 export type Plan = {
@@ -201,6 +218,8 @@ export type Plan = {
   done: Record<Step, boolean>;
   /** Steps `--skip` or a missing mirror leave out; they count as done. */
   skipped: Step[];
+  /** Steps the release workflow does (a public release); they count as done here, and the workflow step checks them. */
+  remote: Step[];
 };
 
 export type Preflight = { plan: Plan; refusals: [] } | { plan: Plan | null; refusals: string[] };
@@ -254,6 +273,7 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
     image: false,
     push: false,
     github: false,
+    workflow: options.rehearsal,
   };
   try {
     done.npm = await probes.npmPublished(version);
@@ -263,7 +283,22 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
   const skipped: Step[] = [...options.skip];
   if (!options.mirrorRegistry) skipped.push("mirror");
   for (const step of skipped) done[step] = true;
-  if (options.mirrorRegistry) {
+  // A public release's packages are published by the release workflow. npm needs the package to exist before a
+  // trusted publisher can be added, so its very first version is published here, with npm's two-factor approval.
+  const remote: Step[] = [];
+  if (!options.rehearsal) {
+    let exists = true;
+    try {
+      exists = await probes.npmPackageExists();
+    } catch (error) {
+      refusals.push(`Couldn't check ${options.npmRegistry} for ${PACKAGE}: ${message(error)}`);
+    }
+    for (const step of WORKFLOW_STEPS) {
+      if (skipped.includes(step) || (step === "npm" && !exists)) continue;
+      remote.push(step);
+    }
+  }
+  if (options.mirrorRegistry && options.rehearsal) {
     try {
       done.mirror = await probes.mirrorPublished(version);
     } catch (error) {
@@ -284,19 +319,30 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
       refusals.push(`Couldn't check whether ${image} exists: ${message(error)}`);
     }
   }
-  // Everything is built before anything is published, so nothing is left to build once every artifact is out.
-  done.build = done.npm && done.mirror && done.python && done.image;
   done.push = options.rehearsal
     ? probes.goproxyHas(version)
     : probes.remoteTag(tag) && probes.remoteTag(goTag) && originMain === head;
   done.github = options.rehearsal ? probes.assetsWritten(version) : probes.githubRelease(tag);
+  if (!options.rehearsal) {
+    const run = probes.workflowRun(tag);
+    done.workflow =
+      run?.conclusion === "success" || (done.npm && (skipped.includes("python") || done.python) && done.github);
+  }
+  const published = { npm: done.npm, python: done.python };
+  for (const step of remote) done[step] = true;
+  // Everything is built before anything is published, so nothing is left to build once every artifact is out, or,
+  // in a public release, once the tags are pushed and the workflow builds them.
+  const packagesOut = published.npm && (skipped.includes("python") || published.python);
+  done.build = options.rehearsal
+    ? done.npm && done.mirror && done.python && done.image
+    : (packagesOut || done.push) && done.image;
 
   if (!resume) {
-    if (done.npm) refusals.push(`${PACKAGE}@${version} is already on ${options.npmRegistry}.`);
-    if (done.mirror && !skipped.includes("mirror")) {
+    if (published.npm) refusals.push(`${PACKAGE}@${version} is already on ${options.npmRegistry}.`);
+    if (done.mirror && options.rehearsal && !skipped.includes("mirror")) {
       refusals.push(`${PACKAGE}@${version} is already on ${options.mirrorRegistry}.`);
     }
-    if (done.python && !skipped.includes("python")) {
+    if (published.python && !skipped.includes("python")) {
       refusals.push(`${PYTHON_PACKAGE} ${version} is already on ${pythonIndexName(options)}.`);
     }
     if (done.image && !skipped.includes("image")) refusals.push(`The image ${image} already exists.`);
@@ -314,19 +360,18 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
     refusals.push("git has no identity for the release commit. Set user.name and user.email.");
   }
   if (!options.rehearsal) {
-    if (!done.npm && !probes.npmLoggedIn()) refusals.push("You aren't logged in to npm. Run `npm login`.");
+    if (!done.npm && !probes.npmLoggedIn()) {
+      refusals.push(
+        `${PACKAGE} isn't on npm yet, so its first version is published from here: run \`npm login\` first. Later versions use Trusted Publishing.`,
+      );
+    }
     if (!done.image && !probes.ghcrLoggedIn()) {
       refusals.push(
         "You aren't logged in to ghcr.io. Run `docker login ghcr.io` with a token that can write packages.",
       );
     }
-    if (!done.github && !probes.githubLoggedIn()) refusals.push("The GitHub CLI isn't logged in. Run `gh auth login`.");
-    if (!done.mirror) {
-      const problem = await probes.mirrorCredentialProblem();
-      if (problem) refusals.push(problem);
-    }
-    if (!done.python && !probes.pypiToken()) {
-      refusals.push("UV_PUBLISH_TOKEN isn't set. Set it to a PyPI API token that can upload avrik-core-platform.");
+    if (!done.workflow && !probes.githubLoggedIn()) {
+      refusals.push("The GitHub CLI isn't logged in, so the release workflow can't be followed. Run `gh auth login`.");
     }
   }
   if (!skipped.includes("python") && (!done.build || !done.python)) {
@@ -350,7 +395,7 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
   const licenses = probes.licenses();
   if (!licenses.ok) refusals.push(`A dependency's license is refused: ${licenses.message}`);
 
-  const plan = { version, resume, done, skipped };
+  const plan = { version, resume, done, skipped, remote };
   return refusals.length === 0 ? { plan, refusals: [] } : { plan, refusals };
 }
 
@@ -554,7 +599,7 @@ export function realProbes(root: string, options: ReleaseOptions): Probes {
     npmLoggedIn: () => capture("pnpm", ["whoami", "--registry", options.npmRegistry], root).status === 0,
     mirrorPublished: async (version) => {
       if (!options.mirrorRegistry) return false;
-      const token = options.rehearsal ? process.env.MIRROR_NPM_TOKEN : mirrorToken();
+      const token = process.env.MIRROR_NPM_TOKEN;
       const response = await fetchAgain(`${options.mirrorRegistry}/${PACKAGE.replace("/", "%2f")}`, {
         headers: { accept: "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       });
@@ -563,20 +608,33 @@ export function realProbes(root: string, options: ReleaseOptions): Probes {
       const body = (await response.json()) as { versions?: Record<string, unknown> };
       return Boolean(body.versions?.[version]);
     },
-    mirrorCredentialProblem: async () => {
-      const token = mirrorToken();
-      if (!token) {
-        return "There's no token for GitHub Packages. Set GITHUB_PACKAGES_TOKEN, or run `gh auth refresh -s write:packages,read:packages`.";
-      }
-      const response = await fetchAgain("https://api.github.com/user", {
-        headers: { authorization: `Bearer ${token}` },
+    npmPackageExists: async () => {
+      const response = await fetchAgain(`${options.npmRegistry}/${PACKAGE.replace("/", "%2f")}`, {
+        headers: { accept: "application/json" },
       });
-      if (!response.ok) return `GitHub refused the GitHub Packages token (${response.status}).`;
-      const scopes = (response.headers.get("x-oauth-scopes") ?? "").split(/,\s*/);
-      if (!scopes.includes("write:packages")) {
-        return "The GitHub Packages token lacks the write:packages scope. Run `gh auth refresh -s write:packages,read:packages`, or set GITHUB_PACKAGES_TOKEN to a classic token with it.";
-      }
-      return null;
+      if (response.status === 404) return false;
+      if (!response.ok) throw new Error(`the registry answered ${response.status}`);
+      return true;
+    },
+    workflowRun: (tag) => {
+      const fields = "databaseId,headBranch,status,conclusion,url";
+      const result = capture(
+        gh,
+        [...ghArgs, "run", "list", "--workflow", RELEASE_WORKFLOW, "--json", fields, "--limit", "30"],
+        root,
+      );
+      if (result.status !== 0 || !result.stdout) return null;
+      const runs = JSON.parse(result.stdout) as {
+        databaseId: number;
+        headBranch: string;
+        status: string;
+        conclusion: string | null;
+        url: string;
+      }[];
+      const found = runs.find((entry) => entry.headBranch === tag);
+      return found
+        ? { id: found.databaseId, status: found.status, conclusion: found.conclusion || null, url: found.url }
+        : null;
     },
     licenseKeysProblem: (version) => {
       const goKeys = readFileSync(join(root, "go/licensing/keys.json"), "utf8");
@@ -591,7 +649,6 @@ export function realProbes(root: string, options: ReleaseOptions): Probes {
       if (!options.rehearsal) return true;
       return (await response.text()).includes(wheelName(version));
     },
-    pypiToken: () => Boolean(process.env.UV_PUBLISH_TOKEN),
     uvVersion: () => {
       const result = capture("uv", ["--version"], root);
       return result.status === 0 ? result.stdout : null;
@@ -631,14 +688,6 @@ export function realProbes(root: string, options: ReleaseOptions): Probes {
       return { ok: result.status === 0, message: (result.stderr || result.stdout).split("\n").slice(-5).join(" ") };
     },
   };
-}
-
-/** The token for GitHub Packages: GITHUB_PACKAGES_TOKEN, or the GitHub CLI's. */
-function mirrorToken(): string | null {
-  if (process.env.GITHUB_PACKAGES_TOKEN) return process.env.GITHUB_PACKAGES_TOKEN;
-  const [gh, ghArgs] = ghCommand();
-  const result = capture(gh, [...ghArgs, "auth", "token"], process.cwd());
-  return result.status === 0 && result.stdout ? result.stdout : null;
 }
 
 export const sbomName = (version: string, platform: string) =>
@@ -691,6 +740,7 @@ const STEP_TITLES: Record<Step, string> = {
   image: "Build and push the image for linux/amd64 and linux/arm64",
   push: "Release the Go module",
   github: "Publish the release notes, the API description and the SBOMs",
+  workflow: "Follow the release workflow, and check what it published",
 };
 
 const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
@@ -730,8 +780,18 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
   },
 
   npm: async ({ root, options, probes, plan, work }) => {
-    const env = options.rehearsal ? { npm_config_userconfig: await rehearsalNpmrc(options, work) } : {};
-    run(bin(root, "changeset"), ["publish", "--no-git-tag"], root, env);
+    if (options.rehearsal) {
+      const env = { npm_config_userconfig: await rehearsalNpmrc(options, work) };
+      run(bin(root, "changeset"), ["publish", "--no-git-tag"], root, env);
+    } else {
+      // The package's very first version: npm asks for two-factor approval. Later versions use Trusted Publishing.
+      const tarball = packTarball(root, work);
+      run(
+        "npm",
+        ["publish", tarball, "--access", "public", "--tag", distTag(plan.version), "--registry", options.npmRegistry],
+        root,
+      );
+    }
     if (!(await probes.npmPublished(plan.version))) {
       throw new StepFailed(`${PACKAGE}@${plan.version} isn't on ${options.npmRegistry} after publishing.`);
     }
@@ -740,8 +800,8 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
   mirror: async ({ root, options, probes, plan, work }) => {
     const { version } = plan;
     const registry = options.mirrorRegistry as string;
-    const token = options.rehearsal ? process.env.MIRROR_NPM_TOKEN : mirrorToken();
-    if (!token) throw new StepFailed(`There's no token for ${registry}.`);
+    const token = process.env.MIRROR_NPM_TOKEN;
+    if (!token) throw new StepFailed(`There's no token for ${registry}; set MIRROR_NPM_TOKEN.`);
     const tarball = packTarball(root, work);
     const userconfig = join(work, "mirror.npmrc");
     writeFileSync(userconfig, `@avrik-ai:registry=${registry}/\n//${new URL(registry).host}/:_authToken=${token}\n`);
@@ -795,6 +855,8 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
       root,
     );
   },
+
+  workflow: followWorkflow,
 
   github: ({ root, options, plan, work }) => {
     const { version } = plan;
@@ -866,6 +928,47 @@ function packTarball(root: string, work: string): string {
   const packed = readdirSync(dir).find((file) => file.endsWith(".tgz"));
   if (!packed) throw new StepFailed("pnpm pack wrote no tarball.");
   return join(dir, packed);
+}
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** Follows the release workflow's run for the tag, then checks each package it publishes. */
+async function followWorkflow({ root, options, probes, plan }: Context) {
+  const tag = `v${plan.version}`;
+  let started = probes.workflowRun(tag);
+  for (let attempt = 0; !started && attempt < 36; attempt++) {
+    await sleep(5000);
+    started = probes.workflowRun(tag);
+  }
+  if (!started) {
+    throw new StepFailed(
+      `No run of ${RELEASE_WORKFLOW} started for ${tag}. Check that GitHub Actions is enabled for the repository.`,
+    );
+  }
+  console.log(`The release workflow: ${started.url}`);
+  const [gh, ghArgs] = ghCommand();
+  if (started.conclusion !== "success") {
+    try {
+      run(gh, [...ghArgs, "run", "watch", String(started.id), "--exit-status", "--interval", "10"], root);
+    } catch {
+      throw new StepFailed(
+        `The release workflow failed: ${started.url}. Fix the cause, re-run its failed steps with \`gh run rerun ${started.id} --failed\`, then run this command again to check.`,
+      );
+    }
+  }
+  const missing: string[] = [];
+  // The registries can take a moment to show a version they've just accepted.
+  for (let attempt = 0; attempt < 12; attempt++) {
+    missing.length = 0;
+    if (!(await probes.npmPublished(plan.version))) missing.push(`${PACKAGE}@${plan.version} on npm`);
+    if (!plan.skipped.includes("python") && !(await probes.pythonPublished(plan.version))) {
+      missing.push(`${PYTHON_PACKAGE} ${pythonVersion(plan.version)} on PyPI`);
+    }
+    if (!probes.githubRelease(tag)) missing.push(`the GitHub release ${tag}`);
+    if (missing.length === 0) return;
+    await sleep(10_000);
+  }
+  throw new StepFailed(`The workflow finished, but these aren't there: ${missing.join(", ")}. See ${started.url}.`);
 }
 
 /** `uv build` of the Python package into python/dist, emptied first, so it holds this version's files only. */
@@ -959,12 +1062,15 @@ export async function release(root: string, options: ReleaseOptions, probes: Pro
   for (const step of STEPS) {
     const title = STEP_TITLES[step];
     if (plan.done[step]) {
-      let reason = plan.skipped.includes(step)
-        ? step === "mirror"
-          ? "no mirror registry"
-          : "skipped (--skip)"
-        : "already done";
+      let reason = plan.remote.includes(step)
+        ? "published by the release workflow"
+        : plan.skipped.includes(step)
+          ? step === "mirror"
+            ? "no mirror registry"
+            : "skipped (--skip)"
+          : "already done";
       if (step === "ci") reason = options.rehearsal ? "skipped in a rehearsal" : "passed before versioning";
+      if (step === "workflow" && options.rehearsal) reason = "not used in a rehearsal";
       console.log(`\n[${step}] ${title}: ${reason}`);
       continue;
     }

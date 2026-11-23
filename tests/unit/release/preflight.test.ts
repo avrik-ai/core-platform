@@ -63,10 +63,10 @@ function probes(overrides: Partial<Probes> = {}): Probes {
     npmPublished: async () => false,
     npmLoggedIn: () => true,
     mirrorPublished: async () => false,
-    mirrorCredentialProblem: async () => null,
+    npmPackageExists: async () => true,
+    workflowRun: () => null,
     licenseKeysProblem: () => null,
     pythonPublished: async () => false,
-    pypiToken: () => true,
     uvVersion: () => "uv 0.13.0 (abc 2026-10-01)",
     pythonPackageVersion: () => "0.0.0",
     imageExists: () => false,
@@ -102,7 +102,9 @@ describe("preflight refuses, publishing nothing", () => {
     const result = await preflight(PUBLIC, probes());
     expect(result.refusals).toEqual([]);
     expect(result.plan).toMatchObject({ version: "0.1.0", resume: false });
-    expect(STEPS.filter((step) => result.plan?.done[step])).toEqual([]);
+    // A public release's packages are the release workflow's; everything else is still to do here.
+    expect(result.plan?.remote).toEqual(["npm", "mirror", "python", "github"]);
+    expect(STEPS.filter((step) => result.plan?.done[step])).toEqual(["npm", "mirror", "python", "github"]);
   });
 
   it("on a branch other than main", async () => {
@@ -161,8 +163,10 @@ describe("preflight refuses, publishing nothing", () => {
   });
 
   it("when npm, ghcr or GitHub credentials are missing", async () => {
-    expect(await refusals(PUBLIC, probes({ npmLoggedIn: () => false }))).toEqual([
-      expect.stringMatching(/logged in to npm/),
+    // npm only matters for the package's very first version; later ones use Trusted Publishing.
+    expect(await refusals(PUBLIC, probes({ npmLoggedIn: () => false }))).toEqual([]);
+    expect(await refusals(PUBLIC, probes({ npmPackageExists: async () => false, npmLoggedIn: () => false }))).toEqual([
+      expect.stringMatching(/isn't on npm yet, so its first version is published from here: run `npm login`/),
     ]);
     expect(await refusals(PUBLIC, probes({ ghcrLoggedIn: () => false }))).toEqual([
       expect.stringMatching(/logged in to ghcr\.io/),
@@ -191,7 +195,12 @@ describe("preflight refuses, publishing nothing", () => {
   it("lists every reason at once", async () => {
     const result = await refusals(
       PUBLIC,
-      probes({ branch: () => "x", npmLoggedIn: () => false, emulation: () => false }),
+      probes({
+        branch: () => "x",
+        npmPackageExists: async () => false,
+        npmLoggedIn: () => false,
+        emulation: () => false,
+      }),
     );
     expect(result).toHaveLength(3);
   });
@@ -220,7 +229,14 @@ describe("a rerun resumes from the first missing step", () => {
     const result = await preflight(PUBLIC, released({ npmPublished: async () => true }));
     expect(result.refusals).toEqual([]);
     expect(result.plan).toMatchObject({ version: "0.1.0", resume: true });
-    expect(STEPS.filter((step) => result.plan?.done[step])).toEqual(["ci", "version", "npm"]);
+    expect(STEPS.filter((step) => result.plan?.done[step])).toEqual([
+      "ci",
+      "version",
+      "npm",
+      "mirror",
+      "python",
+      "github",
+    ]);
   });
 
   it("creates missing tags when the commit exists without them", async () => {
@@ -241,7 +257,7 @@ describe("a rerun resumes from the first missing step", () => {
         imageExists: () => true,
       }),
     );
-    expect(STEPS.filter((step) => !result.plan?.done[step])).toEqual(["github"]);
+    expect(STEPS.filter((step) => !result.plan?.done[step])).toEqual(["workflow"]);
   });
 
   it("detects the rehearsal's Go proxy files and written assets", async () => {
@@ -258,7 +274,6 @@ describe("a rerun resumes from the first missing step", () => {
         pythonPublished: async () => true,
         imageExists: () => true,
         npmLoggedIn: () => false,
-        pypiToken: () => false,
         uvVersion: () => null,
         ghcrLoggedIn: () => false,
         emulation: () => false,
@@ -385,11 +400,11 @@ describe("the Python package (feature 010, task T052)", () => {
     ]);
   });
 
-  it("refuses without UV_PUBLISH_TOKEN, except in a rehearsal", async () => {
-    expect(await refusals(PUBLIC, probes({ pypiToken: () => false }))).toEqual([
-      expect.stringMatching(/UV_PUBLISH_TOKEN isn't set/),
-    ]);
-    expect(await refusals(REHEARSAL, probes({ pypiToken: () => false }))).toEqual([]);
+  it("needs no PyPI or GitHub Packages token: the release workflow publishes with Trusted Publishing", async () => {
+    const result = await preflight(PUBLIC, probes());
+    expect(result.refusals).toEqual([]);
+    expect(result.plan?.remote).toContain("python");
+    expect(result.plan?.remote).toContain("mirror");
   });
 
   it("refuses without uv 0.13.0", async () => {
@@ -433,12 +448,26 @@ describe("the Python package (feature 010, task T052)", () => {
     expect(parseArgs(["--python-index", "http://x"])).toMatchObject({ error: expect.stringMatching(/only apply/) });
   });
 
-  it("mirrors to GitHub Packages, and refuses when it already has the version or the token can't publish", async () => {
-    expect((await preflight(PUBLIC, probes())).plan?.done.mirror).toBe(false);
-    const there = await preflight(PUBLIC, probes({ mirrorPublished: async () => true }));
-    expect(there.refusals).toContain("@avrik-ai/core-platform@0.1.0 is already on https://npm.pkg.github.com.");
-    const token = await preflight(PUBLIC, probes({ mirrorCredentialProblem: async () => "no write:packages" }));
-    expect(token.refusals).toContain("no write:packages");
+  it("publishes the package's very first npm version here, and every later one in the workflow", async () => {
+    const first = await preflight(PUBLIC, probes({ npmPackageExists: async () => false }));
+    expect(first.plan?.remote).toEqual(["mirror", "python", "github"]);
+    expect(first.plan?.done.npm).toBe(false);
+    const later = await preflight(PUBLIC, probes());
+    expect(later.plan?.remote).toContain("npm");
+  });
+
+  it("counts the workflow done once its run for the tag succeeded", async () => {
+    const run = { id: 7, status: "completed", conclusion: "success", url: "https://github.com/x/actions/runs/7" };
+    const result = await preflight(PUBLIC, released({ remoteTag: () => true, workflowRun: () => run }));
+    expect(result.plan?.done.workflow).toBe(true);
+    const failed = await preflight(PUBLIC, released({ workflowRun: () => ({ ...run, conclusion: "failure" }) }));
+    expect(failed.plan?.done.workflow).toBe(false);
+  });
+
+  it("does every step itself in a rehearsal, with no workflow", async () => {
+    const result = await preflight(REHEARSAL, probes());
+    expect(result.plan?.remote).toEqual([]);
+    expect(result.plan?.done.workflow).toBe(true);
   });
 
   it("has no mirror in a rehearsal unless --mirror-registry names one", async () => {
@@ -456,7 +485,6 @@ describe("the Python package (feature 010, task T052)", () => {
       probes({
         ghcrLoggedIn: () => false,
         emulation: () => false,
-        pypiToken: () => false,
         uvVersion: () => null,
         imageExists: () => {
           throw new Error("must not be checked");
@@ -465,7 +493,8 @@ describe("the Python package (feature 010, task T052)", () => {
     );
     expect(checked.refusals).toEqual([]);
     expect(checked.plan?.skipped).toEqual(["image", "python"]);
-    expect(checked.plan?.done).toMatchObject({ image: true, python: true, npm: false });
+    expect(checked.plan?.done).toMatchObject({ image: true, python: true });
+    expect(checked.plan?.remote).toEqual(["npm", "mirror", "github"]);
   });
 
   it("parses --skip, and refuses parts it can't skip", () => {

@@ -1,0 +1,136 @@
+# Publishes a release that `pnpm release` tested, versioned and tagged on a maintainer's machine. It runs no tests:
+# `pnpm release` runs `pnpm ci:local` before it tags. npm and PyPI use Trusted Publishing (OIDC), so no token is
+# stored anywhere; GitHub Packages and the GitHub release use the run's own token. Every step skips what's already
+# published, so re-running a failed run finishes only what's missing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish ${{ github.ref_name }}
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 20
+    permissions:
+      contents: write # the GitHub release
+      id-token: write # npm and PyPI Trusted Publishing
+      packages: write # the GitHub Packages mirror
+    env:
+      PACKAGE: "@avrik-ai/core-platform"
+      PYTHON_PACKAGE: avrik-core-platform
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.0"
+
+      - name: Install
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: Check the tag is the package's version
+        id: meta
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME isn't package.json's version, $version."
+            exit 1
+          fi
+          tag=$(node -p 'process.argv[1].match(/^\d+\.\d+\.\d+-([a-z]+)/)?.[1] ?? "latest"' "$version")
+          python=$(sed -n 's/^version = "\(.*\)"$/\1/p' python/pyproject.toml | head -1)
+          {
+            echo "version=$version"
+            echo "dist-tag=$tag"
+            echo "python-version=$python"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Pack
+        run: pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+
+      - name: npm (Trusted Publishing)
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          DIST_TAG: ${{ steps.meta.outputs.dist-tag }}
+        run: |
+          if npm view "$PACKAGE@$VERSION" version >/dev/null 2>&1; then
+            echo "$PACKAGE@$VERSION is already on npm."
+            exit 0
+          fi
+          npm publish "$RUNNER_TEMP"/pack/*.tgz --access public --tag "$DIST_TAG"
+
+      - name: GitHub Packages mirror
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          DIST_TAG: ${{ steps.meta.outputs.dist-tag }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          config="$RUNNER_TEMP/github-packages.npmrc"
+          printf '@avrik-ai:registry=https://npm.pkg.github.com/\n//npm.pkg.github.com/:_authToken=%s\n' "$TOKEN" > "$config"
+          if npm view "$PACKAGE@$VERSION" version --userconfig "$config" >/dev/null 2>&1; then
+            echo "$PACKAGE@$VERSION is already on GitHub Packages."
+            exit 0
+          fi
+          npm publish "$RUNNER_TEMP"/pack/*.tgz --registry https://npm.pkg.github.com --tag "$DIST_TAG" --userconfig "$config"
+
+      - name: PyPI (Trusted Publishing)
+        working-directory: python
+        env:
+          PYTHON_VERSION: ${{ steps.meta.outputs.python-version }}
+        run: |
+          if curl -fsS -o /dev/null "https://pypi.org/pypi/$PYTHON_PACKAGE/$PYTHON_VERSION/json"; then
+            echo "$PYTHON_PACKAGE $PYTHON_VERSION is already on PyPI."
+            exit 0
+          fi
+          uv build --out-dir dist
+          uv publish --trusted-publishing always dist/*
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          DIST_TAG: ${{ steps.meta.outputs.dist-tag }}
+          PYTHON_VERSION: ${{ steps.meta.outputs.python-version }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "The release $GITHUB_REF_NAME already exists."
+            exit 0
+          fi
+          notes="$RUNNER_TEMP/notes.md"
+          # shellcheck disable=SC2016 # the ${...} below is JavaScript, not the shell's
+          node --input-type=module -e '
+            import { existsSync, readFileSync } from "node:fs";
+            import { releaseNotes } from "./scripts/release.ts";
+            const changelog = existsSync("CHANGELOG.md") ? readFileSync("CHANGELOG.md", "utf8") : "";
+            const { VERSION, DIST_TAG, PACKAGE, PYTHON_PACKAGE, PYTHON_VERSION } = process.env;
+            const tag = DIST_TAG === "latest" ? "" : ` (the \`${DIST_TAG}\` tag)`;
+            console.log(`${releaseNotes(changelog, VERSION)}
+
+          ## Packages
+
+          - npm: \`${PACKAGE}@${VERSION}\`${tag}
+          - GitHub Packages: the same package, for projects that also install the enterprise edition
+          - Python: [${PYTHON_PACKAGE} ${PYTHON_VERSION}](https://pypi.org/project/${PYTHON_PACKAGE}/${PYTHON_VERSION}/)
+          - Go: \`github.com/avrik-ai/core-platform/go@v${VERSION}\``);
+          ' > "$notes"
+          prerelease=()
+          [ "$DIST_TAG" = latest ] || prerelease=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" --verify-tag "${prerelease[@]}" --title "$GITHUB_REF_NAME" \
+            --notes-file "$notes" src/api/openapi.json
