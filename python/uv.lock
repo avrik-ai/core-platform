@@ -35,7 +35,7 @@ wheels = [
 
 [[package]]
 name = "avrik-core-platform"
-version = "0.0.0"
+version = "0.1.0rc0"
 source = { editable = "." }
 dependencies = [
     { name = "cedarpy" },
