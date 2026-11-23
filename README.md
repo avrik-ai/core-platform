@@ -308,23 +308,37 @@ Maintainers:
 To release, a maintainer runs one command from an up-to-date `main`, with no hosted CI:
 
 ```bash
-pnpm release
+pnpm release                 # everything
+pnpm release --skip=image    # without the container image (or --skip=python, or --skip=image,python)
 ```
 
 It refuses, publishing nothing, unless the branch is `main`, clean and equal to `origin/main`, changesets are pending,
-the version isn't published anywhere yet, you're logged in to npm, ghcr.io and the GitHub CLI, `UV_PUBLISH_TOKEN` holds
-a PyPI token, uv 0.13.0 and arm64 emulation are installed and every license is allowed. Then it runs `pnpm ci:local`,
-versions with Changesets (and `python/pyproject.toml`) and commits `chore: release vX.Y.Z` with your git identity, tags
-`vX.Y.Z` and `go/vX.Y.Z`, builds every artifact before publishing any, publishes the package and the Python package
-`avrik-core-platform`, pushes the image `ghcr.io/avrik-ai/core-platform` for linux/amd64 and linux/arm64, pushes
-`main` and the tags, and creates the GitHub release with the changelog, `openapi.json` and the image's SBOMs. Every part carries the same version. Each step
+the version isn't published anywhere yet, the license public keys allow the version, every license is allowed, and the
+credentials and tools for each part are in place:
+
+| Part | Where it goes | Needs |
+| --- | --- | --- |
+| The npm package | npmjs.com, `@avrik-ai/core-platform` | `npm login`, or a publish token in `~/.npmrc` |
+| Its mirror | GitHub Packages, the same package, for projects that also install the enterprise edition | `GITHUB_PACKAGES_TOKEN`, or the GitHub CLI's token, with `write:packages` |
+| The Python package | PyPI, `avrik-core-platform` | `UV_PUBLISH_TOKEN`, and uv 0.13.0 |
+| The image | `ghcr.io/avrik-ai/core-platform`, for linux/amd64 and linux/arm64 | `docker login ghcr.io`, and arm64 emulation |
+| The Go module | the `go/vX.Y.Z` tag | push access to the repository |
+| The GitHub release | the changelog's notes, `openapi.json` and the image's SBOMs | the GitHub CLI |
+
+Then it runs `pnpm ci:local`, versions with Changesets (and `python/pyproject.toml`) and commits `chore: release
+vX.Y.Z` with your git identity, tags `vX.Y.Z` and `go/vX.Y.Z`, builds every artifact before publishing any, publishes
+each part, pushes `main` and the tags, and creates the GitHub release. Every part carries the same version. Each step
 checks first whether it's done, so after a failure, run it again to finish only what's missing. Published versions are
 never overwritten.
 
+- **Prereleases**: while Changesets is in prerelease mode (`pnpm changeset pre enter next`), releases are versions such
+  as `0.1.0-next.0`, published under the `next` dist-tag and marked as prereleases on GitHub; PyPI gets `0.1.0rc0`.
+  `pnpm changeset pre exit` returns to normal versions. A version that isn't a prerelease needs Avrik's license public
+  key first.
 - **Emulation**, once per machine: `docker run --privileged --rm tonistiigi/binfmt --install arm64`.
 - **The GitHub CLI** is `gh`, or the command in `GH`, such as `GH="mise exec gh@2.81.0 -- gh"`.
-- **Rehearsing**: `pnpm release --rehearsal --npm-registry <url> --image-registry <host:port> --python-index <url>
-  --goproxy <dir> --out <dir>` does the same against local registries. `pnpm ci:local --only=release` runs one end to end in a
+- **Rehearsing**: `pnpm release --rehearsal --npm-registry <url> --mirror-registry <url> --image-registry <host:port>
+  --python-index <url> --goproxy <dir> --out <dir>` does the same against local registries. `pnpm ci:local --only=release` runs one end to end in a
   scratch copy and checks what it published.
 
 The `@avrik-ai` npm scope is Avrik's. Before the first release, review the public names in `COMPONENTS.md` and

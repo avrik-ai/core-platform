@@ -644,6 +644,8 @@ export async function runReleaseJob(
   }
   const name = `core-platform-ci-release-${process.pid}`;
   const registry = new Registry();
+  // A second local registry stands in for GitHub Packages, where the package is mirrored.
+  const mirror = new Registry();
   const repo = join(work, "release-repo");
   const out = join(work, "release-out");
   const goproxy = join(work, "goproxy");
@@ -653,11 +655,14 @@ export async function runReleaseJob(
     scratchRepository(log, repo, snapshot);
     must(log, "pnpm install", "pnpm", ["install", "--frozen-lockfile"], repo);
     await registry.start(work);
+    await mirror.start(join(work, "mirror"));
     imageRegistry = await startImageRegistry(log, `${name}-registry`);
     pythonIndex = await startPythonIndex(log, `${name}-pypi`);
     const args = [
       "--npm-registry",
       registry.url,
+      "--mirror-registry",
+      mirror.url,
       "--image-registry",
       imageRegistry,
       "--python-index",
@@ -667,7 +672,7 @@ export async function runReleaseJob(
       "--out",
       out,
     ];
-    const env = { NPM_TOKEN: registry.token };
+    const env = { NPM_TOKEN: registry.token, MIRROR_NPM_TOKEN: mirror.token };
 
     const start = Date.now();
     if (rehearse(log, repo, args, env) !== 0) throw new CheckFailed("pnpm release --rehearsal failed");
@@ -677,6 +682,9 @@ export async function runReleaseJob(
 
     const published = await registry.versions(PACKAGE);
     if (!published.includes(version)) throw new CheckFailed(`${PACKAGE}@${version} isn't on the local registry`);
+    if (!(await mirror.versions(PACKAGE)).includes(version)) {
+      throw new CheckFailed(`${PACKAGE}@${version} isn't on the local mirror`);
+    }
     for (const tag of [`v${version}`, `go/v${version}`]) {
       if (capture("git", ["rev-parse", "-q", "--verify", `refs/tags/${tag}`], repo).status !== 0) {
         throw new CheckFailed(`the rehearsal didn't tag ${tag}`);
@@ -704,7 +712,8 @@ export async function runReleaseJob(
 
     // A second rehearsal of the same version refuses, and publishes nothing (FR-032, FR-034).
     const pythonFiles = async () => (await (await request(`${pythonIndex}/simple/${PYTHON_PACKAGE}/`)).text()).length;
-    const before = { npm: await registry.versions(PACKAGE), image: digest(reference), python: await pythonFiles() };
+    const versions = async () => ({ npm: await registry.versions(PACKAGE), mirror: await mirror.versions(PACKAGE) });
+    const before = { ...(await versions()), image: digest(reference), python: await pythonFiles() };
     const logged = readFileSync(log.path, "utf8").length;
     if (rehearse(log, repo, args, env) !== 1) {
       throw new CheckFailed("a second rehearsal of the same version didn't exit 1");
@@ -713,7 +722,7 @@ export async function runReleaseJob(
     if (!refusal.includes(`v${version} is already released`) || refusal.includes("uncommitted changes")) {
       throw new CheckFailed("the second rehearsal refused for a reason other than the version being released");
     }
-    const after = { npm: await registry.versions(PACKAGE), image: digest(reference), python: await pythonFiles() };
+    const after = { ...(await versions()), image: digest(reference), python: await pythonFiles() };
     if (JSON.stringify(before) !== JSON.stringify(after))
       throw new CheckFailed("the second rehearsal published something");
     note(log, "a second rehearsal refused and published nothing");
@@ -728,6 +737,7 @@ export async function runReleaseJob(
     return { passed: false, note: `unexpected error: ${error instanceof Error ? error.message : String(error)}` };
   } finally {
     registry.stop();
+    mirror.stop();
     capture("docker", ["rm", "--force", `${name}-registry`]);
     if (pythonIndex) capture("docker", ["rm", "--force", `${name}-pypi`]);
     // buildx also keeps the pushed tags in the local image store, naming a registry that's gone now.

@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   BINFMT_INSTALL,
+  distTag,
+  nextPrerelease,
   nextVersion,
   type Probes,
   parseArgs,
@@ -26,6 +28,8 @@ const PARENT = "b".repeat(40);
 const PUBLIC: ReleaseOptions = {
   rehearsal: false,
   npmRegistry: "https://registry.npmjs.org",
+  mirrorRegistry: "https://npm.pkg.github.com",
+  skip: [],
   imageRepository: "ghcr.io/avrik-ai/core-platform",
   pythonIndex: "https://upload.pypi.org/legacy/",
   goproxy: "/unused",
@@ -34,6 +38,8 @@ const PUBLIC: ReleaseOptions = {
 const REHEARSAL: ReleaseOptions = {
   rehearsal: true,
   npmRegistry: "http://127.0.0.1:4873",
+  mirrorRegistry: null,
+  skip: [],
   imageRepository: "127.0.0.1:5000/avrik-ai/core-platform",
   pythonIndex: "http://127.0.0.1:8090/",
   goproxy: "/tmp/goproxy",
@@ -56,6 +62,9 @@ function probes(overrides: Partial<Probes> = {}): Probes {
     pendingVersion: () => "0.1.0",
     npmPublished: async () => false,
     npmLoggedIn: () => true,
+    mirrorPublished: async () => false,
+    mirrorCredentialProblem: async () => null,
+    licenseKeysProblem: () => null,
     pythonPublished: async () => false,
     pypiToken: () => true,
     uvVersion: () => "uv 0.13.0 (abc 2026-10-01)",
@@ -227,6 +236,7 @@ describe("a rerun resumes from the first missing step", () => {
         originMain: () => HEAD,
         remoteTag: () => true,
         npmPublished: async () => true,
+        mirrorPublished: async () => true,
         pythonPublished: async () => true,
         imageExists: () => true,
       }),
@@ -244,6 +254,7 @@ describe("a rerun resumes from the first missing step", () => {
       PUBLIC,
       released({
         npmPublished: async () => true,
+        mirrorPublished: async () => true,
         pythonPublished: async () => true,
         imageExists: () => true,
         npmLoggedIn: () => false,
@@ -260,12 +271,13 @@ describe("a rerun resumes from the first missing step", () => {
   it("refuses when every step is already done", async () => {
     const everything = {
       npmPublished: async () => true,
+      mirrorPublished: async () => true,
       pythonPublished: async () => true,
       imageExists: () => true,
       goproxyHas: () => true,
     };
     expect(await refusals(REHEARSAL, released({ ...everything, assetsWritten: () => true }))).toEqual([
-      "v0.1.0 is already released: the package, the Python package, the image, the Go module and the release all exist.",
+      "v0.1.0 is already released: the package, its mirror, the Python package, the image, the Go module and the release all exist, apart from what --skip leaves out.",
     ]);
     expect(
       await refusals(
@@ -419,5 +431,71 @@ describe("the Python package (feature 010, task T052)", () => {
     });
     expect(parseArgs([])).toMatchObject({ pythonIndex: "https://upload.pypi.org/legacy/" });
     expect(parseArgs(["--python-index", "http://x"])).toMatchObject({ error: expect.stringMatching(/only apply/) });
+  });
+
+  it("mirrors to GitHub Packages, and refuses when it already has the version or the token can't publish", async () => {
+    expect((await preflight(PUBLIC, probes())).plan?.done.mirror).toBe(false);
+    const there = await preflight(PUBLIC, probes({ mirrorPublished: async () => true }));
+    expect(there.refusals).toContain("@avrik-ai/core-platform@0.1.0 is already on https://npm.pkg.github.com.");
+    const token = await preflight(PUBLIC, probes({ mirrorCredentialProblem: async () => "no write:packages" }));
+    expect(token.refusals).toContain("no write:packages");
+  });
+
+  it("has no mirror in a rehearsal unless --mirror-registry names one", async () => {
+    const checked = await preflight(REHEARSAL, probes());
+    expect(checked.plan?.done.mirror).toBe(true);
+    expect(checked.plan?.skipped).toContain("mirror");
+    const mirrored = parseArgs(["--rehearsal", "--mirror-registry", "http://127.0.0.1:4874/"]);
+    expect("error" in mirrored ? null : mirrored.mirrorRegistry).toBe("http://127.0.0.1:4874");
+  });
+
+  it("leaves out what --skip names, and asks for neither its credentials nor its tools", async () => {
+    const options = { ...PUBLIC, skip: ["image", "python"] as ReleaseOptions["skip"] };
+    const checked = await preflight(
+      options,
+      probes({
+        ghcrLoggedIn: () => false,
+        emulation: () => false,
+        pypiToken: () => false,
+        uvVersion: () => null,
+        imageExists: () => {
+          throw new Error("must not be checked");
+        },
+      }),
+    );
+    expect(checked.refusals).toEqual([]);
+    expect(checked.plan?.skipped).toEqual(["image", "python"]);
+    expect(checked.plan?.done).toMatchObject({ image: true, python: true, npm: false });
+  });
+
+  it("parses --skip, and refuses parts it can't skip", () => {
+    const parsed = parseArgs(["--skip=image"]);
+    expect("error" in parsed ? null : parsed.skip).toEqual(["image"]);
+    expect(parseArgs(["--skip", "npm"])).toEqual({ error: "--skip takes image, python, not npm" });
+    expect(parseArgs(["--mirror-registry", "http://x"])).toEqual({
+      error: "--mirror-registry only apply to --rehearsal",
+    });
+  });
+
+  it("refuses a version the license public keys don't allow", async () => {
+    const checked = await preflight(PUBLIC, probes({ licenseKeysProblem: (version) => `no key for ${version}` }));
+    expect(checked.refusals).toContain("no key for 0.1.0");
+  });
+
+  it("computes prereleases as changeset version does in prerelease mode", () => {
+    const fresh = { tag: "next", released: [] };
+    expect(nextPrerelease("0.0.0", fresh, ["minor", "patch"])).toBe("0.1.0-next.0");
+    const afterMinor = { tag: "next", released: ["minor", "patch"] as const };
+    expect(nextPrerelease("0.1.0-next.0", { ...afterMinor, released: [...afterMinor.released] }, ["patch"])).toBe(
+      "0.1.0-next.1",
+    );
+    expect(nextPrerelease("0.1.0-next.3", { tag: "next", released: ["minor"] }, ["major"])).toBe("1.0.0-next.0");
+    expect(nextPrerelease("0.1.1-next.0", { tag: "next", released: ["patch"] }, ["minor"])).toBe("0.2.0-next.0");
+    expect(nextPrerelease("0.1.0-next.0", { tag: "next", released: ["minor"] }, [])).toBeNull();
+  });
+
+  it("publishes prereleases under their own dist-tag", () => {
+    expect(distTag("0.1.0")).toBe("latest");
+    expect(distTag("0.1.0-next.0")).toBe("next");
   });
 });

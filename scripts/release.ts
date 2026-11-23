@@ -13,11 +13,19 @@
  * 3. Build every artifact before publishing any: the npm tarball, the Python sdist and wheel, and the image. A failure
  *    stops here, with nothing published.
  * 4. `changeset publish --no-git-tag`.
- * 5. `uv publish` of the Python package to PyPI, with UV_PUBLISH_TOKEN (a rehearsal: the local index).
- * 6. The image for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `X.Y` and `latest`. `X.Y.Z` is never overwritten.
- * 7. `git push` of `main` and both tags. A rehearsal writes a file GOPROXY instead (scripts/goproxy).
- * 8. `gh release create`, with the changelog's notes and the PyPI link, `openapi.json` and the image's SBOMs. A
+ * 5. The same tarball to GitHub Packages, where projects that also install the enterprise edition get it: one npm
+ *    scope can only point at one registry, and the edition is only there. The token is GITHUB_PACKAGES_TOKEN, or the
+ *    GitHub CLI's, and needs the write:packages scope. A rehearsal publishes to `--mirror-registry`, if given.
+ * 6. `uv publish` of the Python package to PyPI, with UV_PUBLISH_TOKEN (a rehearsal: the local index).
+ * 7. The image for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `X.Y` and `latest`. `X.Y.Z` is never overwritten.
+ * 8. `git push` of `main` and both tags. A rehearsal writes a file GOPROXY instead (scripts/goproxy).
+ * 9. `gh release create`, with the changelog's notes and the PyPI link, `openapi.json` and the image's SBOMs. A
  *    rehearsal writes them to `--out` instead.
+ *
+ * `--skip=image` or `--skip=python` (or both, comma-separated) leaves those out of the release.
+ *
+ * Changesets' prerelease mode (`pnpm changeset pre enter next`) releases versions such as `0.1.0-next.0`, published
+ * under the `next` dist-tag; a prerelease may go out before Avrik's first license public key exists.
  *
  * `--rehearsal` targets local registries and skips the branch checks, the credential checks, `ci:local`, the push and
  * the GitHub release. `pnpm ci:local --only=release` runs one end to end. In a rehearsal, NPM_TOKEN is the local
@@ -25,11 +33,12 @@
  *
  * GH names the GitHub CLI command, for example `GH="mise exec gh@2.81.0 -- gh"`; it defaults to `gh`.
  *
- * Usage: pnpm release [--rehearsal [--npm-registry <url>] [--image-registry <host:port>] [--python-index <url>]
- *                      [--goproxy <dir>] [--out <dir>]]
+ * Usage: pnpm release [--skip=image,python] [--rehearsal [--npm-registry <url>] [--mirror-registry <url>]
+ *                      [--image-registry <host:port>] [--python-index <url>] [--goproxy <dir>] [--out <dir>]]
  * Exit codes: 0 released, 1 refused or failed, 2 usage.
  */
 
+import { licenseKeysProblem, pythonKeysProblem } from "./check-license-keys.ts";
 import { pythonVersion } from "./sync-python-version.ts";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -40,6 +49,11 @@ import { join, resolve } from "node:path";
 export const PACKAGE = "@avrik-ai/core-platform";
 export const GO_MODULE = "github.com/avrik-ai/core-platform/go";
 export const PUBLIC_NPM = "https://registry.npmjs.org";
+/** GitHub Packages' npm registry, where the package is mirrored for projects that also install the edition. */
+export const GITHUB_PACKAGES = "https://npm.pkg.github.com";
+/** Parts of a release `--skip` can leave out. */
+export const SKIPPABLE = ["image", "python"] as const;
+export type Skippable = (typeof SKIPPABLE)[number];
 export const PUBLIC_IMAGE = "ghcr.io/avrik-ai/core-platform";
 export const IMAGE_PATH = "avrik-ai/core-platform";
 export const PLATFORMS = ["linux/amd64", "linux/arm64"] as const;
@@ -53,14 +67,20 @@ export const PUBLIC_PYTHON_INDEX = "https://upload.pypi.org/legacy/";
 export const UV_VERSION = "0.13.0";
 
 export const USAGE = `Usage:
-  pnpm release                 a public release: npm, ghcr.io, the go/ tag and a GitHub release
+  pnpm release                 a public release: npm and GitHub Packages, PyPI, ghcr.io, the go/ tag and a GitHub release
+  pnpm release --skip=image    the same without the image (or --skip=python, or --skip=image,python)
   pnpm release --rehearsal     the same against local registries
-    [--npm-registry <url>] [--image-registry <host:port>] [--python-index <url>] [--goproxy <dir>] [--out <dir>]`;
+    [--npm-registry <url>] [--mirror-registry <url>] [--image-registry <host:port>] [--python-index <url>]
+    [--goproxy <dir>] [--out <dir>]`;
 
 export type ReleaseOptions = {
   rehearsal: boolean;
   /** The npm registry, with no trailing slash. */
   npmRegistry: string;
+  /** Where the same tarball is mirrored (GitHub Packages), with no trailing slash; null for none. */
+  mirrorRegistry: string | null;
+  /** Parts left out of this release. */
+  skip: Skippable[];
   /** The image repository, such as ghcr.io/avrik-ai/core-platform. */
   imageRepository: string;
   /** Where the Python package is uploaded: PyPI's upload URL, or a rehearsal's local index (pypiserver). */
@@ -74,7 +94,15 @@ export type ReleaseOptions = {
 export function parseArgs(args: string[], cwd = process.cwd()): ReleaseOptions | { error: string } {
   const values: Partial<Record<string, string>> = {};
   let rehearsal = false;
-  const valued = ["--npm-registry", "--image-registry", "--python-index", "--goproxy", "--out"];
+  const valued = [
+    "--npm-registry",
+    "--mirror-registry",
+    "--image-registry",
+    "--python-index",
+    "--goproxy",
+    "--out",
+    "--skip",
+  ];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index] as string;
     if (arg === "--rehearsal") {
@@ -87,9 +115,15 @@ export function parseArgs(args: string[], cwd = process.cwd()): ReleaseOptions |
     if (!value || value.startsWith("--")) return { error: `${flag} needs a value` };
     values[flag] = value;
   }
-  if (!rehearsal && Object.keys(values).length > 0) {
-    return { error: `${Object.keys(values).join(", ")} only apply to --rehearsal` };
+  const rehearsalOnly = Object.keys(values).filter((flag) => flag !== "--skip");
+  if (!rehearsal && rehearsalOnly.length > 0) {
+    return { error: `${rehearsalOnly.join(", ")} only apply to --rehearsal` };
   }
+  const skip = (values["--skip"] ?? "").split(",").filter(Boolean);
+  const unknown = skip.filter((part) => !(SKIPPABLE as readonly string[]).includes(part));
+  if (unknown.length > 0) return { error: `--skip takes ${SKIPPABLE.join(", ")}, not ${unknown.join(", ")}` };
+  const mirrorRegistry = values["--mirror-registry"];
+  if (mirrorRegistry && !/^https?:\/\//.test(mirrorRegistry)) return { error: "--mirror-registry takes a URL" };
   const imageRegistry = values["--image-registry"];
   if (imageRegistry && !/^[\w.-]+(?::\d+)?$/.test(imageRegistry)) {
     return { error: "--image-registry takes host:port, such as 127.0.0.1:5000" };
@@ -102,6 +136,8 @@ export function parseArgs(args: string[], cwd = process.cwd()): ReleaseOptions |
   return {
     rehearsal,
     npmRegistry: (npmRegistry ?? (rehearsal ? "http://127.0.0.1:4873" : PUBLIC_NPM)).replace(/\/+$/, ""),
+    mirrorRegistry: (mirrorRegistry ?? (rehearsal ? null : GITHUB_PACKAGES))?.replace(/\/+$/, "") ?? null,
+    skip: [...new Set(skip)] as Skippable[],
     imageRepository: rehearsal ? `${imageRegistry ?? "127.0.0.1:5000"}/${IMAGE_PATH}` : PUBLIC_IMAGE,
     pythonIndex: (pythonIndex ?? (rehearsal ? "http://127.0.0.1:8090" : PUBLIC_PYTHON_INDEX)).replace(/\/*$/, "/"),
     goproxy: resolve(cwd, values["--goproxy"] ?? join(out, "goproxy")),
@@ -129,6 +165,12 @@ export type Probes = {
   /** Throws when the registry can't answer. */
   npmPublished(version: string): Promise<boolean>;
   npmLoggedIn(): boolean;
+  /** Whether the version is on the mirror. Throws when the mirror can't answer. */
+  mirrorPublished(version: string): Promise<boolean>;
+  /** Why publishing to the mirror would fail (no token, or no write:packages scope), or null. A public release only. */
+  mirrorCredentialProblem(): Promise<string | null>;
+  /** Why the version can't be released with the license public keys as they are, or null (scripts/check-license-keys.ts). */
+  licenseKeysProblem(version: string): string | null;
   /** Whether the Python package's version is on the index. Throws when the index can't answer. */
   pythonPublished(version: string): Promise<boolean>;
   /** UV_PUBLISH_TOKEN is set (a public release only). */
@@ -149,7 +191,7 @@ export type Probes = {
   licenses(): { ok: boolean; message: string };
 };
 
-export const STEPS = ["ci", "version", "build", "npm", "python", "image", "push", "github"] as const;
+export const STEPS = ["ci", "version", "build", "npm", "mirror", "python", "image", "push", "github"] as const;
 export type Step = (typeof STEPS)[number];
 
 export type Plan = {
@@ -157,6 +199,8 @@ export type Plan = {
   /** HEAD is already this version's release commit, so the run picks up where an earlier one stopped. */
   resume: boolean;
   done: Record<Step, boolean>;
+  /** Steps `--skip` or a missing mirror leave out; they count as done. */
+  skipped: Step[];
 };
 
 export type Preflight = { plan: Plan; refusals: [] } | { plan: Plan | null; refusals: string[] };
@@ -205,6 +249,7 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
     version: resume && probes.tagCommit(tag) === head && probes.tagCommit(goTag) === head,
     build: false,
     npm: false,
+    mirror: false,
     python: false,
     image: false,
     push: false,
@@ -215,18 +260,32 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
   } catch (error) {
     refusals.push(`Couldn't check ${options.npmRegistry} for ${PACKAGE}@${version}: ${message(error)}`);
   }
-  try {
-    done.python = await probes.pythonPublished(version);
-  } catch (error) {
-    refusals.push(`Couldn't check ${pythonIndexName(options)} for ${PYTHON_PACKAGE} ${version}: ${message(error)}`);
+  const skipped: Step[] = [...options.skip];
+  if (!options.mirrorRegistry) skipped.push("mirror");
+  for (const step of skipped) done[step] = true;
+  if (options.mirrorRegistry) {
+    try {
+      done.mirror = await probes.mirrorPublished(version);
+    } catch (error) {
+      refusals.push(`Couldn't check ${options.mirrorRegistry} for ${PACKAGE}@${version}: ${message(error)}`);
+    }
   }
-  try {
-    done.image = probes.imageExists(image);
-  } catch (error) {
-    refusals.push(`Couldn't check whether ${image} exists: ${message(error)}`);
+  if (!skipped.includes("python")) {
+    try {
+      done.python = await probes.pythonPublished(version);
+    } catch (error) {
+      refusals.push(`Couldn't check ${pythonIndexName(options)} for ${PYTHON_PACKAGE} ${version}: ${message(error)}`);
+    }
+  }
+  if (!skipped.includes("image")) {
+    try {
+      done.image = probes.imageExists(image);
+    } catch (error) {
+      refusals.push(`Couldn't check whether ${image} exists: ${message(error)}`);
+    }
   }
   // Everything is built before anything is published, so nothing is left to build once every artifact is out.
-  done.build = done.npm && done.python && done.image;
+  done.build = done.npm && done.mirror && done.python && done.image;
   done.push = options.rehearsal
     ? probes.goproxyHas(version)
     : probes.remoteTag(tag) && probes.remoteTag(goTag) && originMain === head;
@@ -234,15 +293,20 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
 
   if (!resume) {
     if (done.npm) refusals.push(`${PACKAGE}@${version} is already on ${options.npmRegistry}.`);
-    if (done.python) refusals.push(`${PYTHON_PACKAGE} ${version} is already on ${pythonIndexName(options)}.`);
-    if (done.image) refusals.push(`The image ${image} already exists.`);
+    if (done.mirror && !skipped.includes("mirror")) {
+      refusals.push(`${PACKAGE}@${version} is already on ${options.mirrorRegistry}.`);
+    }
+    if (done.python && !skipped.includes("python")) {
+      refusals.push(`${PYTHON_PACKAGE} ${version} is already on ${pythonIndexName(options)}.`);
+    }
+    if (done.image && !skipped.includes("image")) refusals.push(`The image ${image} already exists.`);
     const goTagged =
       probes.tagCommit(goTag) !== null || (options.rehearsal ? probes.goproxyHas(version) : probes.remoteTag(goTag));
     if (goTagged) refusals.push(`The Go module tag ${goTag} already exists.`);
     if (probes.tagCommit(tag) !== null) refusals.push(`The tag ${tag} already exists.`);
   } else if (STEPS.every((step) => done[step])) {
     refusals.push(
-      `v${version} is already released: the package, the Python package, the image, the Go module and the release all exist.`,
+      `v${version} is already released: the package, its mirror, the Python package, the image, the Go module and the release all exist, apart from what --skip leaves out.`,
     );
   }
 
@@ -257,11 +321,15 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
       );
     }
     if (!done.github && !probes.githubLoggedIn()) refusals.push("The GitHub CLI isn't logged in. Run `gh auth login`.");
+    if (!done.mirror) {
+      const problem = await probes.mirrorCredentialProblem();
+      if (problem) refusals.push(problem);
+    }
     if (!done.python && !probes.pypiToken()) {
       refusals.push("UV_PUBLISH_TOKEN isn't set. Set it to a PyPI API token that can upload avrik-core-platform.");
     }
   }
-  if (!done.build || !done.python) {
+  if (!skipped.includes("python") && (!done.build || !done.python)) {
     const uv = probes.uvVersion();
     if (uv === null) refusals.push(`uv isn't installed; install uv ${UV_VERSION}.`);
     else if (!uv.startsWith(`uv ${UV_VERSION}`)) refusals.push(`uv ${UV_VERSION} is required, found "${uv.trim()}".`);
@@ -277,10 +345,12 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
   if (!done.image && !probes.emulation()) {
     refusals.push(`There's no arm64 emulation for the image build. Install it once with: ${BINFMT_INSTALL}`);
   }
+  const keys = probes.licenseKeysProblem(version);
+  if (keys) refusals.push(keys);
   const licenses = probes.licenses();
   if (!licenses.ok) refusals.push(`A dependency's license is refused: ${licenses.message}`);
 
-  const plan = { version, resume, done };
+  const plan = { version, resume, done, skipped };
   return refusals.length === 0 ? { plan, refusals: [] } : { plan, refusals };
 }
 
@@ -326,9 +396,52 @@ export function nextVersion(current: string, bumps: ("major" | "minor" | "patch"
   return `${major}.${minor}.${patch + 1}`;
 }
 
-/** The package's bumps in `.changeset/*.md`. */
-export function pendingBumps(root: string): ("major" | "minor" | "patch" | "none")[] {
-  const dir = join(root, ".changeset");
+type Bump = "major" | "minor" | "patch" | "none";
+const BUMP_ORDER: Bump[] = ["none", "patch", "minor", "major"];
+const highest = (bumps: Bump[]) =>
+  bumps.reduce<Bump>((max, next) => (BUMP_ORDER.indexOf(next) > BUMP_ORDER.indexOf(max) ? next : max), "none");
+
+/**
+ * Changesets' prerelease state: its tag from `.changeset/pre.json`, and the bumps of the changesets it has already
+ * released, which changesets 3 moves into `.changeset/pre/`. Null outside prerelease mode.
+ */
+export type PreState = { tag: string; released: Bump[] };
+
+export function preState(root: string): PreState | null {
+  const file = join(root, ".changeset/pre.json");
+  if (!existsSync(file)) return null;
+  const pre = JSON.parse(readFileSync(file, "utf8")) as { mode?: string; tag?: string };
+  if (pre.mode !== "pre" || !pre.tag) return null;
+  return { tag: pre.tag, released: pendingBumps(root, ".changeset/pre") };
+}
+
+/**
+ * The next prerelease, as `changeset version` computes it in prerelease mode. The first one applies every pending bump
+ * to the current version and adds `-<tag>.0`. After that, the number counts up, unless a new changeset needs a bigger
+ * bump than any released so far, which moves the version and starts again at 0. Null when nothing is pending.
+ */
+export function nextPrerelease(current: string, pre: PreState, pending: Bump[]): string | null {
+  if (highest(pending) === "none") return null;
+  const match = new RegExp(`^(\\d+)\\.(\\d+)\\.(\\d+)-${pre.tag}\\.(\\d+)$`).exec(current);
+  if (!match) {
+    const base = nextVersion(current, [...pre.released, ...pending]);
+    return base ? `${base}-${pre.tag}.0` : null;
+  }
+  const [major, minor, patch, count] = match.slice(1).map(Number) as [number, number, number, number];
+  const before = highest(pre.released);
+  const now = highest([...pre.released, ...pending]);
+  if (BUMP_ORDER.indexOf(now) <= BUMP_ORDER.indexOf(before))
+    return `${major}.${minor}.${patch}-${pre.tag}.${count + 1}`;
+  const base = now === "major" ? `${major + 1}.0.0` : `${major}.${minor + 1}.0`;
+  return `${base}-${pre.tag}.0`;
+}
+
+/** The npm dist-tag a version is published under: `latest`, or its prerelease id, such as `next`. */
+export const distTag = (version: string) => /^\d+\.\d+\.\d+-([a-z]+)/.exec(version)?.[1] ?? "latest";
+
+/** The package's bumps in `.changeset/*.md`, or in another folder of changesets. */
+export function pendingBumps(root: string, folder = ".changeset"): Bump[] {
+  const dir = join(root, folder);
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith(".md") && name !== "README.md")
@@ -426,7 +539,8 @@ export function realProbes(root: string, options: ReleaseOptions): Probes {
     packageVersion: () => JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version,
     pendingVersion: () => {
       const current = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
-      return nextVersion(current, pendingBumps(root));
+      const pre = preState(root);
+      return pre ? nextPrerelease(current, pre, pendingBumps(root)) : nextVersion(current, pendingBumps(root));
     },
     npmPublished: async (version) => {
       const response = await fetchAgain(`${options.npmRegistry}/${PACKAGE.replace("/", "%2f")}`, {
@@ -438,6 +552,38 @@ export function realProbes(root: string, options: ReleaseOptions): Probes {
       return Boolean(body.versions?.[version]);
     },
     npmLoggedIn: () => capture("pnpm", ["whoami", "--registry", options.npmRegistry], root).status === 0,
+    mirrorPublished: async (version) => {
+      if (!options.mirrorRegistry) return false;
+      const token = options.rehearsal ? process.env.MIRROR_NPM_TOKEN : mirrorToken();
+      const response = await fetchAgain(`${options.mirrorRegistry}/${PACKAGE.replace("/", "%2f")}`, {
+        headers: { accept: "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      });
+      if (response.status === 404) return false;
+      if (!response.ok) throw new Error(`the registry answered ${response.status}`);
+      const body = (await response.json()) as { versions?: Record<string, unknown> };
+      return Boolean(body.versions?.[version]);
+    },
+    mirrorCredentialProblem: async () => {
+      const token = mirrorToken();
+      if (!token) {
+        return "There's no token for GitHub Packages. Set GITHUB_PACKAGES_TOKEN, or run `gh auth refresh -s write:packages,read:packages`.";
+      }
+      const response = await fetchAgain("https://api.github.com/user", {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) return `GitHub refused the GitHub Packages token (${response.status}).`;
+      const scopes = (response.headers.get("x-oauth-scopes") ?? "").split(/,\s*/);
+      if (!scopes.includes("write:packages")) {
+        return "The GitHub Packages token lacks the write:packages scope. Run `gh auth refresh -s write:packages,read:packages`, or set GITHUB_PACKAGES_TOKEN to a classic token with it.";
+      }
+      return null;
+    },
+    licenseKeysProblem: (version) => {
+      const goKeys = readFileSync(join(root, "go/licensing/keys.json"), "utf8");
+      const pythonKeys = readFileSync(join(root, "python/src/avrik_core_platform/licensing/keys.json"), "utf8");
+      const keys = (JSON.parse(goKeys) as { keys: unknown[] }).keys;
+      return pythonKeysProblem(goKeys, pythonKeys) ?? licenseKeysProblem({ keys, version });
+    },
     pythonPublished: async (version) => {
       const response = await fetchAgain(pythonVersionUrl(options, version));
       if (response.status === 404) return false;
@@ -487,6 +633,14 @@ export function realProbes(root: string, options: ReleaseOptions): Probes {
   };
 }
 
+/** The token for GitHub Packages: GITHUB_PACKAGES_TOKEN, or the GitHub CLI's. */
+function mirrorToken(): string | null {
+  if (process.env.GITHUB_PACKAGES_TOKEN) return process.env.GITHUB_PACKAGES_TOKEN;
+  const [gh, ghArgs] = ghCommand();
+  const result = capture(gh, [...ghArgs, "auth", "token"], process.cwd());
+  return result.status === 0 && result.stdout ? result.stdout : null;
+}
+
 export const sbomName = (version: string, platform: string) =>
   `core-platform-${version}-${platform.replace("/", "-")}.sbom.syft.json`;
 
@@ -532,6 +686,7 @@ const STEP_TITLES: Record<Step, string> = {
   version: "Version, commit and tag",
   build: "Build the npm tarball, the Python package and the image, before publishing any",
   npm: "Publish the package",
+  mirror: "Mirror the package to GitHub Packages",
   python: "Publish the Python package",
   image: "Build and push the image for linux/amd64 and linux/arm64",
   push: "Release the Go module",
@@ -566,9 +721,9 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
 
   build: ({ root, options, plan, work }) => {
     const { version } = plan;
-    mkdirSync(join(work, "pack"), { recursive: true });
-    run("pnpm", ["pack", "--pack-destination", join(work, "pack")], root);
-    buildPython(root);
+    packTarball(root, work);
+    if (!plan.skipped.includes("python")) buildPython(root);
+    if (plan.skipped.includes("image")) return;
     // The image is built into the build cache only; the image step pushes it from there.
     const [major, minor] = version.split(".");
     run("docker", imageBuildArgs(root, options, version, major, minor, false), root);
@@ -579,6 +734,24 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
     run(bin(root, "changeset"), ["publish", "--no-git-tag"], root, env);
     if (!(await probes.npmPublished(plan.version))) {
       throw new StepFailed(`${PACKAGE}@${plan.version} isn't on ${options.npmRegistry} after publishing.`);
+    }
+  },
+
+  mirror: async ({ root, options, probes, plan, work }) => {
+    const { version } = plan;
+    const registry = options.mirrorRegistry as string;
+    const token = options.rehearsal ? process.env.MIRROR_NPM_TOKEN : mirrorToken();
+    if (!token) throw new StepFailed(`There's no token for ${registry}.`);
+    const tarball = packTarball(root, work);
+    const userconfig = join(work, "mirror.npmrc");
+    writeFileSync(userconfig, `@avrik-ai:registry=${registry}/\n//${new URL(registry).host}/:_authToken=${token}\n`);
+    run(
+      "npm",
+      ["publish", tarball, "--registry", registry, "--tag", distTag(version), "--userconfig", userconfig],
+      root,
+    );
+    if (!(await probes.mirrorPublished(version))) {
+      throw new StepFailed(`${PACKAGE}@${version} isn't on ${registry} after publishing.`);
     }
   },
 
@@ -629,11 +802,22 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
     mkdirSync(assets, { recursive: true });
     const changelog = join(root, "CHANGELOG.md");
     const notes = join(assets, "release-notes.md");
-    const python = options.rehearsal
-      ? `The Python package: ${PYTHON_PACKAGE} ${pythonVersion(version)} on ${options.pythonIndex}`
-      : `The Python package: [${PYTHON_PACKAGE} ${pythonVersion(version)}](${pypiPage(version)})`;
+    const where: string[] = [
+      `- npm: \`${PACKAGE}@${version}\`${distTag(version) === "latest" ? "" : ` (the \`${distTag(version)}\` tag)`}`,
+    ];
+    if (!plan.skipped.includes("mirror"))
+      where.push("- GitHub Packages: the same package, for projects that also install the enterprise edition");
+    if (!plan.skipped.includes("python")) {
+      where.push(
+        options.rehearsal
+          ? `- Python: ${PYTHON_PACKAGE} ${pythonVersion(version)} on ${options.pythonIndex}`
+          : `- Python: [${PYTHON_PACKAGE} ${pythonVersion(version)}](${pypiPage(version)})`,
+      );
+    }
+    where.push(`- Go: \`${GO_MODULE}@v${version}\``);
+    if (!plan.skipped.includes("image")) where.push(`- Image: \`${options.imageRepository}:${version}\``);
     const changes = releaseNotes(existsSync(changelog) ? readFileSync(changelog, "utf8") : "", version);
-    writeFileSync(notes, `${changes}\n\n${python}\n`);
+    writeFileSync(notes, `${changes}\n\n## Packages\n\n${where.join("\n")}\n`);
     const files = [notes];
     const openapi = join(root, "src/api/openapi.json");
     if (existsSync(openapi)) {
@@ -642,7 +826,7 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
     } else {
       console.log("src/api/openapi.json doesn't exist, so the release has no API description.");
     }
-    for (const platform of PLATFORMS) {
+    for (const platform of plan.skipped.includes("image") ? [] : PLATFORMS) {
       const target = join(assets, sbomName(version, platform));
       writeFileSync(target, sbom(`${options.imageRepository}:${version}`, platform, options.rehearsal));
       files.push(target);
@@ -660,6 +844,7 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
         "create",
         `v${version}`,
         "--verify-tag",
+        ...(distTag(version) === "latest" ? [] : ["--prerelease"]),
         "--title",
         `v${version}`,
         "--notes-file",
@@ -670,6 +855,18 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
     );
   },
 };
+
+/** The npm tarball in the work folder, packed once: the npm and mirror steps publish the same bytes. */
+function packTarball(root: string, work: string): string {
+  const dir = join(work, "pack");
+  mkdirSync(dir, { recursive: true });
+  const existing = readdirSync(dir).find((file) => file.endsWith(".tgz"));
+  if (existing) return join(dir, existing);
+  run("pnpm", ["pack", "--pack-destination", dir], root);
+  const packed = readdirSync(dir).find((file) => file.endsWith(".tgz"));
+  if (!packed) throw new StepFailed("pnpm pack wrote no tarball.");
+  return join(dir, packed);
+}
 
 /** `uv build` of the Python package into python/dist, emptied first, so it holds this version's files only. */
 function buildPython(root: string) {
@@ -762,7 +959,11 @@ export async function release(root: string, options: ReleaseOptions, probes: Pro
   for (const step of STEPS) {
     const title = STEP_TITLES[step];
     if (plan.done[step]) {
-      let reason = "already done";
+      let reason = plan.skipped.includes(step)
+        ? step === "mirror"
+          ? "no mirror registry"
+          : "skipped (--skip)"
+        : "already done";
       if (step === "ci") reason = options.rehearsal ? "skipped in a rehearsal" : "passed before versioning";
       console.log(`\n[${step}] ${title}: ${reason}`);
       continue;
