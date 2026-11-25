@@ -393,6 +393,13 @@ function inserts(): Insert[] {
       sql: "insert into compliance.findings (id, org_id, summary) values ($1, $2, 'Public bucket')",
       values: () => [newId(), ids.org],
     },
+    // The audit log's chain (src/server/audit/segments.ts): one closed segment.
+    {
+      table: "core_platform.audit_segments",
+      sql: `insert into core_platform.audit_segments (scope, number, first_at, last_at, last_id, records, chain)
+            values ($1, 1, now(), now(), $2, '[]', 'c1.1.representative')`,
+      values: () => [`org:${ids.org}`, newId()],
+    },
     // The protection's own records: one row, and a key version's check value (src/server/trust).
     {
       table: "core_platform.trust_meta",

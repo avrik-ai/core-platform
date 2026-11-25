@@ -156,6 +156,7 @@ export const PLATFORM_TABLES = [
   "api_keys",
   "apps",
   "audit_log",
+  "audit_segments",
   "authz_versions",
   "backend_credentials",
   "cloud_account_apps",
