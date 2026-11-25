@@ -393,6 +393,18 @@ function inserts(): Insert[] {
       sql: "insert into compliance.findings (id, org_id, summary) values ($1, $2, 'Public bucket')",
       values: () => [newId(), ids.org],
     },
+    // The protection's own records: one row, and a key version's check value (src/server/trust).
+    {
+      table: "core_platform.trust_meta",
+      sql: "insert into core_platform.trust_meta (id) values (true) on conflict (id) do nothing",
+      values: () => [],
+    },
+    {
+      table: "core_platform.trust_keys",
+      sql: `insert into core_platform.trust_keys (version, check_value, root_public)
+            values ($1, 'representative-check', 'cpp1.0.representative') on conflict do nothing`,
+      values: () => [999],
+    },
   ];
 }
 
