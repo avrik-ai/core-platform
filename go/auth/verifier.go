@@ -50,7 +50,11 @@ type Claims struct {
 type VerifierOptions struct {
 	// Issuer is the installation's URL. It's also the expected audience.
 	Issuer string
-	// JWKSURL defaults to Issuer + "/api/core-platform/v1/auth/jwks".
+	// KeySource returns the published keys as a JWKS document. A platform backend passes its
+	// authz.DatabaseSource's TokenKeys, which reads them from the console's database and checks their signature;
+	// then nothing calls the console. Without it, the keys come from JWKSURL.
+	KeySource func(ctx context.Context) ([]byte, error)
+	// JWKSURL defaults to Issuer + "/api/core-platform/v1/auth/jwks". Ignored when KeySource is set.
 	JWKSURL string
 	// RefreshInterval defaults to 10 minutes. A failed refresh keeps the last good set.
 	RefreshInterval time.Duration
@@ -63,6 +67,7 @@ type VerifierOptions struct {
 // Verifier checks tokens against the installation's published keys, without calling the platform per request.
 type Verifier struct {
 	issuer   string
+	source   func(ctx context.Context) ([]byte, error)
 	jwksURL  string
 	skew     time.Duration
 	client   *http.Client
@@ -80,6 +85,7 @@ func NewVerifier(ctx context.Context, options VerifierOptions) (*Verifier, error
 	}
 	v := &Verifier{
 		issuer:  issuer,
+		source:  options.KeySource,
 		jwksURL: options.JWKSURL,
 		skew:    options.ClockSkew,
 		client:  options.HTTPClient,
@@ -120,6 +126,13 @@ func (v *Verifier) refreshEvery(ctx context.Context, interval time.Duration) {
 }
 
 func (v *Verifier) refresh(ctx context.Context) error {
+	if v.source != nil {
+		body, err := v.source(ctx)
+		if err != nil {
+			return fmt.Errorf("core-platform: reading the published keys: %w", err)
+		}
+		return v.use(body)
+	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, v.jwksURL, nil)
 	if err != nil {
 		return fmt.Errorf("core-platform: fetching the published keys: %w", err)
@@ -136,6 +149,10 @@ func (v *Verifier) refresh(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("core-platform: reading the published keys: %w", err)
 	}
+	return v.use(body)
+}
+
+func (v *Verifier) use(body []byte) error {
 	set, err := jwk.Parse(body)
 	if err != nil {
 		return fmt.Errorf("core-platform: parsing the published keys: %w", err)
