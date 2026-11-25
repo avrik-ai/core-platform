@@ -3,7 +3,7 @@
  * installation key versions it has used. Neither holds a secret.
  */
 import { sql } from "drizzle-orm";
-import { boolean, check, integer, jsonb, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, check, integer, jsonb, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 import { corePlatform } from "./columns";
 
@@ -30,3 +30,26 @@ export const trustKeys = corePlatform.table("trust_keys", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   retiredAt: timestamp("retired_at", { withTimezone: true }),
 });
+
+/**
+ * The audit log's chain (src/server/audit/segments.ts): per org, or the installation (`scope` "install"), consecutive
+ * segments of records, each holding every record's keyed checksum and chained to the one before. Append-only.
+ */
+export const auditSegments = corePlatform.table(
+  "audit_segments",
+  {
+    scope: text("scope").notNull(),
+    number: integer("number").notNull(),
+    firstAt: timestamp("first_at", { withTimezone: true }).notNull(),
+    lastAt: timestamp("last_at", { withTimezone: true }).notNull(),
+    lastId: text("last_id").notNull(),
+    /** [record id, its time in milliseconds, its checksum], in (time, id) order. */
+    records: jsonb("records").$type<[string, number, string][]>().notNull(),
+    /** HMAC over the previous segment's chain, this segment's scope, number and records. */
+    chain: text("chain").notNull(),
+    /** Records written before the installation was protected, chained by `trust upgrade`. */
+    preProtection: boolean("pre_protection").notNull().default(false),
+    closedAt: timestamp("closed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ name: "audit_segments_pk", columns: [t.scope, t.number] })],
+);

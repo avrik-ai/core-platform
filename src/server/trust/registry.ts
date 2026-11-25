@@ -74,6 +74,8 @@ export type SealedTableDefinition = {
 
 export type SealedTable = SealedTableDefinition & {
   name: string;
+  /** The Postgres schema the table is in: core_platform, or an extension's own. */
+  schema: string;
   /** Property names of the primary key, in order. */
   primaryKey: string[];
   /** Property names the seal covers, in column order. */
@@ -217,7 +219,8 @@ const DEFINITIONS: SealedTableDefinition[] = [
   { table: backendCredentials, excluded: { lastUsedAt: LAST_USED }, scope: "install", restricts: false },
 ];
 
-function describe(definition: SealedTableDefinition): SealedTable {
+/** A table definition with its columns, primary key and sealed fields worked out. */
+export function describeTable(definition: SealedTableDefinition): SealedTable {
   const columns = getTableColumns(definition.table) as Record<string, PgColumn>;
   const config = getTableConfig(definition.table);
   const byColumnName: Record<string, string> = {};
@@ -228,12 +231,36 @@ function describe(definition: SealedTableDefinition): SealedTable {
         .filter(([, column]) => column.primary)
         .map(([property]) => property);
   const sealed = Object.keys(columns).filter((property) => property !== "seal" && !(property in definition.excluded));
-  return { ...definition, name: getTableName(definition.table), primaryKey, sealed, columns, byColumnName };
+  return {
+    ...definition,
+    name: getTableName(definition.table),
+    schema: config.schema ?? "public",
+    primaryKey,
+    sealed,
+    columns,
+    byColumnName,
+  };
 }
 
-export const SEALED_TABLES: SealedTable[] = DEFINITIONS.map(describe);
+export const SEALED_TABLES: SealedTable[] = DEFINITIONS.map(describeTable);
 const BY_NAME = new Map(SEALED_TABLES.map((table) => [table.name, table]));
 const BY_TABLE = new Map(SEALED_TABLES.map((table) => [table.table, table]));
+
+/**
+ * Adds an extension's own tables (docs/editions.md, `sealedTables`): sealed and verified like the platform's, under
+ * the state keys their scope names. Called once, when the console is built. A table registered twice keeps its first
+ * description; one whose name the platform already uses is refused.
+ */
+export function registerSealedTables(definitions: readonly SealedTableDefinition[]): void {
+  for (const definition of definitions) {
+    if (BY_TABLE.has(definition.table)) continue;
+    const table = describeTable(definition);
+    if (BY_NAME.has(table.name)) throw new Error(`core-platform: a sealed table named ${table.name} already exists`);
+    SEALED_TABLES.push(table);
+    BY_NAME.set(table.name, table);
+    BY_TABLE.set(table.table, table);
+  }
+}
 
 export function sealedTableNamed(name: string): SealedTable | undefined {
   return BY_NAME.get(name);
@@ -319,6 +346,7 @@ export function primaryKeyOf(table: SealedTable, row: Row): unknown[] {
 /** Tables that aren't sealed, so the registry test can tell a forgotten table from a deliberate one. */
 export const UNSEALED_TABLES: Record<string, string> = {
   audit_log: "protected by its own chain (audit/segments.ts)",
+  audit_segments: "the audit log's chain, itself keyed (audit/segments.ts)",
   authz_versions: "holds the signed statements themselves",
   rate_limits: "counters; resetting one only lifts a limit",
   sign_in_failures: "counters; resetting one only lifts a limit",

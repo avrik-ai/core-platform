@@ -259,3 +259,30 @@ The `core_platform` schema is public contract, versioned with the package.
 - **List-page filters** use a GIN index on `audit_log.details -> 'items'`. Migration 0017 creates it with a plain
   `CREATE INDEX`, which locks writes to `audit_log` while it builds. On a large installation, build it first (section
   3, "Large audit logs").
+
+## 8. Roles for a protected installation
+
+The platform's records are sealed against changes made directly in the database ([security.md](security.md)), but
+the fewer people and services that can change them, the better. A layout that keeps them apart:
+
+| Role | Can | Used by |
+| --- | --- | --- |
+| An owner role | Own the `core_platform` tables, and change their schema | `core-platform migrate`, as a one-off task |
+| A runtime role | `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables, nothing else | The console, and operator CLI commands other than `migrate` |
+| `core_platform_reader` | `SELECT` only (section 4) | Services that only read |
+| People | `SELECT` only, through their own logins | Support and investigations |
+
+```sql
+CREATE ROLE core_platform_console LOGIN PASSWORD '...';
+GRANT USAGE ON SCHEMA core_platform TO core_platform_console;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA core_platform TO core_platform_console;
+ALTER DEFAULT PRIVILEGES FOR ROLE core_platform_migrator IN SCHEMA core_platform
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO core_platform_console;
+```
+
+- **A role that doesn't own the tables can't turn the triggers off** or change the schema, so it can't make the
+  sealing trigger stand aside. Keep the owner role for migrations.
+- **Turn on the database's activity logging** (such as `pgaudit`, or your provider's equivalent), so a change made
+  outside the platform leaves a trace there too.
+- **Keep the installation key out of the database and its backups**, and out of reach of the roles that can read
+  it. Someone who holds both can bypass every protection.

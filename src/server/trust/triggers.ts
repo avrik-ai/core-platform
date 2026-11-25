@@ -11,7 +11,7 @@
  */
 import "server-only";
 
-import { SEALED_TABLES, type SealedTable } from "./registry";
+import { describeTable, SEALED_TABLES, type SealedTable, type SealedTableDefinition } from "./registry";
 import { createHash } from "node:crypto";
 
 /** The trigger function's body, exactly as the migration writes it. Its hash is checked before every seal. */
@@ -48,7 +48,7 @@ function quote(name: string): string {
 }
 
 function tableTriggers(table: SealedTable): string {
-  const target = `"core_platform".${quote(table.name)}`;
+  const target = `${quote(table.schema)}.${quote(table.name)}`;
   const keys = table.primaryKey.map((property) => `'${table.columns[property]?.name}'`).join(", ");
   const sealedColumns = table.sealed.map((property) => quote(table.columns[property]?.name as string));
   const changed = `ROW(${sealedColumns.map((column) => `OLD.${column}`).join(", ")}) IS DISTINCT FROM ROW(${sealedColumns.map((column) => `NEW.${column}`).join(", ")})`;
@@ -78,3 +78,11 @@ export const CREDENTIAL_GROUP_INDEXES = [
   `CREATE INDEX IF NOT EXISTS "accounts_trust_group_idx" ON "core_platform"."accounts" (right(user_id::text, 2));`,
   `CREATE INDEX IF NOT EXISTS "api_keys_trust_group_idx" ON "core_platform"."api_keys" (right(user_id::text, 2)) WHERE org_id IS NULL;`,
 ];
+
+/**
+ * The triggers an extension's own migration installs on its sealed tables: the platform's function, on each table.
+ * The function itself is the platform's, installed by its migrations; an extension never redefines it.
+ */
+export function sealedTableTriggersSql(definitions: readonly SealedTableDefinition[]): string {
+  return definitions.map((definition) => tableTriggers(describeTable(definition))).join("\n");
+}

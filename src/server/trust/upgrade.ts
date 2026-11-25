@@ -15,6 +15,7 @@ import { policies } from "../../db/schema/access";
 import { authzVersions } from "../../db/schema/authz";
 import { orgs } from "../../db/schema/identity";
 import { trustKeys, trustMeta } from "../../db/schema/trust";
+import { sealAuditLog } from "../audit/segments";
 import { canonicalColumnValue } from "./canonical";
 import { bindingOf, encryptPolicy, isEncrypted } from "./cipher";
 import { computeDigest, trustedDatabase } from "./database";
@@ -250,6 +251,10 @@ export async function upgradeTrust(
   await setProgress(db, "sealed", true);
   await encryptStoredPolicies(db, runtime, log);
   await setProgress(db, "policies", true);
+  // The audit records written so far, chained and marked as from before protection.
+  const chained = await sealAuditLog(db, keys, { marginMs: 0, preProtection: true });
+  if (chained) log(`chained ${chained} audit record(s) from before protection`);
+  await setProgress(db, "audit", true);
 
   const stateKeys = await allStateKeys(db);
   for (const key of stateKeys) await signState(db, keys, key);

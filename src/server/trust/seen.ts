@@ -87,6 +87,11 @@ export class SeenFile {
     return this.#counters;
   }
 
+  /** Every key this instance has a counter for, in one database. */
+  keysOf(keys: KeyCache, database: string): string[] {
+    return Object.keys(this.#load(keys)[database] ?? {});
+  }
+
   get(keys: KeyCache, database: string, key: string): number {
     return this.#load(keys)[database]?.[key] ?? 0;
   }

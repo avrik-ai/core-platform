@@ -8,6 +8,7 @@ export const AUDIT_USAGE = [
   "core-platform audit export (--org <slug> | --installation) [the same filters] --out <file.csv>",
   "core-platform audit retention set (--org <slug> | --installation) --days <365|730|1095|2555|forever>",
   "core-platform audit retention run [--limit <n>]",
+  "core-platform audit verify",
   "Each takes --database-url <url>, which defaults to DATABASE_URL. Times are UTC; the default range is the last 7 days.",
 ].join("\n");
 
