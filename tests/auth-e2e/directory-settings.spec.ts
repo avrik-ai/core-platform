@@ -57,7 +57,12 @@ test("a member manages their profile, sessions and tokens @cross-browser", async
   expect((await call(rotated)).status()).toBe(200);
 
   await page.getByRole("button", { name: "Actions for Laptop" }).click();
+  // The row leaves the list before the request ends, so wait for the revoke itself before trying the token.
+  const revoked = page.waitForResponse(
+    (response) => response.request().method() === "DELETE" && response.url().includes("/me/tokens/"),
+  );
   await page.getByRole("menuitem", { name: "Revoke" }).click();
+  expect((await revoked).status()).toBe(204);
   await expect(page.getByRole("button", { name: "Actions for Laptop" })).toHaveCount(0);
   expect((await call(rotated)).status()).toBe(401);
   expectWithin("SC-009 token created, used, rotated and revoked", started, 60_000);

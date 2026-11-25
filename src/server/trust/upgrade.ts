@@ -11,11 +11,13 @@ import "server-only";
 import { asc, eq, gt, isNotNull, sql } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
+import { policies } from "../../db/schema/access";
 import { authzVersions } from "../../db/schema/authz";
 import { orgs } from "../../db/schema/identity";
 import { trustKeys, trustMeta } from "../../db/schema/trust";
 import { canonicalColumnValue } from "./canonical";
-import { computeDigest } from "./database";
+import { bindingOf, encryptPolicy, isEncrypted } from "./cipher";
+import { computeDigest, trustedDatabase } from "./database";
 import { checkValue, KeyUnavailableError, rootPublicValue } from "./keys";
 import { SEALED_TABLES, type SealedTable } from "./registry";
 import type { TrustRuntime } from "./runtime";
@@ -182,6 +184,30 @@ export async function signState(db: CorePlatformDatabase, keys: KeyCache, key: s
   });
 }
 
+/**
+ * Encrypts policy text stored in the clear, in platform transactions, so each policy's old values are checked against
+ * its seal first: one changed with SQL is refused, not encrypted and approved. Safe to run again.
+ */
+export async function encryptStoredPolicies(db: CorePlatformDatabase, runtime: TrustRuntime, log: UpgradeLog) {
+  const sealed = trustedDatabase(db, runtime);
+  const keys = await runtime.keys();
+  const plain = (await db.select().from(policies)).filter((row) => !isEncrypted(row.cedarText));
+  for (let start = 0; start < plain.length; start += 200) {
+    await sealed.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('core_platform.policy_encryption', 'on', true)`);
+      await tx.execute(sql`select set_config('core_platform.builtin_sync', 'on', true)`);
+      for (const row of plain.slice(start, start + 200)) {
+        await tx
+          .update(policies)
+          .set({ cedarText: encryptPolicy(keys, bindingOf(row), row.cedarText) })
+          .where(eq(policies.id, row.id));
+      }
+    });
+  }
+  if (plain.length) log(`encrypted ${plain.length} polic${plain.length === 1 ? "y" : "ies"}`);
+  return plain.length;
+}
+
 export async function upgradeTrust(
   db: CorePlatformDatabase,
   runtime: TrustRuntime,
@@ -192,7 +218,11 @@ export async function upgradeTrust(
   const state = await readTrustState(db);
   const mismatch = keyMismatch(keys, state);
   if (mismatch) throw new TrustNotReadyError(`${mismatch} Nothing was changed.`);
-  if (state.protectedAt) return { alreadyProtected: true, sealed: 0 };
+  if (state.protectedAt) {
+    // Steps added after the installation was protected, each safe to run on verified records.
+    await encryptStoredPolicies(db, runtime, log);
+    return { alreadyProtected: true, sealed: 0 };
+  }
 
   // Key versions are recorded only when an upgrade finishes, so recorded versions with no protection mean someone
   // cleared it. Records that changed since their statements were signed are never sealed as they are then; before
@@ -218,6 +248,8 @@ export async function upgradeTrust(
   let sealed = 0;
   for (const table of SEALED_TABLES) sealed += await sealTable(db, keys, table, log);
   await setProgress(db, "sealed", true);
+  await encryptStoredPolicies(db, runtime, log);
+  await setProgress(db, "policies", true);
 
   const stateKeys = await allStateKeys(db);
   for (const key of stateKeys) await signState(db, keys, key);

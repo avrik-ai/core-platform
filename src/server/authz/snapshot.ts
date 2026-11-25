@@ -26,6 +26,7 @@ import { effectiveApps, effectiveSeats } from "../license/derive";
 import type { LicensePublicKey } from "../license/keys";
 import { type GrantRow, orgLicensing } from "../license/org-licensing";
 import type { LicenseRefusal } from "../license/verify";
+import { policyText } from "../trust/cipher";
 import type { KeyCache } from "../trust/seal";
 import { loadVerifiedState, rejectedOf, rowsOf } from "../trust/state";
 import { keysOf } from "../trust/verify";
@@ -341,7 +342,18 @@ export async function loadBundle(
   const keys = options.keys ?? (await keysOf(db));
   const orgState = await loadVerifiedState(db, keys, `org:${orgId}`);
   const builtinState = await loadVerifiedState(db, keys, "builtins");
-  const locked = orgState.locked ?? builtinState.locked;
+  // Policy text is stored encrypted, bound to its record; one that doesn't decrypt there locks, like a failed seal.
+  const texts = new Map<string, string>();
+  let undecryptable = false;
+  for (const policy of [
+    ...rowsOf<typeof policies.$inferSelect>(builtinState, "policies"),
+    ...rowsOf<typeof policies.$inferSelect>(orgState, "policies"),
+  ]) {
+    const text = policyText(keys, policy);
+    if (text === null) undecryptable = true;
+    else texts.set(policy.id, text);
+  }
+  const locked = orgState.locked ?? builtinState.locked ?? (undecryptable ? { check: "policy-decrypt" } : null);
   type SetRow = typeof permissionSets.$inferSelect;
   type VersionRow = typeof permissionSetVersions.$inferSelect;
   type PolicyRow = typeof policies.$inferSelect;
@@ -378,13 +390,13 @@ export async function loadBundle(
     .filter((policy) => policy.permissionSetVersionId && versionIds.has(policy.permissionSetVersionId))
     .map((policy) => ({
       id: policy.id,
-      text: policy.cedarText,
+      text: texts.get(policy.id) as string,
       versionId: policy.permissionSetVersionId,
       ruleIndex: policy.ruleIndex,
     }));
   const system = policyRows
     .filter((policy) => policy.systemKey !== null)
-    .map((policy) => ({ id: policy.id, text: policy.cedarText, key: policy.systemKey }));
+    .map((policy) => ({ id: policy.id, text: texts.get(policy.id) as string, key: policy.systemKey }));
   const roleRows = both<typeof roles.$inferSelect>("roles").map((role) => ({ id: role.id, name: role.name }));
   const links = both<typeof rolePermissionSets.$inferSelect>("role_permission_sets").map((link) => ({
     roleId: link.roleId,

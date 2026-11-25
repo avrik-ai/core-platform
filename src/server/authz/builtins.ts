@@ -17,6 +17,8 @@ import {
   rolePermissionSets as rolePermissionSetsTable,
 } from "../../db/schema/authz";
 import { moduleRegistry } from "../../db/schema/modules";
+import { bindingOf, encryptPolicy, policyText } from "../trust/cipher";
+import { keysOf } from "../trust/verify";
 import { compileRule, SYSTEM_POLICY_TEXT, type SystemPolicyKey } from "./compiler";
 import type { ActionLevel, BuiltInRoleDeclaration } from "./declarations";
 import type { PermissionRule } from "./rules";
@@ -255,21 +257,32 @@ export async function syncBuiltIns(
       }
     }
 
-    const system = await tx
-      .select({ id: policies.id, key: policies.systemKey, text: policies.cedarText })
-      .from(policies)
-      .where(isNotNull(policies.systemKey));
+    // Policy text is stored encrypted, bound to its record (docs/security.md); compared here as plain text.
+    const keys = await keysOf(tx);
+    const system = await tx.select().from(policies).where(isNotNull(policies.systemKey));
     for (const [key, text] of Object.entries(SYSTEM_POLICY_TEXT) as [SystemPolicyKey, string][]) {
-      const existing = system.find((row) => row.key === key);
-      if (existing?.text === text) continue;
+      const existing = system.find((row) => row.systemKey === key);
+      if (existing && policyText(keys, existing) === text) continue;
       changed = true;
-      if (existing) await tx.update(policies).set({ cedarText: text }).where(eq(policies.id, existing.id));
-      else {
+      const binding = {
+        id: existing?.id ?? SYSTEM_POLICY_IDS[key],
+        orgId: null,
+        kind: "static",
+        permissionSetVersionId: null,
+        ruleIndex: null,
+        systemKey: key,
+      };
+      if (existing) {
+        await tx
+          .update(policies)
+          .set({ cedarText: encryptPolicy(keys, bindingOf(existing), text) })
+          .where(eq(policies.id, existing.id));
+      } else {
         await tx.insert(policies).values({
-          id: SYSTEM_POLICY_IDS[key],
+          id: binding.id,
           orgId: null,
           kind: "static",
-          cedarText: text,
+          cedarText: encryptPolicy(keys, binding, text),
           systemKey: key,
           description:
             key === "org-boundary" ? "Requests can't reach another org." : "Keys limited to one App work only there.",
@@ -358,14 +371,29 @@ export async function syncBuiltIns(
           authorLabel: "core-platform",
         });
         await tx.insert(policies).values(
-          builtIn.rules.map((rule, index) => ({
-            id: newId(),
-            orgId: null,
-            kind: "static" as const,
-            cedarText: compileRule(definition, rule, { kind: "role", setId: builtIn.setId }),
-            permissionSetVersionId: versionId,
-            ruleIndex: index,
-          })),
+          builtIn.rules.map((rule, index) => {
+            const id = newId();
+            const binding = {
+              id,
+              orgId: null,
+              kind: "static",
+              permissionSetVersionId: versionId,
+              ruleIndex: index,
+              systemKey: null,
+            };
+            return {
+              id,
+              orgId: null,
+              kind: "static" as const,
+              cedarText: encryptPolicy(
+                keys,
+                binding,
+                compileRule(definition, rule, { kind: "role", setId: builtIn.setId }),
+              ),
+              permissionSetVersionId: versionId,
+              ruleIndex: index,
+            };
+          }),
         );
         if (set) await tx.update(permissionSets).set({ currentVersion: version }).where(eq(permissionSets.id, set.id));
       }

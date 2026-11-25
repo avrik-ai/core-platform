@@ -33,7 +33,9 @@ import { ORG_OWNER_ROLE } from "../server/authz/grants";
 import type { AuthzInternals } from "../server/authz/internals";
 import { buildDefinition } from "../server/authz/schema";
 import { SnapshotCache } from "../server/authz/snapshot";
+import { policyText } from "../server/trust/cipher";
 import { trustedDatabase } from "../server/trust/database";
+import { keysOf } from "../server/trust/verify";
 import { AUTHZ_USAGE } from "./authz-usage";
 import { EXIT_CODES } from "./db-usage";
 
@@ -296,7 +298,7 @@ async function run(command: AuthzCommand, db: CorePlatformDatabase, context: Aut
   context.log(`// ${row.summary}`);
   for (const policy of generated) {
     context.log(`\n// Rule ${(policy.ruleIndex ?? 0) + 1}, policy ${policy.id}`);
-    context.log(policy.cedarText);
+    context.log(policyText(await keysOf(db), policy) ?? "// This policy's text doesn't decrypt for its record.");
   }
   return EXIT_CODES.ok;
 }
