@@ -97,9 +97,12 @@ being reachable.
    several keys separated by commas, the key file one per line.
 2. Run `core-platform trust rotate`. It moves each group's records and its signed statement to the new version
    together, so everything keeps verifying while it runs, and encrypts every policy under it. Passwords move at
-   their owners' next sign-in. A record that doesn't verify isn't moved: repair it, then rotate again.
+   their owners' next sign-in. A group whose records don't verify, or don't add up to its statement, isn't moved:
+   repair it, then rotate again. So is a group holding records an extension seals, which the CLI doesn't know.
 3. Give backends the new root public value it prints, alongside the old one.
-4. Once `core-platform trust status` shows no records sealed with the old version, remove it from the keyrings.
+4. `core-platform trust status` counts what each version still covers: records, passwords and policies, and the
+   audit log's segments, which keep their version for as long as they're kept. Remove the old version from the
+   keyrings only when nothing is left on it; until then, keep it.
 
 ## 3. Protecting an installation
 

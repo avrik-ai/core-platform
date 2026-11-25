@@ -20,7 +20,7 @@ import { computeDigest, plainDatabase, trustedDatabase } from "./database";
 import { checkValue, rootPublicValue } from "./keys";
 import { keyCondition, SEALED_TABLES } from "./registry";
 import type { TrustRuntime } from "./runtime";
-import { checkSeal, sealRow, signStatement } from "./seal";
+import { checkSeal, checkStatement, sealRow, signStatement, statementVersion, ZERO_DIGEST } from "./seal";
 import { allStateKeys, readTrustState, TrustNotReadyError, type UpgradeLog } from "./upgrade";
 
 type Row = Record<string, unknown>;
@@ -85,10 +85,18 @@ export async function rotateTrust(
       await plain.transaction(async (tx) => {
         await tx.execute(sql`select set_config('core_platform.builtin_sync', 'on', true)`);
         const [row] = await tx
-          .select({ seq: authzVersions.seq })
+          .select({ seq: authzVersions.seq, digest: authzVersions.digest, statement: authzVersions.statement })
           .from(authzVersions)
           .where(eq(authzVersions.key, key))
           .for("update");
+        // Rotating approves nothing: the records must add up to the statement they're under now. Records deleted or
+        // put back with SQL each have a seal that verifies, but not a statement that does.
+        const previous = statementVersion(row?.statement) ?? current.version;
+        const before = await computeDigest(tx as never, keys, key, previous, true);
+        const agrees = row?.statement
+          ? checkStatement(keys, row.statement, key, row.seq, row.digest) === "ok" && row.digest === before
+          : before === ZERO_DIGEST;
+        if (!agrees) throw new Error("changed");
         for (const table of SEALED_TABLES) {
           const condition = keyCondition(table, key);
           if (!condition) continue;
@@ -113,7 +121,9 @@ export async function rotateTrust(
       });
     } catch {
       skipped++;
-      log(`${key} has records that don't verify, so it stays on its old version: repair it, then rotate again`);
+      log(
+        `${key} has records that don't verify, or that changed since its statement was signed, so it stays on its old version: repair it, then rotate again`,
+      );
     }
   }
   // Records in no statement: sessions and verifications.
@@ -169,14 +179,37 @@ export async function rotateTrust(
 export async function sealsByVersion(db: CorePlatformDatabase): Promise<Map<number, number>> {
   const counts = new Map<number, number>();
   const plain = plainDatabase(db);
-  for (const table of SEALED_TABLES) {
-    const { rows } = await plain.execute(
-      sql`select split_part(seal, '.', 2) as version, count(*)::int as count from ${table.table} where seal is not null group by 1`,
-    );
+  const add = (rows: unknown[]) => {
     for (const row of rows as { version: string; count: number }[]) {
       const version = Number(row.version);
       counts.set(version, (counts.get(version) ?? 0) + row.count);
     }
+  };
+  for (const table of SEALED_TABLES) {
+    const { rows } = await plain.execute(
+      sql`select split_part(seal, '.', 2) as version, count(*)::int as count from ${table.table} where seal is not null group by 1`,
+    );
+    add(rows);
   }
+  // Values keyed with a version too: passwords (until their owners sign in), policies, and the audit log's segments,
+  // which keep their version for good, so that version stays in the keyring while they're kept.
+  add(
+    (
+      await plain.execute(sql`select split_part(password, '$', 2) as version, count(*)::int as count
+        from core_platform.accounts where password like 'cp2$%' group by 1`)
+    ).rows,
+  );
+  add(
+    (
+      await plain.execute(sql`select split_part(cedar_text, '.', 2) as version, count(*)::int as count
+        from core_platform.policies where cedar_text like 'p1.%' group by 1`)
+    ).rows,
+  );
+  add(
+    (
+      await plain.execute(sql`select split_part(chain, '.', 2) as version, count(*)::int as count
+        from core_platform.audit_segments group by 1`)
+    ).rows,
+  );
   return counts;
 }
