@@ -21,6 +21,7 @@ import { insertInvitation, recordExpiries } from "../server/directory/invitation
 import { finalizeDeletions, insertOrg } from "../server/directory/orgs";
 import { orgLicensing } from "../server/license/org-licensing";
 import { lockModule } from "../server/license/seats";
+import { trustedDatabase } from "../server/trust/database";
 import { operatorInternals } from "./authz-cli";
 import { EXIT_CODES } from "./db-usage";
 
@@ -321,7 +322,7 @@ export async function seedModules(db: CorePlatformDatabase): Promise<number> {
 
 export async function runDirectoryCommand(command: DirectoryCommand, context: DirectoryCliContext): Promise<number> {
   const pool = context.db ? undefined : new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
-  const db = context.db ?? (drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
+  const db = context.db ?? trustedDatabase(drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
   try {
     return await run(command, db, context);
   } catch (error) {

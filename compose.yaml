@@ -12,6 +12,10 @@ x-app: &app
   image: core-platform-dev:local
   pull_policy: never
 
+# The development installation key the seeds and the console share. It's a fixed, visible pattern so nobody mistakes it
+# for a real one; a deployment creates its own with `core-platform trust init` (docs/security.md).
+x-dev-key: &dev-key cpk1.1.BzxxptsQRXqv5BlOg7jtIleMwfYrYJXK_zRpntMIPXI
+
 services:
   db:
     image: postgres:18-alpine
@@ -56,6 +60,7 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/core_platform
       CORE_PLATFORM_ALLOW_SEED: "true"
+      CORE_PLATFORM_MASTER_KEY: *dev-key
     depends_on:
       migrate-notes:
         condition: service_completed_successfully
@@ -67,6 +72,7 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/core_platform
       CORE_PLATFORM_ALLOW_SEED: "true"
+      CORE_PLATFORM_MASTER_KEY: *dev-key
     depends_on:
       seed:
         condition: service_completed_successfully
@@ -80,6 +86,8 @@ services:
       CORE_PLATFORM_BASE_URL: http://localhost:3000
       # Development only; a real deployment sets its own secret.
       CORE_PLATFORM_AUTH_SECRET: compose-console-secret-for-development-only
+      # Development only: the installation key every task here shares (docs/security.md).
+      CORE_PLATFORM_MASTER_KEY: *dev-key
       # Cloud accounts with the simulated provider, which never calls AWS (docs/cloud.md).
       CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1"
       # Sign-in and invitation links in the console's log, for local use only (docs/auth.md).

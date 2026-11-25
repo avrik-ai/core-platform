@@ -295,7 +295,9 @@ if (import.meta.main) {
   const pg = (await import("pg")).default;
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   try {
-    const db = drizzle(pool) as unknown as Db;
+    // Sealed like everything the platform writes (docs/security.md); `core-platform seed` already protected it.
+    const { trustedDatabase } = await import("../../src/server/trust/database");
+    const db = trustedDatabase(drizzle(pool) as never) as unknown as Db;
     const setup = await exampleSetup(db);
     await seedExample(db, setup);
     console.log(`Seeded the reference console. Sign in as ${DEV_EMAIL} with the password ${DEV_PASSWORD}.`);

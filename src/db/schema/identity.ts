@@ -23,6 +23,7 @@ import {
   nameCheck,
   oneOfCheck,
   removedAt,
+  seal,
   slugCheck,
   updatedAt,
 } from "./columns";
@@ -53,6 +54,8 @@ export const users = corePlatform.table(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     maxLengthCheck("users_email_length", t.email, 320, 3),
@@ -95,6 +98,8 @@ export const orgs = corePlatform.table(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     nameCheck("orgs_name_valid", t.name),
@@ -141,6 +146,8 @@ export const orgMembers = corePlatform.table(
     managedBy: text("managed_by"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     oneOfCheck("org_members_status_allowed", t.status, ORG_MEMBER_STATUSES),

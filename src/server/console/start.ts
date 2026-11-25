@@ -19,12 +19,27 @@ import { compareSemver } from "../authz/builtins";
 import { authzInternalsOf } from "../authz/internals";
 import { directoryInternalsOf } from "../directory/internals";
 import { InstallationModeError, orgCreationWarning } from "../directory/org-mode";
+import { KeyUnavailableError } from "../trust/keys";
+import { assertTrustReady, TrustNotReadyError } from "../trust/upgrade";
 import type { ConsoleInternals } from "./internals";
 
 export type StartLog = Pick<Console, "info" | "warn" | "error">;
 
 export async function startConsole(internals: ConsoleInternals, log: StartLog = console): Promise<void> {
   const authz = authzInternalsOf(internals.authz);
+  // The installation key loads, it's this installation's, and the installation is protected (docs/security.md).
+  // Unlike the steps below, this can't wait for a later request: a console that can't seal mustn't serve.
+  try {
+    await assertTrustReady(authz.db, internals.trust, { log: (line) => log.info(`[core-platform] trust: ${line}`) });
+  } catch (error) {
+    if (error instanceof TrustNotReadyError || error instanceof KeyUnavailableError) throw error;
+    // The database is down: every read is checked against its seal anyway, so nothing unchecked is served.
+    log.error(
+      "[core-platform] couldn't check the installation's protection at startup; the first request retries.",
+      error,
+    );
+    return;
+  }
   try {
     await ensureReady(authz);
   } catch (error) {

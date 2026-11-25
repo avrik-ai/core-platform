@@ -1,0 +1,18 @@
+/**
+ * The trust commands' usage text (docs/security.md). Kept apart from trust-cli.ts, which loads the database and server
+ * modules, so other commands start without them.
+ */
+
+export const TRUST_USAGE = [
+  "core-platform trust init [--out <file>]",
+  "core-platform trust status",
+  "core-platform trust upgrade",
+  "core-platform trust public",
+  "Each but init takes --database-url <url>, which defaults to DATABASE_URL. The installation key comes from",
+  "CORE_PLATFORM_MASTER_KEY or CORE_PLATFORM_MASTER_KEY_FILE.",
+].join("\n");
+
+/** Whether these arguments name a trust command, so bin/cli.ts knows to load trust-cli.ts. */
+export function isTrustCommand(args: string[]): boolean {
+  return args[0] === "trust";
+}

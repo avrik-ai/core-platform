@@ -25,6 +25,7 @@ the area you're working on.
 | [Cloud accounts](cloud.md) | Connecting AWS accounts and using them from your services |
 | [Licensing paid modules](licensing.md) | License keys, billing grants, seats and limits, and what happens when a license ends |
 | [Editions and extensions](editions.md) | What's in core-platform and in the enterprise edition, and the extension points |
+| [Protecting platform data](security.md) | The installation key, sealed records, protecting an installation, and what to keep apart |
 
 ## Integrating
 

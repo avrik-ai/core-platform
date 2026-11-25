@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 
+import { isWrite, runSealedSql } from "../support/run-sealed-sql";
 import { readFileSync } from "node:fs";
 
 /**
@@ -88,6 +89,8 @@ export async function signIn(page: Page, email: string, password = PASSWORD) {
 
 /** Runs SQL against the test app's database, to set up orgs and memberships the screens can't create yet. */
 export async function sql<Row = Record<string, unknown>>(text: string, values: unknown[] = []): Promise<Row[]> {
+  // Writes are sealed as the platform's own are (docs/security.md); a row written by plain SQL wouldn't verify.
+  if (isWrite(text)) return runSealedSql<Row>(process.env.AUTH_E2E_DATABASE_URL ?? "", text, values);
   const { default: pg } = await import("pg");
   const client = new pg.Client({ connectionString: process.env.AUTH_E2E_DATABASE_URL });
   await client.connect();

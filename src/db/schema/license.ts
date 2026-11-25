@@ -21,6 +21,7 @@ import {
   maxLengthCheck,
   moduleIdCheck,
   oneOfCheck,
+  seal,
   updatedAt,
 } from "./columns";
 import { LICENSE_EDITIONS, LICENSE_NOTICE_KINDS } from "./constants";
@@ -33,6 +34,8 @@ export const installation = corePlatform.table(
     id: uuid("id").primaryKey().defaultRandom(),
     singleton: boolean("singleton").notNull().default(true),
     createdAt: createdAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     check("installation_singleton_true", sql`${t.singleton}`),
@@ -58,6 +61,8 @@ export const licenses = corePlatform.table(
     addedBy: uuid("added_by").references(() => users.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     maxLengthCheck("licenses_license_id_length", t.licenseId, 100, 1),
@@ -78,6 +83,8 @@ export const moduleSeats = corePlatform.table(
     userId: uuid("user_id").notNull(),
     assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
     assignedBy: uuid("assigned_by").references(() => users.id),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     primaryKey({ name: "module_seats_pkey", columns: [t.orgId, t.moduleId, t.userId] }),

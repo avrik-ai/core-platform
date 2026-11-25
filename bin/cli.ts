@@ -11,13 +11,14 @@ import { DB_USAGE, EXIT_CODES } from "../src/tools/db-usage.ts";
 import { DIRECTORY_USAGE, isDirectoryCommand } from "../src/tools/directory-usage.ts";
 import { isKeysCommand, KEYS_USAGE } from "../src/tools/keys-usage.ts";
 import { isLicenseCommand, LICENSE_USAGE } from "../src/tools/license-usage.ts";
+import { isTrustCommand, TRUST_USAGE } from "../src/tools/trust-usage.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 declare const __DEFAULT_THEME_CSS__: string | undefined;
 
 const USAGE = `Usage:
-${["core-platform brand check <file> [--allow-contrast-failures] [--config <brand.json> [--public <dir>]]", DB_USAGE, AUTH_USAGE, AUTHZ_USAGE, DIRECTORY_USAGE, AUDIT_USAGE, KEYS_USAGE, LICENSE_USAGE].join("\n")}`;
+${["core-platform brand check <file> [--allow-contrast-failures] [--config <brand.json> [--public <dir>]]", DB_USAGE, AUTH_USAGE, AUTHZ_USAGE, DIRECTORY_USAGE, AUDIT_USAGE, KEYS_USAGE, LICENSE_USAGE, TRUST_USAGE].join("\n")}`;
 
 /** Shipped in the package at <package root>/src/db/migrations, one level up from both bin/ and dist/. */
 const MIGRATIONS_FOLDER = resolve(import.meta.dirname, "../src/db/migrations");
@@ -174,6 +175,19 @@ async function main(args: string[]): Promise<number> {
       return EXIT_CODES.usage;
     }
     return runLicenseCommand(command, { log: console.log, error: console.error });
+  }
+  if (isTrustCommand(args)) {
+    if (args.includes("--help")) {
+      console.error(TRUST_USAGE);
+      return EXIT_CODES.usage;
+    }
+    const { parseTrustArgs, runTrustCommand } = await import("../src/tools/trust-cli.ts");
+    const command = parseTrustArgs(args, process.env);
+    if ("error" in command) {
+      console.error(`${command.error}\n\n${TRUST_USAGE}`);
+      return EXIT_CODES.usage;
+    }
+    return runTrustCommand(command, { log: console.log, error: console.error });
   }
   console.error(USAGE);
   return 2;

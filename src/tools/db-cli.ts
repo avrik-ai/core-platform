@@ -105,7 +105,12 @@ async function statusCommand(db: ReturnType<typeof drizzle>, context: DbCliConte
   return status.pending.length > 0 ? EXIT_CODES.pending : EXIT_CODES.ok;
 }
 
-export async function seedCommand(db: CorePlatformDatabase, context: DbCliContext): Promise<number> {
+export async function seedCommand(plain: CorePlatformDatabase, context: DbCliContext): Promise<number> {
+  // Seeded records are sealed like any the platform writes, and a new installation is then protected (docs/security.md).
+  const { trustedDatabase } = await import("../server/trust/database.ts");
+  const { defaultTrustRuntime } = await import("../server/trust/runtime.ts");
+  const runtime = defaultTrustRuntime();
+  const db = trustedDatabase(plain, runtime);
   try {
     const { created } = await seedDemoData(db, { env: context.env, migrationsFolder: context.migrationsFolder });
     context.log(
@@ -121,6 +126,9 @@ export async function seedCommand(db: CorePlatformDatabase, context: DbCliContex
     const { seedModules } = await import("./directory-cli.ts");
     const enabled = await seedModules(db as never);
     if (enabled > 0) context.log(`Turned on ${enabled} installed module(s) in "${DEMO.appSlug}"`);
+    const { upgradeTrust } = await import("../server/trust/upgrade.ts");
+    const upgraded = await upgradeTrust(db, runtime, { log: (line) => context.log(`trust: ${line}`) });
+    if (!upgraded.alreadyProtected) context.log("Protected the installation with its key");
     return EXIT_CODES.ok;
   } catch (error) {
     if (error instanceof SeedRefusedError) {

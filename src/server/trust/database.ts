@@ -1,0 +1,389 @@
+/**
+ * The platform's database, sealing what it writes. `trustedDatabase()` wraps a Drizzle database so that:
+ *
+ * - every `transaction()` is a platform transaction: it turns on the session setting the triggers look for
+ *   (triggers.ts), and before committing it seals every sealed row the transaction touched and updates each affected
+ *   state key's statement;
+ * - an `insert`, `update` or `delete` on a sealed table outside a transaction runs in one;
+ * - an update that sets only columns a seal leaves out runs as it is, since it changes nothing a seal covers.
+ *
+ * Before resealing a row it changed, a transaction checks the row's old values against their seal, so a change made
+ * with SQL can't be approved by a later change the platform makes to the same row. It also checks that the trigger
+ * function is the platform's own.
+ */
+import "server-only";
+
+import { and, eq, inArray, sql } from "drizzle-orm";
+
+import type { CorePlatformDatabase } from "../../db/migrate";
+import { authzVersions } from "../../db/schema/authz";
+import { trustMeta } from "../../db/schema/trust";
+import { canonicalColumnValue } from "./canonical";
+import {
+  keyCondition,
+  primaryKeyOf,
+  rowFromColumns,
+  SEALED_TABLES,
+  type SealedTable,
+  sealedTableFor,
+  sealedTableNamed,
+  stateKeyOf,
+} from "./registry";
+import { defaultTrustRuntime, type TrustRuntime } from "./runtime";
+import {
+  addDigest,
+  checkSeal,
+  checkStatement,
+  digestElement,
+  type KeyCache,
+  type SealCheck,
+  sealRow,
+  signStatement,
+  statementVersion,
+  subtractDigest,
+  ZERO_DIGEST,
+} from "./seal";
+import { TOUCH_FUNCTION_MD5, TOUCHED_TABLE_SQL } from "./triggers";
+
+type Row = Record<string, unknown>;
+type Transaction = Parameters<Parameters<CorePlatformDatabase["transaction"]>[0]>[0];
+type Queryable = CorePlatformDatabase | Transaction;
+
+/** A check failed while the platform was writing, so the write was refused and nothing was committed. */
+export class TamperError extends Error {
+  override name = "TamperError";
+  constructor(
+    readonly check: string,
+    readonly stateKey: string | null,
+    readonly table: string | null,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const TRUSTED = Symbol.for("core-platform.trusted-database");
+
+/** The runtime a trusted database uses, or undefined for a plain Drizzle database. */
+export function trustRuntimeOf(db: unknown): TrustRuntime | undefined {
+  return (db as { [TRUSTED]?: TrustRuntime } | null)?.[TRUSTED];
+}
+
+/** Wraps a database so everything the platform writes to it is sealed. Wrapping twice returns the same database. */
+export function trustedDatabase<T extends CorePlatformDatabase>(
+  db: T,
+  runtime: TrustRuntime = defaultTrustRuntime(),
+): T {
+  if (trustRuntimeOf(db)) return db;
+  return new Proxy(db, {
+    get(target, property) {
+      if (property === TRUSTED) return runtime;
+      if (property === "transaction") {
+        return (fn: (tx: Transaction) => Promise<unknown>, config?: Parameters<T["transaction"]>[1]) =>
+          platformTransaction(target, runtime, fn, config);
+      }
+      if (property === "insert" || property === "update" || property === "delete") {
+        return (table: unknown) => {
+          const sealed = sealedTableFor(table);
+          const method = (target[property] as (table: unknown) => unknown).bind(target);
+          return sealed ? deferredWrite(target, runtime, property, sealed, table) : method(table);
+        };
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  }) as T;
+}
+
+/** Runs `fn` in a platform transaction on a plain database. */
+export async function platformTransaction<R>(
+  db: CorePlatformDatabase,
+  runtime: TrustRuntime,
+  fn: (tx: Transaction) => Promise<R>,
+  config?: Parameters<CorePlatformDatabase["transaction"]>[1],
+): Promise<R> {
+  const keys = await runtime.keys();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('core_platform.trust', 'on', true)`);
+    await tx.execute(sql.raw(TOUCHED_TABLE_SQL));
+    const result = await fn(tx);
+    await sealTouched(tx, keys);
+    return result;
+  }, config);
+}
+
+/**
+ * An `insert`, `update` or `delete` on a sealed table, made outside a transaction. It records the builder calls and
+ * runs them in a platform transaction when awaited.
+ */
+function deferredWrite(
+  db: CorePlatformDatabase,
+  runtime: TrustRuntime,
+  method: "insert" | "update" | "delete",
+  table: SealedTable,
+  drizzleTable: unknown,
+): unknown {
+  const calls: [PropertyKey, unknown[]][] = [];
+  const build = (base: Queryable) =>
+    calls.reduce<unknown>(
+      (builder, [name, args]) => (builder as Record<PropertyKey, (...a: unknown[]) => unknown>)[name]?.(...args),
+      (base[method] as (t: unknown) => unknown).call(base, drizzleTable),
+    );
+  const run = (): Promise<unknown> => {
+    if (method === "update" && setsOnlyExcluded(table, calls)) return Promise.resolve(build(db));
+    return platformTransaction(db, runtime, async (tx) => await (build(tx) as Promise<unknown>));
+  };
+  const proxy: unknown = new Proxy(() => undefined, {
+    get(_target, property) {
+      if (property === "then") {
+        return (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
+          run().then(resolve, reject);
+      }
+      if (property === "catch") return (reject: (reason: unknown) => unknown) => run().catch(reject);
+      if (property === "finally") return (after: () => void) => run().finally(after);
+      if (property === "execute") return () => run();
+      if (property === Symbol.toStringTag) return "SealedWrite";
+      if (property === "toSQL" || property === "prepare" || property === "getSQL") {
+        throw new Error(
+          `core-platform: ${String(property)}() isn't supported on a write to a sealed table outside a transaction`,
+        );
+      }
+      return (...args: unknown[]) => {
+        calls.push([property, args]);
+        return proxy;
+      };
+    },
+  });
+  return proxy;
+}
+
+function setsOnlyExcluded(table: SealedTable, calls: [PropertyKey, unknown[]][]): boolean {
+  const set = calls.find(([name]) => name === "set");
+  const values = set?.[1][0];
+  if (!values || typeof values !== "object") return false;
+  const keys = Object.keys(values as Row);
+  return keys.length > 0 && keys.every((key) => key in table.excluded);
+}
+
+type Touched = { tbl: string; pk: unknown[]; old: Row | null };
+type Change = { key: string; sign: 1 | -1; table: string; primaryKey: unknown[]; seal: string };
+
+/** Seals every row this transaction touched, and updates the statements of the state keys they're under. */
+export async function sealTouched(tx: Transaction, keys: KeyCache): Promise<void> {
+  const touched = (await tx.execute(sql`delete from pg_temp.trust_touched returning tbl, pk, old`)).rows as Touched[];
+  if (touched.length === 0) return;
+  await assertTriggerFunction(tx);
+  const isProtected = await protectedNow(tx);
+  const changes: Change[] = [];
+  const byTable = new Map<string, Touched[]>();
+  for (const entry of touched) {
+    const list = byTable.get(entry.tbl) ?? [];
+    list.push(entry);
+    byTable.set(entry.tbl, list);
+  }
+  for (const [name, entries] of byTable) {
+    const table = sealedTableNamed(name);
+    if (!table) continue;
+    const current = await readRows(
+      tx,
+      table,
+      entries.map((entry) => entry.pk),
+    );
+    const updates: { primaryKey: unknown[]; seal: string }[] = [];
+    for (const entry of entries) {
+      if (entry.old) {
+        const oldRow = rowFromColumns(table, entry.old);
+        const check = checkSeal(keys, table, oldRow);
+        if (check !== "ok" && isProtected) {
+          throw new TamperError(
+            `seal-${check}`,
+            stateKeyOf(table, oldRow),
+            name,
+            `A ${name} record was changed outside core-platform before this change, so it wasn't saved.`,
+          );
+        }
+        const oldKey = stateKeyOf(table, oldRow);
+        if (oldKey && check === "ok") {
+          changes.push({ key: oldKey, sign: -1, table: name, primaryKey: entry.pk, seal: oldRow.seal as string });
+        }
+      }
+      const row = current.get(JSON.stringify(entry.pk));
+      if (!row) continue;
+      const seal = sealRow(keys, table, row);
+      updates.push({ primaryKey: entry.pk, seal });
+      const newKey = stateKeyOf(table, row);
+      if (newKey) changes.push({ key: newKey, sign: 1, table: name, primaryKey: entry.pk, seal });
+    }
+    await writeSeals(tx, table, updates);
+  }
+  await applyChanges(tx, keys, changes, isProtected);
+}
+
+async function assertTriggerFunction(tx: Transaction) {
+  const { rows } = await tx.execute(
+    sql`select md5(prosrc) as hash from pg_proc where oid = 'core_platform.trust_touch()'::regprocedure`,
+  );
+  if ((rows[0] as { hash?: string } | undefined)?.hash !== TOUCH_FUNCTION_MD5) {
+    throw new TamperError(
+      "trigger",
+      null,
+      null,
+      "The database's sealing trigger isn't core-platform's own, so nothing was saved.",
+    );
+  }
+}
+
+async function protectedNow(tx: Queryable): Promise<boolean> {
+  const [meta] = await tx.select({ protectedAt: trustMeta.protectedAt }).from(trustMeta);
+  return Boolean(meta?.protectedAt);
+}
+
+function primaryKeyCondition(table: SealedTable, primaryKey: unknown[]) {
+  const conditions = table.primaryKey.map((property, index) => eq(table.columns[property] as never, primaryKey[index]));
+  return conditions.length === 1 ? conditions[0] : and(...conditions);
+}
+
+/** The current rows for some primary keys, keyed by their canonical primary key. */
+async function readRows(tx: Queryable, table: SealedTable, primaryKeys: unknown[][]): Promise<Map<string, Row>> {
+  const rows = new Map<string, Row>();
+  const keyOf = (row: Row) =>
+    JSON.stringify(
+      table.primaryKey.map((property) => canonicalColumnValue(table.columns[property] as never, row[property])),
+    );
+  if (table.primaryKey.length === 1) {
+    const property = table.primaryKey[0] as string;
+    for (let start = 0; start < primaryKeys.length; start += 500) {
+      const batch = primaryKeys.slice(start, start + 500).map((key) => key[0]);
+      const found = (await tx
+        .select()
+        .from(table.table as never)
+        .where(inArray(table.columns[property] as never, batch as never[]))) as Row[];
+      for (const row of found) rows.set(keyOf(row), row);
+    }
+  } else {
+    for (const key of primaryKeys) {
+      const found = (await tx
+        .select()
+        .from(table.table as never)
+        .where(primaryKeyCondition(table, key))) as Row[];
+      for (const row of found) rows.set(keyOf(row), row);
+    }
+  }
+  return rows;
+}
+
+async function writeSeals(tx: Queryable, table: SealedTable, updates: { primaryKey: unknown[]; seal: string }[]) {
+  const seal = table.columns.seal;
+  if (!seal) throw new Error(`${table.name} has no seal column`);
+  for (const update of updates) {
+    await tx
+      .update(table.table as never)
+      .set({ seal: update.seal } as never)
+      .where(primaryKeyCondition(table, update.primaryKey));
+  }
+}
+
+type StateRow = { key: string; seq: number; digest: string | null; statement: string | null };
+
+async function lockState(tx: Queryable, key: string): Promise<StateRow | undefined> {
+  const [row] = await tx
+    .select({
+      key: authzVersions.key,
+      seq: authzVersions.seq,
+      digest: authzVersions.digest,
+      statement: authzVersions.statement,
+    })
+    .from(authzVersions)
+    .where(eq(authzVersions.key, key))
+    .for("update");
+  return row;
+}
+
+async function applyChanges(tx: Queryable, keys: KeyCache, changes: Change[], isProtected: boolean) {
+  const byKey = new Map<string, Change[]>();
+  for (const change of changes) {
+    const list = byKey.get(change.key) ?? [];
+    list.push(change);
+    byKey.set(change.key, list);
+  }
+  // A fixed order, so two transactions changing the same keys can't deadlock on them.
+  for (const key of [...byKey.keys()].sort()) {
+    const state = await lockState(tx, key);
+    let version = statementVersion(state?.statement) ?? keys.current.version;
+    let digest: string;
+    const check: SealCheck = state ? checkStatement(keys, state.statement, key, state.seq, state.digest) : "missing";
+    if (check === "ok" && state?.digest) {
+      digest = state.digest;
+      for (const change of byKey.get(key) ?? []) {
+        const element = digestElement(keys, version, change.table, change.primaryKey, change.seal);
+        digest = change.sign === 1 ? addDigest(digest, element) : subtractDigest(digest, element);
+      }
+    } else if (check === "missing") {
+      // A new key, or one from before the installation was protected: count every row under it, each of which
+      // must verify once the installation is protected. The rows include this transaction's own, sealed above.
+      version = keys.current.version;
+      digest = await computeDigest(tx, keys, key, version, isProtected);
+    } else {
+      throw new TamperError(
+        `statement-${check}`,
+        key,
+        null,
+        `The signed state of ${key} doesn't verify, so nothing was saved.`,
+      );
+    }
+    const seq = (state?.seq ?? 0) + 1;
+    const statement = signStatement(keys, version, key, seq, digest);
+    await tx
+      .insert(authzVersions)
+      .values({ key, version: 1, seq, digest, statement })
+      .onConflictDoUpdate({
+        target: authzVersions.key,
+        // `version` is left alone: the database's own triggers bump it when what decides access changes, and the
+        // authorization snapshot is cached by it. A cache of the verified state also checks `seq`.
+        set: { seq, digest, statement, updatedAt: sql`now()` },
+      });
+  }
+}
+
+/**
+ * Recomputes a state key's digest from every row under it. With `strict`, a row whose seal doesn't verify is a
+ * TamperError; without, it's left out and reported.
+ */
+export async function computeDigest(
+  tx: Queryable,
+  keys: KeyCache,
+  key: string,
+  version: number,
+  strict: boolean,
+  failures: { table: string; primaryKey: unknown[]; check: SealCheck }[] = [],
+): Promise<string> {
+  let digest = ZERO_DIGEST;
+  for (const table of SEALED_TABLES) {
+    const condition = keyCondition(table, key);
+    if (!condition) continue;
+    const rows = (await tx
+      .select()
+      .from(table.table as never)
+      .where(condition)) as Row[];
+    for (const row of rows) {
+      const check = checkSeal(keys, table, row);
+      const primaryKey = primaryKeyOf(table, row).map((value, index) =>
+        canonicalColumnValue(table.columns[table.primaryKey[index] as string] as never, value),
+      );
+      if (check !== "ok") {
+        if (strict) {
+          throw new TamperError(
+            `seal-${check}`,
+            key,
+            table.name,
+            `A ${table.name} record under ${key} wasn't written by core-platform, so nothing was saved.`,
+          );
+        }
+        failures.push({ table: table.name, primaryKey, check });
+        continue;
+      }
+      digest = addDigest(digest, digestElement(keys, version, table.name, primaryKey, row.seal as string));
+    }
+  }
+  return digest;
+}

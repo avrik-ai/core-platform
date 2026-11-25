@@ -1,6 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+import { TEST_MASTER_KEY } from "./tests/fixtures/trust/test-key.ts";
 import { fileURLToPath } from "node:url";
 
 const src = (path: string) => fileURLToPath(new URL(`./src/${path}`, import.meta.url));
@@ -22,7 +23,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     // Feature 013: the console tests were written for multi-org; single-org tests choose it explicitly.
-    env: { CORE_PLATFORM_ORG_MODE: "multi" },
+    env: { CORE_PLATFORM_ORG_MODE: "multi", CORE_PLATFORM_MASTER_KEY: TEST_MASTER_KEY },
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/unit/**/*.test.{ts,tsx}"],
   },

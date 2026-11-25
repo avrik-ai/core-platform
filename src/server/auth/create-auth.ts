@@ -16,6 +16,7 @@ import { users } from "../../db/schema/identity";
 import { errorResponse, RateLimitedError } from "../api/errors";
 import { registerOpenApiRoute } from "../api/openapi-route";
 import type { Extension } from "../extensions/types";
+import { trustedDatabase } from "../trust/database";
 import { accountParts } from "./accounts";
 import { auditParts } from "./auth-audit";
 import type { BrandEmailOptions } from "./emails";
@@ -369,7 +370,8 @@ export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePl
     );
   }
   const environment: AuthEnvironment = {
-    db: options.db,
+    // Everything the platform writes is sealed (src/server/trust). A console passes a database it already wrapped.
+    db: trustedDatabase(options.db),
     baseURL: options.baseURL.replace(/\/$/, ""),
     secret: options.secret,
     mailer: options.mailer,

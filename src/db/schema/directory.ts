@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import { check, customType, foreignKey, index, jsonb, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import { apps } from "./apps";
-import { corePlatform, createdAt, id, maxLengthCheck, oneOfCheck, updatedAt } from "./columns";
+import { corePlatform, createdAt, id, maxLengthCheck, oneOfCheck, seal, updatedAt } from "./columns";
 import { IMAGE_KINDS, IMAGE_TYPES, INVITATION_ROLE_LIMIT } from "./constants";
 import { orgs, users } from "./identity";
 
@@ -52,6 +52,8 @@ export const invitations = corePlatform.table(
     expiryRecordedAt: timestamp("expiry_recorded_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     maxLengthCheck("invitations_email_length", t.email, 320, 3),

@@ -24,6 +24,7 @@ import {
   nameCheck,
   oneOfCheck,
   removedAt,
+  seal,
   slugCheck,
   updatedAt,
 } from "./columns";
@@ -58,6 +59,8 @@ export const apps = corePlatform.table(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     nameCheck("apps_name_valid", t.name),
@@ -89,6 +92,8 @@ export const entitlements = corePlatform.table(
     readOnlyDays: integer("read_only_days"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     moduleIdCheck("entitlements_module_id_valid", t.moduleId),
@@ -144,6 +149,8 @@ export const cloudAccounts = corePlatform.table(
     disconnectedBy: uuid("disconnected_by").references(() => users.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     oneOfCheck("cloud_accounts_scope_allowed", t.scope, CLOUD_ACCOUNT_SCOPES),

@@ -7,7 +7,7 @@ import { sql } from "drizzle-orm";
 import { bigint, check, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import { permissionSets, roles } from "./access";
-import { corePlatform, createdAt, id, maxLengthCheck, nameCheck, updatedAt } from "./columns";
+import { corePlatform, createdAt, id, maxLengthCheck, nameCheck, seal, updatedAt } from "./columns";
 
 export const rolePermissionSets = corePlatform.table(
   "role_permission_sets",
@@ -21,6 +21,8 @@ export const rolePermissionSets = corePlatform.table(
     /** Equals the role's. NULL for built-in roles. */
     orgId: uuid("org_id"),
     createdAt: createdAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [primaryKey({ name: "role_permission_sets_pk", columns: [t.roleId, t.permissionSetId] })],
 );
@@ -31,10 +33,19 @@ export const authzVersions = corePlatform.table(
     /** "org:<org id>" or "builtins". */
     key: text("key").primaryKey(),
     version: bigint("version", { mode: "number" }).notNull().default(1),
+    /** Counts the platform's own changes under this key; only the platform increments it (src/server/trust). */
+    seq: bigint("seq", { mode: "number" }).notNull().default(0),
+    /** The sum of every sealed row's digest element under this key, as 64 hex digits. */
+    digest: text("digest"),
+    /** The signed statement over the key, `seq` and `digest`. */
+    statement: text("statement"),
     updatedAt: updatedAt(),
   },
   (t) => [
-    check("authz_versions_key_valid", sql`${t.key} = 'builtins' or ${t.key} ~ '^org:[0-9a-f-]{36}$'`),
+    check(
+      "authz_versions_key_valid",
+      sql`${t.key} in ('builtins', 'install') or ${t.key} ~ '^org:[0-9a-f-]{36}$' or ${t.key} ~ '^cred:[0-9a-f]{2}$'`,
+    ),
     check("authz_versions_version_positive", sql`${t.version} >= 1`),
   ],
 );
@@ -52,6 +63,8 @@ export const backendCredentials = corePlatform.table(
     createdAt: createdAt(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     nameCheck("backend_credentials_name_valid", t.name),

@@ -10,6 +10,8 @@ import { exampleSetup, seedExample, seedLarge } from "../../examples/console/see
 import { migrateNotes } from "../../examples/modules/notes/migrate";
 import { migrateCorePlatform } from "../../src/db/migrate";
 import { seedDemoData } from "../../src/db/seed";
+import { createTrustRuntime } from "../../src/server/trust/runtime";
+import { upgradeTrust } from "../../src/server/trust/upgrade";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -43,6 +45,8 @@ const setup = await exampleSetup(db as never);
 await seedExample(db as never, setup, env);
 // The palette timing needs a person with 1,000 Apps (timings.spec.ts, SC-006).
 if (process.env.CONSOLE_E2E_TIMINGS) await seedLarge(db as never, setup, env);
+// Protected as a deployment would be after seeding (docs/security.md), with the key the console runs with.
+await upgradeTrust(db as never, createTrustRuntime());
 await pool.end();
 
 if (process.env.CORE_PLATFORM_MAIL_FILE) writeFileSync(process.env.CORE_PLATFORM_MAIL_FILE, "");

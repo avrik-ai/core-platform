@@ -2,11 +2,15 @@
  * Feature 004's storage rules (task T009, data-model.md): App-only roles, protected built-ins, append-only versions
  * and generated policies, same-org links, and which changes bump an org's authorization version.
  */
+
+import { drizzle } from "drizzle-orm/node-postgres";
 import { describe, expect, it } from "vitest";
 
 import { newId } from "../../../src/db/ids.ts";
+import { sealTouched } from "../../../src/server/trust/database.ts";
+import { TOUCHED_TABLE_SQL } from "../../../src/server/trust/triggers.ts";
 import { factories, outcome, PG } from "../factories.ts";
-import { migratedDatabase } from "../helpers.ts";
+import { migratedDatabase, testTrust } from "../helpers.ts";
 
 describe("authorization storage rules", () => {
   const database = migratedDatabase();
@@ -43,7 +47,11 @@ describe("authorization storage rules", () => {
     try {
       await client.query("begin");
       await client.query("select set_config('core_platform.builtin_sync', 'on', true)");
+      // As the built-in sync does, in a platform transaction, so the changed rows are sealed.
+      await client.query("select set_config('core_platform.trust', 'on', true)");
+      await client.query(TOUCHED_TABLE_SQL);
       await client.query(text, values);
+      await sealTouched(drizzle(client) as never, await testTrust.keys());
       await client.query("commit");
     } catch (error) {
       await client.query("rollback");

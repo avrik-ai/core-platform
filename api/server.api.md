@@ -708,6 +708,7 @@ export type ConsoleOptions = {
     cloud?: Omit<CorePlatformCloudOptions, "paths">;
     licensing?: LicensingOptions;
     extensions?: readonly Extension[];
+    trust?: TrustOptions;
 };
 
 // @public
@@ -1025,6 +1026,9 @@ export function effectivePermissions(access: Access, input: {
     appId: string | null;
     module?: string;
 }): Promise<EffectivePermissions>;
+
+// @public
+export function environmentKeys(env?: Record<string, string | undefined>): KeyProvider;
 
 // Warning: (ae-forgotten-export) The symbol "ERROR_STATUS" needs to be exported by the entry point index.d.ts
 //
@@ -1361,6 +1365,12 @@ export function homeFor(access: Access): Promise<Home>;
 export function imageUrlFor(directory: CorePlatformDirectory, image: string | null): string | null;
 
 // @public (undocumented)
+export type InstallationKey = {
+    version: number;
+    key: Uint8Array;
+};
+
+// @public (undocumented)
 export class InstallationModeError extends Error {
     constructor(message: string);
 }
@@ -1384,6 +1394,15 @@ export type JsonWebKeySet = {
 };
 
 // @public (undocumented)
+export type KeyProvider = {
+    id: string;
+    load(): Promise<Keyring>;
+};
+
+// @public
+export type Keyring = InstallationKey[];
+
+// @public (undocumented)
 export type KeyStatus = "active" | "expiring" | "overlap" | "expired" | "revoked" | "unusable";
 
 // @public (undocumented)
@@ -1402,6 +1421,12 @@ export type KeySummary = {
     refusedLast24h: number;
     lastRefusedHour: string | null;
 };
+
+// @public (undocumented)
+export class KeyUnavailableError extends Error {
+    // (undocumented)
+    name: string;
+}
 
 // @public
 export type LandingPageProps = {
@@ -2546,6 +2571,17 @@ export function testCloudAccount(access: Access, input: {
 }): Promise<CloudCheck>;
 
 // @public (undocumented)
+export class TrustNotReadyError extends Error {
+    // (undocumented)
+    name: string;
+}
+
+// @public (undocumented)
+export type TrustOptions = {
+    keys?: KeyProvider;
+};
+
+// @public (undocumented)
 export const unassignRole: (access: Access, input: {
     id: string;
 }) => Promise<void>;
@@ -2631,7 +2667,7 @@ export function verifyLicense(key: string, options: {
 // types/server/audit/query.d.ts:30:5 - (ae-forgotten-export) The symbol "AuditKind" needs to be exported by the entry point index.d.ts
 // types/server/audit/retention.d.ts:15:5 - (ae-forgotten-export) The symbol "AUDIT_RETENTION_DAYS" needs to be exported by the entry point index.d.ts
 // types/server/auth/create-auth.d.ts:69:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
-// types/server/auth/internals.d.ts:1026:9 - (ae-forgotten-export) The symbol "RouteHandler" needs to be exported by the entry point index.d.ts
+// types/server/auth/internals.d.ts:1094:9 - (ae-forgotten-export) The symbol "RouteHandler" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:64:5 - (ae-forgotten-export) The symbol "Change" needs to be exported by the entry point index.d.ts
 // types/server/authz/create-authz.d.ts:21:5 - (ae-forgotten-export) The symbol "AuthzDefinition" needs to be exported by the entry point index.d.ts
@@ -2641,11 +2677,11 @@ export function verifyLicense(key: string, options: {
 // types/server/cloud/providers/aws.d.ts:26:5 - (ae-forgotten-export) The symbol "AwsPartition" needs to be exported by the entry point index.d.ts
 // types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "ClientConfig" needs to be exported by the entry point index.d.ts
 // types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "AwsClient" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:31:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:33:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:35:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:37:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:77:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:32:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:34:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:36:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:38:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:83:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
 // types/server/extensions/certificate.d.ts:20:5 - (ae-forgotten-export) The symbol "ExtensionNamespace" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
 

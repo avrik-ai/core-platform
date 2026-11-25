@@ -5,6 +5,7 @@
  */
 import { defineConfig, devices } from "@playwright/test";
 
+import { TEST_MASTER_KEY } from "../fixtures/trust/test-key";
 import { generateTestKeyPair } from "../support/license-signer";
 import { join, resolve } from "node:path";
 
@@ -75,6 +76,8 @@ export default defineConfig({
       CORE_PLATFORM_MAIL_FILE: mailFile,
       CORE_PLATFORM_BASE_URL: `http://localhost:${port}`,
       CORE_PLATFORM_AUTH_SECRET: "console-e2e-secret-that-is-at-least-32-characters",
+      // The fixed test installation key; prepare-db.ts protects the database with it (docs/security.md).
+      CORE_PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
       CORE_PLATFORM_TRUSTED_ORIGINS: `http://127.0.0.1:${IDP_PORT}`,
       CORE_PLATFORM_ALLOW_SEED: "true",
       // The reference console's cloud accounts use the simulated provider (feature 006), which a production build needs this for.

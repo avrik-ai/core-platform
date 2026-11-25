@@ -4,6 +4,7 @@
  */
 import { defineConfig, devices } from "@playwright/test";
 
+import { TEST_MASTER_KEY } from "../fixtures/trust/test-key";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -56,6 +57,8 @@ export default defineConfig({
       CORE_PLATFORM_MAIL_FILE: mailFile,
       CORE_PLATFORM_BASE_URL: `http://localhost:${port}`,
       CORE_PLATFORM_AUTH_SECRET: "auth-e2e-secret-that-is-at-least-32-characters",
+      // The fixed test installation key; prepare-db.ts protects the database with it (docs/security.md).
+      CORE_PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
       // GitHub only, so the tests can check that unconfigured providers aren't offered.
       CORE_PLATFORM_GITHUB_CLIENT_ID: "auth-e2e-github",
       // Feature 012: the test extension, with its test-signed certificate, in this production build.

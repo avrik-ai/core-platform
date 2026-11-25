@@ -1,0 +1,103 @@
+# Protecting platform data
+
+core-platform keeps its records in Postgres. This guide covers how it protects them from someone who can reach that
+database but doesn't hold the installation's key: someone with a copy of a backup, a SQL login, or even the table
+owner's role. It covers the installation key, protecting an installation, and what to keep apart.
+
+## 1. What's protected, and the limit
+
+Every record that grants, shapes or restricts access is **sealed**: it carries a keyed hash over its fields and its
+identity, which only someone holding the installation key can make. That covers orgs, members, teams, Apps and their
+modules, roles, permission sets, policies, role assignments, guardrails, service accounts, API keys, invitations,
+sign-in requirements, licenses and billing grants, cloud accounts, users, sign-in accounts, password resets and email
+verifications, and the token-signing keys.
+
+- **A record changed with SQL doesn't verify.** A seal covers a record's table, its primary key and every field that
+  decides access, so changing a field, copying a record's seal to another record, or inserting a record with a made-up
+  value all leave a record whose seal doesn't match.
+- **A deleted or restored record is caught too.** Each group of records (an org's, the built-ins', and so on) has a
+  signed statement that covers every record in it. A record that disappears, or an old copy of one put back, no longer
+  matches the statement.
+- **The platform won't approve a change made with SQL.** Before it changes a record, the platform checks that the
+  record's old values match their seal. A record someone changed with SQL isn't sealed again by a later change the
+  platform makes to it.
+- **Changes outside the platform are refused.** Once an installation is protected, a database trigger refuses SQL that
+  changes a sealed record unless the platform made it. That's a convenience, not the protection: someone who turns the
+  triggers off still can't make a record the platform accepts.
+
+The limit: these protections hold against **database access alone**. Someone who holds the installation key as well as
+the database can do anything the platform can. Keep the key and the database apart (section 4).
+
+## 2. The installation key
+
+The installation key is 32 random bytes. Every protection derives its own key from it, so learning one of them reveals
+no other. It's written `cpk1.<version>.<43 characters>`.
+
+Create one with:
+
+```bash
+core-platform trust init --out /run/secrets/core-platform-master.key
+```
+
+It writes the key to a file only its owner can read, never replaces an existing file, and prints two things once:
+
+- **a recovery copy** of the key. Store it apart from the database and from its backups. Without the key, nobody can
+  sign in and access records can't be read: there's no way to recover them.
+- **the root public value** (`cpp1.<version>.<…>`). It isn't secret. Backends use it to check what the console
+  publishes for them.
+
+The console, the CLI and the seeds read the key at startup, from the first of:
+
+| Setting | |
+| --- | --- |
+| `CORE_PLATFORM_MASTER_KEY` | The key itself, or several separated by commas |
+| `CORE_PLATFORM_MASTER_KEY_FILE` | A file holding the key, or several, one per line |
+
+Nobody needs to be present: there's no passphrase, so a console restarts on its own. Outside production, with neither
+set, the platform creates `./.core-platform/master.key` the first time and uses it, so development needs no setup. A
+production console never creates a key; it refuses to start without one and names both settings.
+
+Every process that shares a database needs the same key: the console, every console instance, and the CLI. The
+starter's `compose.yaml` sets a fixed development key for this; a deployment creates its own.
+
+A console can take its key from somewhere else, such as a secrets service, with a key provider:
+
+```ts
+createConsole({
+  // ...
+  trust: { keys: { id: "my-secrets", load: async () => parseMyKeys(await fetchSecret()) } },
+});
+```
+
+A provider is asked once, when the console starts, and the key is kept in memory: no request depends on the provider
+being reachable.
+
+## 3. Protecting an installation
+
+A new installation is protected when it's first seeded (`core-platform seed`) or, outside production, when its console
+first starts. An existing installation is protected once, with:
+
+```bash
+core-platform trust upgrade
+```
+
+It records the key's check value (which tells a configured key from another installation's, and reveals nothing about
+the key), seals every record, signs every group's statement, and marks the installation protected. It picks up where it
+stopped if it's interrupted. Once an installation is protected, running it again changes nothing.
+
+A production console refuses to start until the installation is protected, and refuses a key that isn't the
+installation's, saying which; neither changes anything.
+
+`core-platform trust status` reports whether the installation is protected, the key versions it has used and the ones
+configured, and `core-platform trust public` prints the root public value again.
+
+**Fixing data with SQL stops working.** A record changed with SQL no longer verifies. Use the operator commands
+(`core-platform org …`, `authz …`, `keys …` and the others), which seal what they change.
+
+## 4. Deploying
+
+- **Keep the key and the database apart.** The key goes in the deployment's secret store, never in the database, its
+  backups or the repository. Someone who gets both can bypass every protection here.
+- **Give the console a role that can only read and write rows**, and run migrations with a separate role that owns the
+  tables ([database.md](database.md)). A role that doesn't own the tables can't turn the triggers off.
+- **Give people read-only access** to the database, and turn on the database's activity logging.

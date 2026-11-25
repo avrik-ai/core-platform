@@ -7,7 +7,7 @@ import { sql } from "drizzle-orm";
 import { check, foreignKey, index, integer, jsonb, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import { apps, cloudAccounts } from "./apps";
-import { corePlatform, createdAt, id, maxLengthCheck, nameCheck, oneOfCheck, updatedAt } from "./columns";
+import { corePlatform, createdAt, id, maxLengthCheck, nameCheck, oneOfCheck, seal, updatedAt } from "./columns";
 import {
   CLOUD_ACCOUNT_SCOPES,
   CLOUD_ALLOWED_REGIONS_LIMIT,
@@ -67,6 +67,8 @@ export const cloudConnections = corePlatform.table(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     oneOfCheck("cloud_connections_provider_allowed", t.provider, CLOUD_PROVIDERS),
@@ -106,6 +108,8 @@ export const cloudAccountApps = corePlatform.table(
     appId: uuid("app_id").notNull(),
     orgId: uuid("org_id").notNull(),
     createdAt: createdAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     primaryKey({ name: "cloud_account_apps_pk", columns: [t.accountId, t.appId] }),

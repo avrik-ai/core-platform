@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import { boolean, check, integer, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import { apiKeys } from "./access";
-import { corePlatform, updatedAt } from "./columns";
+import { corePlatform, seal, updatedAt } from "./columns";
 import { AUDIT_RETENTION_DAYS } from "./constants";
 
 export const apiKeyRate = corePlatform.table(
@@ -44,6 +44,8 @@ export const installationSettings = corePlatform.table(
     orgMode: text("org_mode"),
     orgModeRecordedAt: timestamp("org_mode_recorded_at", { withTimezone: true }),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     check("installation_settings_single_row", sql`${t.id}`),

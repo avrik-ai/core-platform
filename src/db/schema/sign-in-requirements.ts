@@ -7,7 +7,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-import { corePlatform, id, maxLengthCheck } from "./columns";
+import { corePlatform, id, maxLengthCheck, seal } from "./columns";
 import { orgs, users } from "./identity";
 
 const DOMAIN_PATTERN = "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$";
@@ -26,6 +26,8 @@ export const signInRequirements = corePlatform.table(
     /** Null when set by the migration or an operator. */
     setBy: uuid("set_by").references(() => users.id, { onDelete: "set null" }),
     setAt: timestamp("set_at", { withTimezone: true }).notNull().defaultNow(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     maxLengthCheck("sign_in_requirements_domain_length", t.domain, 253, 4),

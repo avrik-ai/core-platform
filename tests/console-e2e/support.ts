@@ -7,6 +7,7 @@ import { v5 } from "uuid";
 
 import { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE } from "../../examples/console/fixtures";
 import { datedClaims, type LicenseClaims, signerFromJwk } from "../support/license-signer";
+import { isWrite, runSealedSql } from "../support/run-sealed-sql";
 import { readFileSync } from "node:fs";
 
 /** Each test is its own source, so Better Auth's per-source sign-in limits don't carry over between tests. */
@@ -60,6 +61,8 @@ export async function axe(page: Page) {
 
 /** A query against the test database, for setup the UI doesn't offer (entitlements, verified domains). */
 export async function sql<T = Record<string, unknown>>(text: string, values: unknown[] = []): Promise<T[]> {
+  // Writes are sealed as the console's own are (docs/security.md); a row written by plain SQL wouldn't verify.
+  if (isWrite(text)) return runSealedSql<T>(process.env.CONSOLE_E2E_DATABASE_URL ?? "", text, values);
   const client = new pg.Client({ connectionString: process.env.CONSOLE_E2E_DATABASE_URL });
   await client.connect();
   try {

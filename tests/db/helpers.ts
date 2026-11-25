@@ -5,19 +5,66 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { afterAll, beforeAll, inject } from "vitest";
 
+import { sealTouched, trustedDatabase } from "../../src/server/trust/database";
+import { parseKeyring } from "../../src/server/trust/keys";
+import { createTrustRuntime, type TrustRuntime } from "../../src/server/trust/runtime";
+import { TOUCHED_TABLE_SQL } from "../../src/server/trust/triggers";
+import { TEST_MASTER_KEY } from "../fixtures/trust/test-key";
 import { randomBytes } from "node:crypto";
+
+/** The trust runtime every database test uses, with the fixed test key. */
+export const testTrust: TrustRuntime = createTrustRuntime({
+  keys: { id: "test", load: async () => parseKeyring(TEST_MASTER_KEY, "the test key") },
+});
 
 export type TestDatabase = {
   name: string;
   url: string;
   pool: pg.Pool;
   db: NodePgDatabase & { $client: pg.Pool };
-  /** Runs SQL and returns its rows. */
+  /**
+   * Runs SQL and returns its rows. It runs as the platform does, so the sealed rows it writes are sealed, as if a
+   * platform service had written them. To change data the way an attacker would, use `tamper`.
+   */
   query: <Row extends Record<string, unknown> = Record<string, unknown>>(
     text: string,
     values?: unknown[],
   ) => Promise<Row[]>;
+  /** Runs SQL as someone with database access but not the installation key: nothing it writes is sealed. */
+  tamper: <Row extends Record<string, unknown> = Record<string, unknown>>(
+    text: string,
+    values?: unknown[],
+  ) => Promise<Row[]>;
 };
+
+async function inTransaction<T>(pool: pg.Pool, action: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await action(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Runs SQL in a platform transaction, sealing what it writes. */
+export function sealedQuery(pool: pg.Pool, runtime: TrustRuntime = testTrust) {
+  return async <Row extends Record<string, unknown>>(text: string, values?: unknown[]): Promise<Row[]> => {
+    const keys = await runtime.keys();
+    return inTransaction(pool, async (client) => {
+      await client.query("select set_config('core_platform.trust', 'on', true)");
+      await client.query(TOUCHED_TABLE_SQL);
+      const result = await client.query(text, values);
+      await sealTouched(drizzle(client) as never, keys);
+      return result.rows as Row[];
+    });
+  };
+}
 
 export function adminUrl(): string {
   return inject("adminUrl");
@@ -46,8 +93,13 @@ export function connect(name: string): TestDatabase {
     name,
     url,
     pool,
-    db: drizzle(pool),
-    query: async (text, values) => (await pool.query(text, values)).rows,
+    db: trustedDatabase(drizzle(pool) as never, testTrust) as unknown as TestDatabase["db"],
+    query: sealedQuery(pool),
+    tamper: async (text, values) =>
+      inTransaction(pool, async (client) => {
+        await client.query("select set_config('core_platform.trust_bypass', 'on', true)");
+        return (await client.query(text, values)).rows;
+      }),
   };
 }
 
@@ -130,6 +182,8 @@ export const PLATFORM_TABLES = [
   "sign_in_requirements",
   "team_members",
   "teams",
+  "trust_keys",
+  "trust_meta",
   "users",
   "verifications",
 ] as const;
@@ -140,6 +194,7 @@ export async function objectsOutsideCorePlatform(database: TestDatabase): Promis
     select n.nspname || '.' || c.relname || ' (' || c.relkind::text || ')' as object
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
      where n.nspname not in ('core_platform', 'pg_catalog', 'information_schema', 'pg_toast')
+       and n.nspname not like 'pg_temp_%' and n.nspname not like 'pg_toast_temp_%'
     union all
     select 'schema ' || nspname from pg_namespace
      where nspname not in ('core_platform', 'pg_catalog', 'information_schema', 'pg_toast', 'public')

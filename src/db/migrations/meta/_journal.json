@@ -162,6 +162,13 @@
       "when": 1795045572481,
       "tag": "0022_org-mode",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795579362124,
+      "tag": "0023_trust",
+      "breakpoints": true
     }
   ]
 }
