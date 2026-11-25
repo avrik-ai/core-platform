@@ -109,6 +109,55 @@ export async function loadVerifiedState(
   ) {
     return cached.state;
   }
+  // The statement and the rows are read one query at a time, so a change committed in between reads as a mismatch.
+  // When the statement moved meanwhile, read again: what's still wrong after a few tries is real.
+  let current = state;
+  let read = await readState(db, keys, key, current, options);
+  for (let attempt = 0; attempt < 3 && (read.locked || read.failures.length > 0); attempt++) {
+    const [again] = await db
+      .select({
+        seq: authzVersions.seq,
+        digest: authzVersions.digest,
+        statement: authzVersions.statement,
+        version: authzVersions.version,
+      })
+      .from(authzVersions)
+      .where(eq(authzVersions.key, key));
+    if ((again?.seq ?? 0) === (current?.seq ?? 0) && (again?.statement ?? null) === (current?.statement ?? null)) break;
+    current = again;
+    read = await readState(db, keys, key, current, options);
+  }
+  const { rows, rejected, failures } = read;
+  let { locked } = read;
+  if (locked && !(await isProtected(db))) locked = null;
+
+  if (options.report !== false) {
+    for (const failure of failures) {
+      recordTamper(db, { check: failure.check, table: failure.table, stateKey: key, recordId: failure.recordId });
+    }
+    if (locked && !locked.recordId) recordTamper(db, { check: locked.check, table: null, stateKey: key });
+  }
+  const result = { key, seq: current?.seq ?? 0, locked, rows, rejected, failures };
+  if (reusable && !locked) {
+    let entries = cache.get(db);
+    if (!entries) {
+      entries = new Map();
+      cache.set(db, entries);
+    }
+    entries.set(key, { statement: current?.statement ?? null, version: current?.version ?? 0, state: result });
+    if (entries.size > 500) entries.delete(entries.keys().next().value as string);
+  }
+  return result;
+}
+
+async function readState(
+  db: Queryable,
+  keys: KeyCache,
+  key: string,
+  state: { seq: number; digest: string | null; statement: string | null } | undefined,
+  options: { tables?: SealedTable[] },
+) {
+  const seq = state?.seq ?? 0;
   const keyVersion = statementVersion(state?.statement) ?? keys.current.version;
   const rows = new Map<string, Row[]>();
   const rejected = new Map<string, Row[]>();
@@ -156,25 +205,7 @@ export async function loadVerifiedState(
     }
   }
   locked ??= restrictingFailure;
-  if (locked && !(await isProtected(db))) locked = null;
-
-  if (options.report !== false) {
-    for (const failure of failures) {
-      recordTamper(db, { check: failure.check, table: failure.table, stateKey: key, recordId: failure.recordId });
-    }
-    if (locked && !locked.recordId) recordTamper(db, { check: locked.check, table: null, stateKey: key });
-  }
-  const result = { key, seq, locked, rows, rejected, failures };
-  if (reusable && !locked) {
-    let entries = cache.get(db);
-    if (!entries) {
-      entries = new Map();
-      cache.set(db, entries);
-    }
-    entries.set(key, { statement: state?.statement ?? null, version, state: result });
-    if (entries.size > 500) entries.delete(entries.keys().next().value as string);
-  }
-  return result;
+  return { rows, rejected, failures, locked };
 }
 
 /** The rows of one table in a verified state. */
