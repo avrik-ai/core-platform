@@ -26,7 +26,9 @@ describe("core-platform trust", () => {
       databaseUrl: "postgres://x",
     });
     expect(parseTrustArgs(["trust", "status"], {})).toEqual({ error: "Set DATABASE_URL or pass --database-url" });
-    expect(parseTrustArgs(["trust", "rotate"], {})).toMatchObject({ error: expect.stringMatching(/Unknown command/) });
+    expect(parseTrustArgs(["trust", "frobnicate"], {})).toMatchObject({
+      error: expect.stringMatching(/Unknown command/),
+    });
   });
 
   it("creates a key file only its owner can read, never replaces one, and shows the recovery copy", async () => {

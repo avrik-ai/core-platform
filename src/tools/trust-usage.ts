@@ -7,6 +7,7 @@ export const TRUST_USAGE = [
   "core-platform trust init [--out <file>]",
   "core-platform trust status",
   "core-platform trust upgrade [--accept-changes]",
+  "core-platform trust rotate",
   "core-platform trust public",
   "core-platform trust verify [<state key>]",
   "core-platform trust repair <state key> --by <name> --accept|--remove [--yes]",

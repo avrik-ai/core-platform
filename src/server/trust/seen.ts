@@ -39,10 +39,13 @@ export class SeenFile {
     this.path = join(directory, "seen.json");
   }
 
-  #mac(keys: KeyCache, counters: Counters): string {
-    return createHmac("sha256", keys.purpose("local", keys.current.version) as Buffer)
+  #mac(keys: KeyCache, counters: Counters, version = keys.current.version): string {
+    const key = keys.purpose("local", version);
+    if (!key) return "";
+    const mac = createHmac("sha256", key)
       .update(canonicalJson(["core-platform/seen/v1", counters]))
       .digest("base64url");
+    return `${version}.${mac}`;
   }
 
   #stamp = -1;
@@ -50,9 +53,11 @@ export class SeenFile {
   #read(keys: KeyCache): Counters | null {
     try {
       const parsed = JSON.parse(readFileSync(this.path, "utf8")) as { counters?: Counters; mac?: string };
-      const expected = Buffer.from(this.#mac(keys, parsed.counters ?? {}));
+      // Written under whichever key version was current then: after a rotation, still the old one.
       const actual = Buffer.from(String(parsed.mac ?? ""));
-      if (expected.length === actual.length && timingSafeEqual(expected, actual)) return parsed.counters ?? {};
+      const expected = Buffer.from(this.#mac(keys, parsed.counters ?? {}, Number(String(parsed.mac).split(".")[0])));
+      if (expected.length > 0 && expected.length === actual.length && timingSafeEqual(expected, actual))
+        return parsed.counters ?? {};
       console.warn(`[core-platform] trust: ${this.path} doesn't verify, so it's ignored.`);
     } catch {
       console.warn(`[core-platform] trust: ${this.path} can't be read, so it's ignored.`);

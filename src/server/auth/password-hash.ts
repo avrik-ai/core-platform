@@ -63,11 +63,15 @@ export async function upgradePassword(db: CorePlatformDatabase, userId: string, 
     .select({ id: accounts.id, password: accounts.password })
     .from(accounts)
     .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")));
-  if (!account?.password || isKeyedPassword(account.password)) return;
+  if (!account?.password) return;
+  // A password from before protection is keyed now; one keyed with an older key version moves to the current one.
+  const current = (await keysOf(db)).current.version;
+  const version = Number(KEYED_PASSWORD.exec(account.password)?.[1] ?? 0);
+  if (version === current) return;
   await db
     .update(accounts)
     .set({ password: await hashKeyedPassword(db, password) })
-    .where(and(eq(accounts.id, account.id), notKeyed));
+    .where(and(eq(accounts.id, account.id), eq(accounts.password, account.password)));
 }
 
 export { isKeyedPassword, legacyPasswordCount };
