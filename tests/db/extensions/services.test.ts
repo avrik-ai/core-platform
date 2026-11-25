@@ -73,7 +73,7 @@ describe("extension services", () => {
   it("calls connect once, with every handle", () => {
     expect(probeServices).toHaveLength(1);
     expect(Object.keys(services).sort()).toEqual(
-      ["audit", "auth", "authz", "db", "memberships", "provisioning", "requirements", "secrets"].sort(),
+      ["audit", "auth", "authz", "db", "memberships", "provisioning", "requirements", "secrets", "trust"].sort(),
     );
     expect(services.authz).toBe(setup.cp.authz);
   });

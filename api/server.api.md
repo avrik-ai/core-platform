@@ -12,6 +12,7 @@ import type { NextResponse } from 'next/server';
 import { NodePgClient } from 'drizzle-orm/node-postgres';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { PgColumn } from 'drizzle-orm/pg-core';
+import { PgTable } from 'drizzle-orm/pg-core';
 import { PgTableWithColumns } from 'drizzle-orm/pg-core';
 import type { ReactNode } from 'react';
 import type { Viewport } from 'next';
@@ -1082,6 +1083,7 @@ export type Extension = Readonly<Required<Pick<ExtensionDeclaration, "id" | "ver
     routes: AuthParts["apiRoutes"];
     authSchema: Record<string, unknown>;
     connect: ((services: ExtensionServices) => void) | null;
+    sealedTables: SealedTableDefinition[];
 }>;
 
 // @public
@@ -1149,6 +1151,7 @@ export type ExtensionDeclaration = {
     routes?: AuthParts["apiRoutes"];
     authSchema?: Record<string, unknown>;
     connect?: (services: ExtensionServices) => void;
+    sealedTables?: SealedTableDefinition[];
 };
 
 // @public (undocumented)
@@ -1176,6 +1179,9 @@ export class ExtensionServiceError extends Error {
 
 // @public
 export type ExtensionServices = {
+    trust: {
+        verifies(table: unknown, row: Record<string, unknown> | null | undefined): Promise<boolean>;
+    };
     db: CorePlatformDatabase;
     authz: CorePlatformAuthz | null;
     auth: {
@@ -2683,6 +2689,7 @@ export function verifyLicense(key: string, options: {
 // types/server/console/create-console.d.ts:38:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:83:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
 // types/server/extensions/certificate.d.ts:20:5 - (ae-forgotten-export) The symbol "ExtensionNamespace" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:303:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)

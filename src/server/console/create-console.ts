@@ -53,6 +53,7 @@ import {
   type LicensingOptions,
 } from "../license/create-licensing";
 import { trustedDatabase } from "../trust/database";
+import { registerSealedTables } from "../trust/registry";
 import { createTrustRuntime, type TrustOptions } from "../trust/runtime";
 import { brandEmailOptions, moduleAccents } from "./brand";
 import { probeFor } from "./gates";
@@ -180,6 +181,8 @@ export function createConsole(options: ConsoleOptions): Console {
   const trust = createTrustRuntime(options.trust);
   const database = trustedDatabase(options.database, trust);
   const extensions = options.extensions ?? [];
+  // Extensions' own access records are sealed like the platform's (docs/security.md).
+  registerSealedTables(extensions.flatMap((extension) => extension.sealedTables));
   checkExtensions(extensions, {
     moduleIds: options.modules.map((module) => module.id),
     platformAdminPaths: platformAdminPaths(),

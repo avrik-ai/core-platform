@@ -148,5 +148,6 @@ export function defineExtension(declaration: ExtensionDeclaration): Extension {
     routes,
     authSchema: declaration.authSchema ?? {},
     connect: declaration.connect ?? null,
+    sealedTables: declaration.sealedTables ?? [],
   });
 }

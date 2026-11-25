@@ -17,6 +17,7 @@ import type { ActionDeclaration } from "../authz/declarations";
 import type { DefinedResourceType } from "../authz/schema";
 import type { ModuleAdminPageProps, ModulePageProps } from "../console/types";
 import type { ProvisioningApi } from "../directory/provisioning";
+import type { SealedTableDefinition } from "../trust/registry";
 import type { ExtensionCertificate } from "./certificate";
 
 /** What an action is for, which decides what still works without a license (FR-026, research R10). */
@@ -165,6 +166,11 @@ export type ExtensionActor = Access | { system: string };
  * extensions'.
  */
 export type ExtensionServices = {
+  /**
+   * Checks a full row of a sealed table, the extension's own or the platform's, before the extension relies on it
+   * (docs/security.md). A row that doesn't verify raises a tamper alert. The extension never sees key material.
+   */
+  trust: { verifies(table: unknown, row: Record<string, unknown> | null | undefined): Promise<boolean> };
   /** The console's database. Extensions write only their own schema; core-platform's data changes through these services. */
   db: CorePlatformDatabase;
   /** For `authorizeRequest` in routes. Null in one-off commands, which have no console. */
@@ -238,6 +244,12 @@ export type ExtensionDeclaration = {
   authSchema?: Record<string, unknown>;
   /** Called once, when the console (or `extensionServices`) is built, before any request. */
   connect?: (services: ExtensionServices) => void;
+  /**
+   * The extension's own tables whose rows grant, shape or restrict access, sealed like the platform's
+   * (docs/security.md). Each needs a `seal` text column and the triggers `trustTriggersSql` writes, in the extension's
+   * own migrations.
+   */
+  sealedTables?: SealedTableDefinition[];
 };
 
 /** A checked extension, as `defineExtension` returns it. */
@@ -255,5 +267,6 @@ export type Extension = Readonly<
     routes: AuthParts["apiRoutes"];
     authSchema: Record<string, unknown>;
     connect: ((services: ExtensionServices) => void) | null;
+    sealedTables: SealedTableDefinition[];
   }
 >;

@@ -8,6 +8,7 @@ import type { ComponentType } from 'react';
 import type { createAuthMiddleware } from 'better-auth/api';
 import { NodePgClient } from 'drizzle-orm/node-postgres';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { PgTable } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 import type { ZodType } from 'zod';
 
@@ -29,6 +30,7 @@ export type Extension = Readonly<Required<Pick<ExtensionDeclaration, "id" | "ver
     routes: AuthParts["apiRoutes"];
     authSchema: Record<string, unknown>;
     connect: ((services: ExtensionServices) => void) | null;
+    sealedTables: SealedTableDefinition[];
 }>;
 
 // Warning: (ae-forgotten-export) The symbol "ActionDeclaration" needs to be exported by the entry point index.d.ts
@@ -80,6 +82,7 @@ export type ExtensionDeclaration = {
     routes?: AuthParts["apiRoutes"];
     authSchema?: Record<string, unknown>;
     connect?: (services: ExtensionServices) => void;
+    sealedTables?: SealedTableDefinition[];
 };
 
 // @public (undocumented)
@@ -100,6 +103,9 @@ export class ExtensionServiceError extends Error {
 
 // @public
 export type ExtensionServices = {
+    trust: {
+        verifies(table: unknown, row: Record<string, unknown> | null | undefined): Promise<boolean>;
+    };
     db: CorePlatformDatabase;
     authz: CorePlatformAuthz | null;
     auth: {
@@ -180,6 +186,20 @@ export class ProvisioningError extends Error {
     readonly code: "invalid" | "not-found";
 }
 
+// @public (undocumented)
+export type SealedTableDefinition = {
+    table: PgTable;
+    excluded: Record<string, string>;
+    scope: SealScope;
+    restricts: boolean;
+};
+
+// @public
+export function sealedTableTriggersSql(definitions: readonly SealedTableDefinition[]): string;
+
+// @public
+export type SealScope = "org" | "org-self" | "org-or-builtins" | "org-or-install" | "org-or-cred" | "install" | "cred-user" | "cred-owner" | "none";
+
 // @public
 export class SecretUnreadableError extends Error {
     constructor();
@@ -188,16 +208,16 @@ export class SecretUnreadableError extends Error {
 // Warnings were encountered during analysis:
 //
 // types/server/extensions/certificate.d.ts:20:5 - (ae-forgotten-export) The symbol "ExtensionNamespace" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:24:5 - (ae-forgotten-export) The symbol "ActionUse" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:186:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:188:5 - (ae-forgotten-export) The symbol "CorePlatformAuthz" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:199:9 - (ae-forgotten-export) The symbol "SignInRequirement" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:280:9 - (ae-forgotten-export) The symbol "SignInProvider" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:282:5 - (ae-forgotten-export) The symbol "ProvisioningContribution" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:283:5 - (ae-forgotten-export) The symbol "RuleKind" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:284:5 - (ae-forgotten-export) The symbol "ExtensionAdminItem" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:285:5 - (ae-forgotten-export) The symbol "ExtensionDashboard" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:286:5 - (ae-forgotten-export) The symbol "AuthParts" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:25:5 - (ae-forgotten-export) The symbol "ActionUse" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:194:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:196:5 - (ae-forgotten-export) The symbol "CorePlatformAuthz" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:207:9 - (ae-forgotten-export) The symbol "SignInRequirement" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:294:9 - (ae-forgotten-export) The symbol "SignInProvider" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:296:5 - (ae-forgotten-export) The symbol "ProvisioningContribution" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:297:5 - (ae-forgotten-export) The symbol "RuleKind" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:298:5 - (ae-forgotten-export) The symbol "ExtensionAdminItem" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:299:5 - (ae-forgotten-export) The symbol "ExtensionDashboard" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:300:5 - (ae-forgotten-export) The symbol "AuthParts" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
