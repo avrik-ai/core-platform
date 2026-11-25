@@ -25,6 +25,7 @@ import {
   nameCheck,
   oneOfCheck,
   removedAt,
+  seal,
   updatedAt,
 } from "./columns";
 import {
@@ -54,6 +55,8 @@ export const serviceAccounts = corePlatform.table(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     nameCheck("service_accounts_name_valid", t.name),
@@ -88,6 +91,8 @@ export const permissionSets = corePlatform.table(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     oneOfCheck("permission_sets_kind_allowed", t.kind, PERMISSION_SET_KINDS),
@@ -129,6 +134,8 @@ export const permissionSetVersions = corePlatform.table(
     authorId: uuid("author_id"),
     authorLabel: text("author_label"),
     createdAt: createdAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     foreignKey({
@@ -172,6 +179,8 @@ export const policies = corePlatform.table(
     systemKey: text("system_key", { enum: SYSTEM_POLICY_KEYS }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     oneOfCheck("policies_kind_allowed", t.kind, POLICY_KINDS),
@@ -209,6 +218,8 @@ export const roles = corePlatform.table(
     builtinKey: text("builtin_key"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     nameCheck("roles_name_valid", t.name, 100),
@@ -241,6 +252,8 @@ export const roleAssignments = corePlatform.table(
     /** NULL means the whole org. */
     appId: uuid("app_id"),
     createdAt: createdAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     oneOfCheck("role_assignments_principal_type_allowed", t.principalType, PRINCIPAL_TYPES),
@@ -319,6 +332,8 @@ export const apiKeys = corePlatform.table(
     createdByLabel: text("created_by_label"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     nameCheck("api_keys_name_valid", t.name),

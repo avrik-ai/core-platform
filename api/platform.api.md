@@ -673,6 +673,13 @@ export function StageBadge(input: {
 }): JSX.Element;
 
 // @public (undocumented)
+export function TamperNotice(props: {
+    count: number;
+    latestAt: string;
+    auditHref: string;
+}): JSX.Element;
+
+// @public (undocumented)
 export function TeamsScreen(props?: DirectoryScreenProps): JSX.Element;
 
 // @public (undocumented)

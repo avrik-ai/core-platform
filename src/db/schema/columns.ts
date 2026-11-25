@@ -3,7 +3,7 @@
  * "Shared conventions"). Column names are always explicit snake_case (research R4).
  */
 import { type SQL, sql } from "drizzle-orm";
-import { check, type PgColumn, pgSchema, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, type PgColumn, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import { newId } from "../ids";
 import { CORE_PLATFORM_SCHEMA } from "./constants";
@@ -54,3 +54,6 @@ export function oneOfCheck(name: string, column: PgColumn, values: readonly stri
 export function jsonTypeCheck(name: string, column: PgColumn, type: "array" | "object") {
   return check(name, sql`jsonb_typeof(${column}) = ${literal(type)}`);
 }
+
+/** A sealed record's seal: a keyed hash over its fields, written only by the platform (src/server/trust/seal.ts). */
+export const seal = () => text("seal");

@@ -52,6 +52,8 @@ import {
   createCorePlatformLicensing,
   type LicensingOptions,
 } from "../license/create-licensing";
+import { trustedDatabase } from "../trust/database";
+import { createTrustRuntime, type TrustOptions } from "../trust/runtime";
 import { brandEmailOptions, moduleAccents } from "./brand";
 import { probeFor } from "./gates";
 import { type ConsoleInternals, registerConsole } from "./internals";
@@ -91,6 +93,11 @@ export type ConsoleOptions = {
   licensing?: LicensingOptions;
   /** Feature 012: extensions from defineExtension, composed when the console is built. */
   extensions?: readonly Extension[];
+  /**
+   * Where the installation key comes from (docs/security.md). Defaults to `CORE_PLATFORM_MASTER_KEY` or
+   * `CORE_PLATFORM_MASTER_KEY_FILE`.
+   */
+  trust?: TrustOptions;
 };
 
 type PathParams = Promise<{ path?: string[] }>;
@@ -170,6 +177,8 @@ export function createConsole(options: ConsoleOptions): Console {
     module.license ? { ...module.authorization, license: module.license } : module.authorization,
   );
 
+  const trust = createTrustRuntime(options.trust);
+  const database = trustedDatabase(options.database, trust);
   const extensions = options.extensions ?? [];
   checkExtensions(extensions, {
     moduleIds: options.modules.map((module) => module.id),
@@ -180,7 +189,7 @@ export function createConsole(options: ConsoleOptions): Console {
     // A console has no org chooser (feature 013): someone with no current org goes to `/`, which lands them in their
     // last-used org, or "no org yet".
     pages: { chooseOrg: "/" },
-    db: options.database,
+    db: database,
     brand: brandEmailOptions(options.brand, options.auth.baseURL),
     extensions,
   });
@@ -253,14 +262,14 @@ export function createConsole(options: ConsoleOptions): Console {
   // Feature 012: each extension's directory provisioning gets its own provisioning API, and `connect` gets the same
   // API with the extension's other services, once, before any request.
   connectExtensions({
-    db: options.database,
+    db: database,
     authz,
     // Better Auth answers every method with the one handler.
     authHandler: (request) => auth.handler.GET(request),
     secret: options.auth.secret,
     extensions,
     provisioning: (extension) => {
-      const api = createProvisioningApi(options.database, extension);
+      const api = createProvisioningApi(database, extension);
       extension.provisioning?.connect(api);
       return api;
     },
@@ -279,6 +288,7 @@ export function createConsole(options: ConsoleOptions): Console {
     orgMode: directoryInternalsOf(directory).orgMode,
     accents: moduleAccents(options.modules, options.brand),
     baseURL: options.auth.baseURL,
+    trust,
   };
   const api = async (request: Request) => {
     const path = new URL(request.url).pathname;

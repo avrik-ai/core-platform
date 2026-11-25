@@ -253,7 +253,15 @@ describe("directory routes", () => {
     const tokenId = String((created.row as { id: string }).id);
     const rotated = await ok(owner.as("POST", `/me/tokens/${tokenId}/rotate`));
     expect((await ok(owner.as("GET", "/me/tokens"))).items.length).toBe(2);
+    // With the person's session cookie as well, as a browser sends it: a revoked token is still refused.
+    const bearer = (token: string) =>
+      owner
+        .as("GET", "/me/home", { headers: { authorization: `Bearer ${token}` } })
+        .then((response) => response.status);
+    expect(await bearer(String(created.token))).toBe(401);
+    expect(await bearer(String(rotated.token))).toBe(200);
     await ok(owner.as("DELETE", `/me/tokens/${(rotated.row as { id: string }).id}`), 204);
+    expect(await bearer(String(rotated.token))).toBe(401);
     expect((await owner.as("DELETE", `/me/tokens/${tokenId}`)).status).toBe(404);
 
     // Apps, the org, and switching.

@@ -18,6 +18,7 @@ import { jwks } from "../../db/schema/auth";
 import { users } from "../../db/schema/identity";
 import { ERROR_STATUS, type ErrorCode, errorResponse } from "../api/errors";
 import { consumeKeyRate } from "../keys/rate";
+import { verifiedRows } from "../trust/verify";
 import { recordAuthEvent } from "./audit";
 import { bearerKey, resolveKeyIdentity, verifyCredential } from "./credentials";
 import { type RequestIdentity, resolveSessionIdentityWith } from "./identity";
@@ -107,22 +108,32 @@ function forward(environment: AuthEnvironment, path: string) {
   };
 }
 
+/**
+ * The installation's public keys: live ones, and retired ones within the grace period. Only keys whose records verify
+ * (docs/security.md), so a key someone added with SQL is neither trusted nor published.
+ */
+export async function publishedKeySet(environment: AuthEnvironment): Promise<JSONWebKeySet> {
+  const graceStart = new Date(Date.now() - KEY_GRACE_SECONDS * 1000);
+  const rows = await environment.db
+    .select()
+    .from(jwks)
+    .where(or(isNull(jwks.expiresAt), gt(jwks.expiresAt, graceStart)));
+  const kept = await verifiedRows(environment.db, jwks, rows);
+  return { keys: kept.map((row) => ({ ...JSON.parse(row.publicKey), kid: row.id, alg: row.alg ?? "EdDSA" })) };
+}
+
 /** The installation's public keys, read from the database and cached for a minute. */
 function publicKeys(environment: AuthEnvironment) {
   let cached: { at: number; set: ReturnType<typeof createLocalJWKSet>; kids: Set<string> } | undefined;
   return async (kid: string | undefined) => {
     const stale = !cached || Date.now() - cached.at > 60_000 || (kid !== undefined && !cached.kids.has(kid));
     if (stale) {
-      // The same keys the JWKS publishes: live ones, and retired ones within the grace period.
-      const graceStart = new Date(Date.now() - KEY_GRACE_SECONDS * 1000);
-      const rows = await environment.db
-        .select({ id: jwks.id, publicKey: jwks.publicKey, alg: jwks.alg })
-        .from(jwks)
-        .where(or(isNull(jwks.expiresAt), gt(jwks.expiresAt, graceStart)));
-      const set: JSONWebKeySet = {
-        keys: rows.map((row) => ({ ...JSON.parse(row.publicKey), kid: row.id, alg: row.alg ?? "EdDSA" })),
+      const set = await publishedKeySet(environment);
+      cached = {
+        at: Date.now(),
+        set: createLocalJWKSet(set),
+        kids: new Set(set.keys.map((key) => String(key.kid))),
       };
-      cached = { at: Date.now(), set: createLocalJWKSet(set), kids: new Set(rows.map((row) => row.id)) };
     }
     return cached?.set;
   };
@@ -271,11 +282,11 @@ export function tokenParts(environment: AuthEnvironment, parts: AuthParts) {
         auth: "none",
         responses: { 200: jsonWebKeySetSchema },
       },
-      handle: async (request) => {
-        const response = await forward(environment, "/jwks")(request);
-        const cached = new Response(response.body, response);
-        cached.headers.set("cache-control", "public, max-age=300");
-        return cached;
+      handle: async () => {
+        // Built here, not by Better Auth, so only keys whose records verify are published.
+        return Response.json(await publishedKeySet(environment), {
+          headers: { "cache-control": "public, max-age=300" },
+        });
       },
     },
   );

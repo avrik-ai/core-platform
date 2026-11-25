@@ -13,6 +13,7 @@ import { type Access, createAccess } from "../authz/access";
 import { AuditWriteError } from "../authz/audit";
 import type { AuthzRoute } from "../authz/internals";
 import { originAllowed } from "../authz/routes";
+import { acknowledgeTamper } from "../trust/acknowledge";
 import { AuditExportTooLargeError, exportAuditRecords } from "./export";
 import type { AuditInternals } from "./internals";
 import type { AuditFilters } from "./query";
@@ -255,6 +256,20 @@ export function registerRoutes(internals: AuditInternals) {
       responses: { 200: auditRetention },
       errors: ["not_found"],
     }),
+    auditRoute(
+      internals,
+      "POST",
+      "/audit/tamper/acknowledge",
+      async ({ access }) => json(await acknowledgeTamper(access)),
+      {
+        summary: "Acknowledge the org's tamper alerts",
+        description:
+          "Resolves the org's open tamper alerts once every one of its records verifies again (docs/security.md). Needs `platform:org:manage`; refused as `invalid` while any record still fails.",
+        auth: "any",
+        responses: { 200: z.object({ resolved: z.literal(true) }).meta({ id: "TamperAcknowledged" }) },
+        errors: ["not_found", "invalid"],
+      },
+    ),
     auditRoute(
       internals,
       "GET",

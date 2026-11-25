@@ -1,0 +1,333 @@
+/**
+ * Every table whose rows grant, shape or restrict access, and how each is sealed. A row's seal covers every column
+ * except the ones listed in `excluded`, each with the reason it doesn't decide access. tests/unit/trust/registry.test.ts
+ * fails when a column is in neither list, so a new column can't be forgotten, and when the migration's triggers no
+ * longer match this file.
+ *
+ * Each sealed row belongs to a state key, whose signed statement covers every row under it (state.ts):
+ *
+ * - `org:<org id>`: the org's own rows.
+ * - `builtins`: the built-in roles, permission sets, versions and policies, which have no org.
+ * - `cred:<2 hex>`: users and their sign-in account links, grouped by the last two hex digits of the user id.
+ * - `install`: installation-wide rows.
+ *
+ * A key of null means the row is sealed but not counted in any statement: it's checked on its own when it's read.
+ */
+import "server-only";
+
+import { and, eq, getTableColumns, getTableName, isNull, type SQL, sql } from "drizzle-orm";
+import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
+
+import {
+  apiKeys,
+  permissionSets,
+  permissionSetVersions,
+  policies,
+  roleAssignments,
+  roles,
+  serviceAccounts,
+} from "../../db/schema/access";
+import { apps, cloudAccounts, entitlements } from "../../db/schema/apps";
+import { accounts, jwks, sessions, verifications } from "../../db/schema/auth";
+import { authzVersions, backendCredentials, rolePermissionSets } from "../../db/schema/authz";
+import { cloudAccountApps, cloudConnections } from "../../db/schema/cloud";
+import { invitations } from "../../db/schema/directory";
+import { orgMembers, orgs, users } from "../../db/schema/identity";
+import { installationSettings } from "../../db/schema/keys";
+import { installation, licenses, moduleSeats } from "../../db/schema/license";
+import { signInRequirements } from "../../db/schema/sign-in-requirements";
+import { teamMembers, teams } from "../../db/schema/teams";
+
+type Row = Record<string, unknown>;
+
+/**
+ * Which state key a row belongs to:
+ *
+ * - `org`: `org:<orgId>`. `org-self`: the org row itself.
+ * - `org-or-builtins` / `org-or-install`: `org:<orgId>`, or `builtins` / `install` when the row has no org.
+ * - `org-or-cred`: `org:<orgId>`, or the owner's credential group when the row has no org (personal tokens).
+ * - `install`: `install`. `cred-user` / `cred-owner`: the credential group of the row's id / its `userId`.
+ * - `none`: checked on its own when read, and in no statement.
+ */
+export type SealScope =
+  | "org"
+  | "org-self"
+  | "org-or-builtins"
+  | "org-or-install"
+  | "org-or-cred"
+  | "install"
+  | "cred-user"
+  | "cred-owner"
+  | "none";
+
+export type SealedTableDefinition = {
+  table: PgTable;
+  /** Columns the seal leaves out, by property name, each with why it doesn't decide access. */
+  excluded: Record<string, string>;
+  scope: SealScope;
+  /**
+   * True when a row of this table can take access away, so one that fails its check locks its state key instead of
+   * being left out. Left out, a Deny rule or sign-in requirement would grant more than the verified data does.
+   */
+  restricts: boolean;
+};
+
+export type SealedTable = SealedTableDefinition & {
+  name: string;
+  /** Property names of the primary key, in order. */
+  primaryKey: string[];
+  /** Property names the seal covers, in column order. */
+  sealed: string[];
+  /** Property name → column, for every column. */
+  columns: Record<string, PgColumn>;
+  /** Column name → property name. */
+  byColumnName: Record<string, string>;
+};
+
+const UPDATED = "changes on every update and decides nothing";
+const LAST_USED = "records use for display; decides nothing";
+
+/** The two hex digits that group a user's identity records. */
+export const credentialGroup = (userId: string) => `cred:${userId.slice(-2).toLowerCase()}`;
+
+const DEFINITIONS: SealedTableDefinition[] = [
+  // Authorization
+  {
+    table: roles,
+    excluded: { updatedAt: UPDATED, description: "shown to admins only" },
+    scope: "org-or-builtins",
+    restricts: false,
+  },
+  {
+    table: permissionSets,
+    excluded: { updatedAt: UPDATED, description: "shown to admins only" },
+    scope: "org-or-builtins",
+    restricts: true,
+  },
+  { table: permissionSetVersions, excluded: {}, scope: "org-or-builtins", restricts: true },
+  { table: rolePermissionSets, excluded: {}, scope: "org-or-builtins", restricts: false },
+  {
+    table: policies,
+    excluded: { updatedAt: UPDATED, description: "shown to admins only" },
+    scope: "org-or-builtins",
+    restricts: true,
+  },
+  { table: roleAssignments, excluded: {}, scope: "org", restricts: false },
+  {
+    table: serviceAccounts,
+    excluded: { updatedAt: UPDATED, description: "shown to admins only" },
+    scope: "org",
+    restricts: false,
+  },
+  {
+    table: apiKeys,
+    excluded: {
+      updatedAt: UPDATED,
+      lastUsedAt: LAST_USED,
+      expiryWarnedAt: "records that an expiry email was sent",
+      expiryWarningClaimedAt: "lets one process send the expiry email",
+    },
+    scope: "org-or-cred",
+    restricts: false,
+  },
+  // The directory
+  {
+    table: orgs,
+    excluded: { updatedAt: UPDATED, logoImageId: "a picture; decides nothing" },
+    scope: "org-self",
+    restricts: true,
+  },
+  {
+    table: orgMembers,
+    excluded: { updatedAt: UPDATED, lastUsedAt: LAST_USED, lastAppId: "where the person lands; checked when used" },
+    scope: "org",
+    restricts: false,
+  },
+  {
+    table: teams,
+    excluded: { updatedAt: UPDATED, description: "shown to admins only" },
+    scope: "org",
+    restricts: false,
+  },
+  { table: teamMembers, excluded: {}, scope: "org", restricts: false },
+  {
+    table: apps,
+    excluded: { updatedAt: UPDATED, description: "shown to people only" },
+    scope: "org",
+    restricts: false,
+  },
+  {
+    table: invitations,
+    excluded: {
+      updatedAt: UPDATED,
+      emailSentAt: "records delivery",
+      emailFailedAt: "records delivery",
+      expiryRecordedAt: "records that the expiry was audited",
+    },
+    scope: "org",
+    restricts: false,
+  },
+  { table: signInRequirements, excluded: {}, scope: "org", restricts: true },
+  // Licensing
+  { table: entitlements, excluded: { updatedAt: UPDATED }, scope: "org-or-install", restricts: false },
+  { table: licenses, excluded: { updatedAt: UPDATED }, scope: "org-or-install", restricts: false },
+  { table: moduleSeats, excluded: {}, scope: "org", restricts: false },
+  { table: installation, excluded: {}, scope: "install", restricts: true },
+  { table: installationSettings, excluded: { updatedAt: UPDATED }, scope: "install", restricts: true },
+  // Cloud accounts
+  {
+    table: cloudAccounts,
+    excluded: {
+      updatedAt: UPDATED,
+      statusReason: "explains a health check",
+      failingSince: "records a health check",
+      lastCheckedAt: "records a health check",
+      lastCheckId: "records a health check",
+      lastUsedAt: LAST_USED,
+      failureEmailedAt: "records delivery",
+      recoveryEmailedAt: "records delivery",
+    },
+    scope: "org",
+    restricts: false,
+  },
+  { table: cloudAccountApps, excluded: {}, scope: "org", restricts: false },
+  {
+    table: cloudConnections,
+    excluded: { updatedAt: UPDATED, lastError: "explains a failed attempt" },
+    scope: "org",
+    restricts: false,
+  },
+  // Identity
+  { table: users, excluded: { updatedAt: UPDATED }, scope: "cred-user", restricts: false },
+  { table: accounts, excluded: { updatedAt: UPDATED }, scope: "cred-owner", restricts: false },
+  // A used or expired verification can only be put back by someone who also has the link that was emailed.
+  { table: verifications, excluded: { updatedAt: UPDATED }, scope: "none", restricts: false },
+  { table: jwks, excluded: {}, scope: "install", restricts: false },
+  // A session works only with its cookie, signed with the auth secret; the seal stops its row naming someone else.
+  {
+    table: sessions,
+    excluded: {
+      updatedAt: UPDATED,
+      ipAddress: "shown to the person; decides nothing",
+      userAgent: "shown to the person; decides nothing",
+    },
+    scope: "none",
+    restricts: false,
+  },
+  { table: backendCredentials, excluded: { lastUsedAt: LAST_USED }, scope: "install", restricts: false },
+];
+
+function describe(definition: SealedTableDefinition): SealedTable {
+  const columns = getTableColumns(definition.table) as Record<string, PgColumn>;
+  const config = getTableConfig(definition.table);
+  const byColumnName: Record<string, string> = {};
+  for (const [property, column] of Object.entries(columns)) byColumnName[column.name] = property;
+  const primaryKey = config.primaryKeys.length
+    ? (config.primaryKeys[0]?.columns ?? []).map((column) => byColumnName[column.name] as string)
+    : Object.entries(columns)
+        .filter(([, column]) => column.primary)
+        .map(([property]) => property);
+  const sealed = Object.keys(columns).filter((property) => property !== "seal" && !(property in definition.excluded));
+  return { ...definition, name: getTableName(definition.table), primaryKey, sealed, columns, byColumnName };
+}
+
+export const SEALED_TABLES: SealedTable[] = DEFINITIONS.map(describe);
+const BY_NAME = new Map(SEALED_TABLES.map((table) => [table.name, table]));
+const BY_TABLE = new Map(SEALED_TABLES.map((table) => [table.table, table]));
+
+export function sealedTableNamed(name: string): SealedTable | undefined {
+  return BY_NAME.get(name);
+}
+
+export function sealedTableFor(table: unknown): SealedTable | undefined {
+  return BY_TABLE.get(table as PgTable);
+}
+
+/** The state key a row belongs to, or null for a row checked on its own. */
+export function stateKeyOf(table: SealedTable, row: Row): string | null {
+  const org = row.orgId as string | null | undefined;
+  switch (table.scope) {
+    case "org":
+      return org ? `org:${org}` : null;
+    case "org-self":
+      return `org:${row.id as string}`;
+    case "org-or-builtins":
+      return org ? `org:${org}` : "builtins";
+    case "org-or-install":
+      return org ? `org:${org}` : "install";
+    case "org-or-cred":
+      return org ? `org:${org}` : credentialGroup(row.userId as string);
+    case "install":
+      return "install";
+    case "cred-user":
+      return credentialGroup(row.id as string);
+    case "cred-owner":
+      return credentialGroup(row.userId as string);
+    case "none":
+      return null;
+  }
+}
+
+/** The condition that selects a table's rows under a state key, or null when none of its rows can be under it. */
+export function keyCondition(table: SealedTable, key: string): SQL | null {
+  const column = (property: string) => table.columns[property] as PgColumn;
+  const [kind, value] = key.includes(":")
+    ? [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)]
+    : [key, ""];
+  const groupOf = (property: string) => sql`right(${column(property)}::text, 2) = ${value}`;
+  switch (table.scope) {
+    case "org":
+      return kind === "org" ? eq(column("orgId"), value) : null;
+    case "org-self":
+      return kind === "org" ? eq(column("id"), value) : null;
+    case "org-or-builtins":
+      return kind === "org" ? eq(column("orgId"), value) : kind === "builtins" ? isNull(column("orgId")) : null;
+    case "org-or-install":
+      return kind === "org" ? eq(column("orgId"), value) : kind === "install" ? isNull(column("orgId")) : null;
+    case "org-or-cred":
+      return kind === "org"
+        ? eq(column("orgId"), value)
+        : kind === "cred"
+          ? (and(isNull(column("orgId")), groupOf("userId")) ?? null)
+          : null;
+    case "install":
+      return kind === "install" ? sql`true` : null;
+    case "cred-user":
+      return kind === "cred" ? groupOf("id") : null;
+    case "cred-owner":
+      return kind === "cred" ? groupOf("userId") : null;
+    case "none":
+      return null;
+  }
+}
+
+/** Converts a `to_jsonb` row (column names) into property names. */
+export function rowFromColumns(table: SealedTable, json: Record<string, unknown>): Row {
+  const row: Row = {};
+  for (const [name, value] of Object.entries(json)) {
+    const property = table.byColumnName[name];
+    if (property) row[property] = value;
+  }
+  return row;
+}
+
+/** The primary key's values, in order. */
+export function primaryKeyOf(table: SealedTable, row: Row): unknown[] {
+  return table.primaryKey.map((property) => row[property]);
+}
+
+/** Tables that aren't sealed, so the registry test can tell a forgotten table from a deliberate one. */
+export const UNSEALED_TABLES: Record<string, string> = {
+  audit_log: "protected by its own chain (audit/segments.ts)",
+  authz_versions: "holds the signed statements themselves",
+  rate_limits: "counters; resetting one only lifts a limit",
+  sign_in_failures: "counters; resetting one only lifts a limit",
+  api_key_rate: "counters; resetting one only lifts a limit",
+  api_key_refusals: "counters for display",
+  license_notices: "records that an email was sent",
+  images: "pictures; decide nothing",
+  module_registry: "records what modules declared; the declarations come from code",
+  cloud_account_checks: "the history of health checks",
+};
+
+export { authzVersions };

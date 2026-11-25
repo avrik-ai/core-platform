@@ -8,6 +8,7 @@ import type { CorePlatformAuthz } from "../authz/create-authz";
 import type { ModuleAuthorization } from "../authz/declarations";
 import type { CorePlatformDirectory } from "../directory/create-directory";
 import type { OrgMode } from "../directory/org-mode";
+import type { TrustRuntime } from "../trust/runtime";
 import type { RouteTable } from "./routes";
 import type { LandingPageProps } from "./types";
 
@@ -27,6 +28,8 @@ export type ConsoleInternals = {
   /** Each module's nav accent after the contrast check (research R13), or undefined for the console's own. */
   accents: Record<string, string | undefined>;
   baseURL: string;
+  /** The console's key provider and keyring (src/server/trust). */
+  trust: TrustRuntime;
 };
 
 const registry = new WeakMap<object, ConsoleInternals>();

@@ -12,6 +12,7 @@ import { installation, licenseNotices, licenses, moduleSeats } from "./license";
 import { moduleRegistry } from "./modules";
 import { signInRequirements } from "./sign-in-requirements";
 import { teamMembers, teams } from "./teams";
+import { trustKeys, trustMeta } from "./trust";
 
 export { corePlatform } from "./columns";
 export {
@@ -52,6 +53,8 @@ export {
   signInRequirements,
   teamMembers,
   teams,
+  trustKeys,
+  trustMeta,
   users,
   verifications,
 };

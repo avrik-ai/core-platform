@@ -2,7 +2,7 @@
 import { sql } from "drizzle-orm";
 import { check, foreignKey, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import { corePlatform, createdAt, id, maxLengthCheck, nameCheck, removedAt, updatedAt } from "./columns";
+import { corePlatform, createdAt, id, maxLengthCheck, nameCheck, removedAt, seal, updatedAt } from "./columns";
 import { orgMembers, orgs } from "./identity";
 
 export const teams = corePlatform.table(
@@ -19,6 +19,8 @@ export const teams = corePlatform.table(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     removedAt: removedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     nameCheck("teams_name_valid", t.name),
@@ -37,6 +39,8 @@ export const teamMembers = corePlatform.table(
     orgId: uuid("org_id").notNull(),
     userId: uuid("user_id").notNull(),
     createdAt: createdAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     foreignKey({

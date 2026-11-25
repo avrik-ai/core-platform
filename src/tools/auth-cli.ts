@@ -19,6 +19,7 @@ import {
   revokePersonalToken,
 } from "../server/auth/admin";
 import { liftRequirement, listRequirements } from "../server/auth/requirements";
+import { trustedDatabase } from "../server/trust/database";
 import { AUTH_USAGE } from "./auth-usage";
 import { EXIT_CODES } from "./db-usage";
 
@@ -241,7 +242,7 @@ async function runSignIn(command: AuthCommand, admin: AdminContext, context: Aut
 
 export async function runAuthCommand(command: AuthCommand, context: AuthCliContext): Promise<number> {
   const pool = context.db ? undefined : new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
-  const db = context.db ?? (drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
+  const db = context.db ?? trustedDatabase(drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
   const admin: AdminContext = {
     db,
     baseURL: (command.baseUrl ?? "").replace(/\/$/, ""),

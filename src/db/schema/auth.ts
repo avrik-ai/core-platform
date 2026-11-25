@@ -6,7 +6,7 @@
 import { bigint, index, integer, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 import { newId } from "../ids";
-import { corePlatform, createdAt, id, updatedAt } from "./columns";
+import { corePlatform, createdAt, id, seal, updatedAt } from "./columns";
 import { orgs, users } from "./identity";
 
 export const sessions = corePlatform.table(
@@ -27,6 +27,8 @@ export const sessions = corePlatform.table(
     ssoProviderId: text("sso_provider_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [index("sessions_user_id_idx").on(t.userId)],
 );
@@ -52,6 +54,8 @@ export const accounts = corePlatform.table(
     password: text("password"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     unique("accounts_provider_account_unique").on(t.providerId, t.accountId),
@@ -72,6 +76,8 @@ export const verifications = corePlatform.table(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [index("verifications_identifier_idx").on(t.identifier)],
 );
@@ -85,6 +91,8 @@ export const jwks = corePlatform.table("jwks", {
   crv: text("crv"),
   createdAt: createdAt(),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
+  /** The record's seal (src/server/trust/seal.ts). */
+  seal: seal(),
 });
 
 /** Better Auth's per-source rate limits, kept in the database so they hold across instances (research R9). */

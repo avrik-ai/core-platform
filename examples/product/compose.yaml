@@ -20,6 +20,10 @@ x-console-image: &console-image
 x-database: &database
   DATABASE_URL: postgres://postgres:postgres@db:5432/product
 
+# Development only: the installation key the seeds and the console share. A fixed, visible pattern, so nobody takes it
+# for a real one; a deployment creates its own with `core-platform trust init` and keeps it out of the repository.
+x-dev-key: &dev-key cpk1.1.BzxxptsQRXqv5BlOg7jtIleMwfYrYJXK_zRpntMIPXI
+
 services:
   db:
     image: postgres:18-alpine
@@ -65,6 +69,7 @@ services:
     environment:
       <<: *database
       CORE_PLATFORM_ALLOW_SEED: "true"
+      CORE_PLATFORM_MASTER_KEY: *dev-key
       NODE_ENV: development
     depends_on:
       product-migrate:
@@ -79,6 +84,7 @@ services:
       CORE_PLATFORM_BASE_URL: http://localhost:${CONSOLE_PORT:-3000}
       CORE_PLATFORM_AUTH_SECRET: example-product-secret-for-development-only
       CORE_PLATFORM_ALLOW_SEED: "true"
+      CORE_PLATFORM_MASTER_KEY: *dev-key
       NODE_ENV: development
     depends_on:
       seed:
@@ -94,8 +100,9 @@ services:
     environment:
       <<: *database
       CORE_PLATFORM_BASE_URL: http://localhost:${CONSOLE_PORT:-3000}
-      # Development only; a real deployment sets its own secret.
+      # Development only; a real deployment sets its own secret and key.
       CORE_PLATFORM_AUTH_SECRET: example-product-secret-for-development-only
+      CORE_PLATFORM_MASTER_KEY: *dev-key
       # Sign-in and invitation links in the console's log, for local use only. A real deployment uses sesMailer().
       CORE_PLATFORM_ALLOW_CONSOLE_MAILER: "1"
     ports:

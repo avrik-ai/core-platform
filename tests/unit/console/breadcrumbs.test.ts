@@ -33,6 +33,7 @@ const shell = (inApp: boolean): ShellData => ({
   canManageLicense: false,
   licenseTerms: {},
   licenseNotices: [],
+  tamper: null,
   crumbs: [],
   title: "",
 });

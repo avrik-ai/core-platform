@@ -8,6 +8,10 @@ import pg from "pg";
 import type { TestProject } from "vitest/node";
 
 import { migrateCorePlatform } from "../../src/db/migrate.ts";
+import { parseKeyring } from "../../src/server/trust/keys.ts";
+import { createTrustRuntime } from "../../src/server/trust/runtime.ts";
+import { upgradeTrust } from "../../src/server/trust/upgrade.ts";
+import { TEST_MASTER_KEY } from "../fixtures/trust/test-key.ts";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -38,6 +42,11 @@ export default async function setup(project: TestProject) {
   const pool = new pg.Pool({ connectionString: templateUrl.toString(), max: 2 });
   try {
     await migrateCorePlatform(drizzle(pool));
+    // Sealed with the test key, as `core-platform trust upgrade` does, so every copy starts protected.
+    const runtime = createTrustRuntime({
+      keys: { id: "test", load: async () => parseKeyring(TEST_MASTER_KEY, "the test key") },
+    });
+    await upgradeTrust(drizzle(pool) as never, runtime);
   } finally {
     await pool.end();
   }

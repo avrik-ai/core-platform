@@ -16,6 +16,7 @@ import { permissionSets, permissionSetVersions, rolePermissionSets } from "../..
 import { orgMembers, users } from "../../db/schema/identity";
 import { teams } from "../../db/schema/teams";
 import { CorePlatformAdminError } from "../auth/admin";
+import { keysOf } from "../trust/verify";
 import { type Access, accessContext, actorOf, decideOne, ensureReady } from "./access";
 import { type AuditActor, recordAdminChange } from "./audit";
 import type { ResourceRef } from "./declarations";
@@ -88,7 +89,9 @@ export async function freshBundle(
   tx: CorePlatformDatabase,
   orgId: string,
 ): Promise<AuthzBundle> {
-  return loadBundle(tx, internals.definition, orgId, await readVersions(tx, orgId));
+  return loadBundle(tx, internals.definition, orgId, await readVersions(tx, orgId), undefined, {
+    keys: await keysOf(internals.db),
+  });
 }
 
 /** The current rules of every permission set a role includes. */

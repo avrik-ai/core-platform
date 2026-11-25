@@ -32,6 +32,7 @@ import { LicenseNotices } from "../../platform/shell/license-notices";
 import { ModuleUnavailableScreen } from "../../platform/shell/module-unavailable-screen";
 import { ReadOnlyNotice } from "../../platform/shell/read-only-notice";
 import { SetupScreen } from "../../platform/shell/setup-screen";
+import { TamperNotice } from "../../platform/shell/tamper-notice";
 import { ThemeToggle } from "../../platform/shell/theme-toggle";
 import {
   BrandProvider,
@@ -250,6 +251,13 @@ async function shellFrame(internals: ConsoleInternals, shell: ShellData, childre
             />
             {shell.licenseNotices.length ? (
               <LicenseNotices notices={shell.licenseNotices} manageHref={licenseHref(shell)} />
+            ) : null}
+            {shell.tamper ? (
+              <TamperNotice
+                count={shell.tamper.count}
+                latestAt={shell.tamper.latestAt}
+                auditHref={`${shell.org.base}/admin/security/audit?action=platform:trust:tamper-detected`}
+              />
             ) : null}
             <div className="min-h-0 min-w-0 flex-1 p-4 md:p-6" data-testid="console-content">
               {children}

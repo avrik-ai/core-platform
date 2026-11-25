@@ -23,6 +23,7 @@ import { listIn, type ReadContext } from "../server/audit/records";
 import { runRetention, setRetention } from "../server/audit/retention";
 import { CorePlatformAdminError } from "../server/auth/admin";
 import { buildDefinition } from "../server/authz/schema";
+import { trustedDatabase } from "../server/trust/database";
 import { EXIT_CODES } from "./db-usage";
 import { createWriteStream } from "node:fs";
 import { Readable } from "node:stream";
@@ -242,7 +243,7 @@ async function run(command: AuditCommand, db: CorePlatformDatabase, context: Aud
 
 export async function runAuditCommand(command: AuditCommand, context: AuditCliContext): Promise<number> {
   const pool = context.db ? undefined : new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
-  const db = context.db ?? (drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
+  const db = context.db ?? trustedDatabase(drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
   try {
     return await run(command, db, context);
   } catch (error) {

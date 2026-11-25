@@ -104,6 +104,8 @@ describe("service account and key storage rules", () => {
     const client = await database().pool.connect();
     try {
       await client.query("begin");
+      // These check the database's own rules, so they write as SQL would, without sealing.
+      await client.query("select set_config('core_platform.trust_bypass', 'on', true)");
       const next = newId();
       await client.query("update core_platform.api_keys set replaced_by_id = $2 where id = $1", [first.id, next]);
       await client.query(
@@ -119,6 +121,7 @@ describe("service account and key storage rules", () => {
     const dangling = await database().pool.connect();
     try {
       await dangling.query("begin");
+      await dangling.query("select set_config('core_platform.trust_bypass', 'on', true)");
       const other = await make.apiKey(org.id, account.id, { name: "Other" });
       await dangling.query("update core_platform.api_keys set replaced_by_id = $2 where id = $1", [other.id, newId()]);
       expect(await outcome(dangling.query("commit"))).toBe(PG.foreignKeyViolation);

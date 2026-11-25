@@ -1994,6 +1994,76 @@
         }
       }
     },
+    "/audit/tamper/acknowledge": {
+      "post": {
+        "operationId": "postAuditTamperAcknowledge",
+        "summary": "Acknowledge the org's tamper alerts",
+        "description": "Resolves the org's open tamper alerts once every one of its records verifies again (docs/security.md). Needs `platform:org:manage`; refused as `invalid` while any record still fails.",
+        "tags": [
+          "audit"
+        ],
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TamperAcknowledged"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error: not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error: invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error: internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/jwks": {
       "get": {
         "operationId": "getAuthJwks",
@@ -13654,6 +13724,19 @@
         "required": [
           "days",
           "nextRunAfter"
+        ],
+        "additionalProperties": false
+      },
+      "TamperAcknowledged": {
+        "type": "object",
+        "properties": {
+          "resolved": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "resolved"
         ],
         "additionalProperties": false
       },

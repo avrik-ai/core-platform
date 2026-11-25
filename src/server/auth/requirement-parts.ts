@@ -14,7 +14,7 @@ import { and, eq } from "drizzle-orm";
 import { orgMembers } from "../../db/schema/identity";
 import type { SignInProvider } from "../extensions/types";
 import { type AuthEnvironment, type AuthParts, authUser } from "./internals";
-import { listRequirements, meets, providerUrlFor, requirementFor } from "./requirements";
+import { listRequirements, meets, providerUrlFor, requirementFor, UNVERIFIED_PROVIDER } from "./requirements";
 
 /** Core's enforcement, with the providers' session hooks inside it so none can skip the check (research R4). */
 export function requirementParts(environment: AuthEnvironment, parts: AuthParts) {
@@ -63,6 +63,8 @@ export function requirementParts(environment: AuthEnvironment, parts: AuthParts)
   parts.orgEntryChecks.push(async ({ orgId, ssoProviderId }) => {
     const requirements = await listRequirements(db, orgId);
     if (requirements.length === 0) return "ok";
+    // One that doesn't verify might have named anyone's domain, so nobody enters until it's repaired.
+    if (requirements.some((requirement) => requirement.provider === UNVERIFIED_PROVIDER)) return "sso-required";
     for (const requirement of requirements) {
       if (await meets(providers(), requirement, ssoProviderId)) return "ok";
     }

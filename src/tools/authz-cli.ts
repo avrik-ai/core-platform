@@ -33,6 +33,7 @@ import { ORG_OWNER_ROLE } from "../server/authz/grants";
 import type { AuthzInternals } from "../server/authz/internals";
 import { buildDefinition } from "../server/authz/schema";
 import { SnapshotCache } from "../server/authz/snapshot";
+import { trustedDatabase } from "../server/trust/database";
 import { AUTHZ_USAGE } from "./authz-usage";
 import { EXIT_CODES } from "./db-usage";
 
@@ -302,7 +303,7 @@ async function run(command: AuthzCommand, db: CorePlatformDatabase, context: Aut
 
 export async function runAuthzCommand(command: AuthzCommand, context: AuthzCliContext): Promise<number> {
   const pool = context.db ? undefined : new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
-  const db = context.db ?? (drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
+  const db = context.db ?? trustedDatabase(drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
   try {
     return await run(command, db, context);
   } catch (error) {

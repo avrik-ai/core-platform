@@ -16,6 +16,7 @@ import { CorePlatformAdminError } from "../server/auth/admin";
 import type { AdminActor } from "../server/authz/admin";
 import { createKeyAs, revokeKeyAs, rotateKeyAs } from "../server/keys/keys";
 import { createServiceAccountAs, listServiceAccountsAs } from "../server/keys/service-accounts";
+import { trustedDatabase } from "../server/trust/database";
 import { operatorInternals } from "./authz-cli";
 import { EXIT_CODES } from "./db-usage";
 
@@ -191,7 +192,7 @@ async function run(command: KeysCommand, db: CorePlatformDatabase, context: Keys
 
 export async function runKeysCommand(command: KeysCommand, context: KeysCliContext): Promise<number> {
   const pool = context.db ? undefined : new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
-  const db = context.db ?? (drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
+  const db = context.db ?? trustedDatabase(drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
   try {
     return await run(command, db, context);
   } catch (error) {

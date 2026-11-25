@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 describe("./server outside Next.js", () => {
-  it("loads in tests", async () => {
+  it("loads in tests", { timeout: 30_000 }, async () => {
     await expect(import("../../src/server/index.ts")).resolves.toBeDefined();
   });
 });

@@ -50,6 +50,7 @@ describe("secrets in storage", () => {
       "roles.builtin_key", // a built-in role's name, such as "platform:org-owner"
       "sessions.token", // Better Auth's session token; the browser holds it in a signed cookie
       "sign_in_failures.account_key", // an HMAC of an email
+      "trust_meta.password_deadline", // a time
     ]);
   });
 

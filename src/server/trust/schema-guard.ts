@@ -1,0 +1,87 @@
+/**
+ * Before the platform seals anything, the schema it writes to must be the one its own migrations made: someone with
+ * database access could otherwise add a trigger, a rule, a row policy or a column default that writes a record of
+ * their own during one of the platform's changes, and the platform would seal it as its own (docs/security.md).
+ *
+ * The check compares a fingerprint of the `core_platform` schema with the one its migrations produce, read only from
+ * catalog values that don't change between Postgres versions: names, trigger types, function bodies and settings,
+ * and the count of rules and row policies. It also requires the session to find Postgres's own functions first, so a
+ * function of the same name elsewhere can't stand in for one the trigger uses.
+ */
+import "server-only";
+
+import { sql } from "drizzle-orm";
+
+import { SCHEMA_FINGERPRINTS } from "./schema-fingerprints";
+import { createHash } from "node:crypto";
+
+type Executor = { execute: (query: ReturnType<typeof sql>) => Promise<{ rows: unknown[] }> };
+
+/** The catalog facts the fingerprint covers, one line each, in a fixed order. */
+export const SCHEMA_FACTS = sql`
+  with rels as (
+    select c.oid, c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'core_platform'
+  )
+  select line from (
+    select 1 as part, format('trigger %s.%s type=%s enabled=%s args=%s fn=%s.%s', r.relname, t.tgname, t.tgtype,
+                             t.tgenabled, encode(t.tgargs, 'hex'), fn.nspname, p.proname) as line
+      from pg_trigger t join rels r on r.oid = t.tgrelid
+      join pg_proc p on p.oid = t.tgfoid join pg_namespace fn on fn.oid = p.pronamespace
+     where not t.tgisinternal
+    union all
+    select 2, format('function %s.%s body=%s config=%s definer=%s', n.nspname, p.proname, md5(p.prosrc),
+                     coalesce(array_to_string(p.proconfig, ','), ''), p.prosecdef)
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'core_platform'
+        or p.oid in (select t.tgfoid from pg_trigger t join rels r on r.oid = t.tgrelid)
+    union all
+    select 3, format('rule %s.%s', r.relname, w.rulename)
+      from pg_rewrite w join rels r on r.oid = w.ev_class where w.rulename <> '_RETURN'
+    union all
+    select 4, format('policy %s.%s', r.relname, p.polname) from pg_policy p join rels r on r.oid = p.polrelid
+    union all
+    select 5, format('row security %s', c.relname) from pg_class c join rels r on r.oid = c.oid where c.relrowsecurity
+    union all
+    select 6, format('default %s uses %s.%s', r.relname, fn.nspname, p.proname)
+      from pg_attrdef d join rels r on r.oid = d.adrelid
+      join pg_depend dep on dep.classid = 'pg_attrdef'::regclass and dep.objid = d.oid
+                        and dep.refclassid = 'pg_proc'::regclass
+      join pg_proc p on p.oid = dep.refobjid join pg_namespace fn on fn.oid = p.pronamespace
+  ) facts order by part, line`;
+
+/** The fingerprint of the schema a database has now. */
+export async function schemaFingerprint(db: Executor): Promise<string> {
+  const { rows } = await db.execute(SCHEMA_FACTS);
+  const text = (rows as { line: string }[]).map((row) => row.line).join("\n");
+  return createHash("sha256").update(text).digest("hex");
+}
+
+export type SchemaProblem = { reason: "changed" | "unknown-migration" | "search-path"; detail: string };
+
+/** Why the platform mustn't seal in this database now, or null when it may. */
+export async function schemaProblem(db: Executor): Promise<SchemaProblem | null> {
+  const { rows } = await db.execute(
+    sql`select (select created_at::text from core_platform.__core_platform_migrations order by created_at desc limit 1)
+                 as latest,
+               (select s from unnest(current_schemas(true)) s where s not like 'pg_temp%' limit 1) as first_schema`,
+  );
+  const row = rows[0] as { latest?: string | null; first_schema?: string | null } | undefined;
+  if (row?.first_schema !== "pg_catalog") {
+    return {
+      reason: "search-path",
+      detail: `The session looks up ${row?.first_schema ?? "another schema"} before pg_catalog.`,
+    };
+  }
+  const expected = SCHEMA_FINGERPRINTS[String(row?.latest ?? "")];
+  if (!expected) {
+    return {
+      reason: "unknown-migration",
+      detail: "The database's last platform migration isn't one this version of core-platform knows.",
+    };
+  }
+  const actual = await schemaFingerprint(db);
+  return actual === expected
+    ? null
+    : { reason: "changed", detail: "A trigger, rule, row policy, default or function in core_platform changed." };
+}

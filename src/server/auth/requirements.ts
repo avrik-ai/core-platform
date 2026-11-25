@@ -13,14 +13,25 @@ import { and, eq } from "drizzle-orm";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { signInRequirements } from "../../db/schema/sign-in-requirements";
 import type { SignInProvider, SignInRequirement } from "../extensions/types";
+import { rowVerifies } from "../trust/verify";
 import { recordAuthEvent } from "./audit";
 
 export function emailDomain(email: string): string {
   return (email.split("@").at(-1) ?? "").trim().toLowerCase();
 }
 
-function toRequirement(row: typeof signInRequirements.$inferSelect): SignInRequirement {
-  return { orgId: row.orgId, domain: row.domain, provider: row.provider, setBy: row.setBy, setAt: row.setAt };
+/**
+ * The provider a requirement names when its record doesn't verify (docs/security.md). No provider satisfies it, so a
+ * requirement changed with SQL still refuses password sign-in, rather than being dropped.
+ */
+export const UNVERIFIED_PROVIDER = "core-platform:unverified";
+
+async function toRequirement(
+  db: CorePlatformDatabase,
+  row: typeof signInRequirements.$inferSelect,
+): Promise<SignInRequirement> {
+  const provider = (await rowVerifies(db, signInRequirements, row)) ? row.provider : UNVERIFIED_PROVIDER;
+  return { orgId: row.orgId, domain: row.domain, provider, setBy: row.setBy, setAt: row.setAt };
 }
 
 /** The requirement for this email's domain, or null. One indexed read. */
@@ -28,7 +39,7 @@ export async function requirementFor(db: CorePlatformDatabase, email: string): P
   const domain = emailDomain(email);
   if (!domain) return null;
   const [row] = await db.select().from(signInRequirements).where(eq(signInRequirements.domain, domain));
-  return row ? toRequirement(row) : null;
+  return row ? toRequirement(db, row) : null;
 }
 
 export async function listRequirements(db: CorePlatformDatabase, orgId: string): Promise<SignInRequirement[]> {
@@ -37,7 +48,7 @@ export async function listRequirements(db: CorePlatformDatabase, orgId: string):
     .from(signInRequirements)
     .where(eq(signInRequirements.orgId, orgId))
     .orderBy(signInRequirements.domain);
-  return rows.map(toRequirement);
+  return Promise.all(rows.map((row) => toRequirement(db, row)));
 }
 
 /** Whether a session signed in through `sessionProviderId` meets the requirement. No provider: nothing meets it. */

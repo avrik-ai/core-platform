@@ -4,6 +4,8 @@
  */
 import { defineConfig, devices } from "@playwright/test";
 
+import { TEST_MASTER_KEY } from "../fixtures/trust/test-key";
+import { sealedSqlServer } from "../support/run-sealed-sql";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -37,38 +39,44 @@ export default defineConfig({
     { name: "firefox", use: { ...devices["Desktop Firefox"], viewport }, grep: /@cross-browser/ },
     { name: "webkit", use: { ...devices["Desktop Safari"], viewport }, grep: /@cross-browser/ },
   ],
-  webServer: {
-    command: [
-      "mkdir -p tests/.tmp",
-      "./node_modules/.bin/tsx --conditions=react-server tests/auth-e2e/prepare-db.ts",
-      process.env.AUTH_E2E_DEV
-        ? `./node_modules/.bin/next dev ${app} -p ${port}`
-        : `./node_modules/.bin/next build ${app} && ./node_modules/.bin/next start ${app} -p ${port}`,
-    ].join(" && "),
-    cwd: root,
-    url: `http://localhost:${port}/api/auth/ok`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 300_000,
-    env: {
-      // Feature 013: these suites need several orgs; CORE_PLATFORM_ORG_MODE=single runs the single-org specs.
-      CORE_PLATFORM_ORG_MODE: orgMode,
-      DATABASE_URL: server.toString(),
-      CORE_PLATFORM_MAIL_FILE: mailFile,
-      CORE_PLATFORM_BASE_URL: `http://localhost:${port}`,
-      CORE_PLATFORM_AUTH_SECRET: "auth-e2e-secret-that-is-at-least-32-characters",
-      // GitHub only, so the tests can check that unconfigured providers aren't offered.
-      CORE_PLATFORM_GITHUB_CLIENT_ID: "auth-e2e-github",
-      // Feature 012: the test extension, with its test-signed certificate, in this production build.
-      CORE_PLATFORM_TEST_EXTENSIONS: "1",
-      CORE_PLATFORM_ALLOW_TEST_LICENSES: "1",
-      CORE_PLATFORM_GITHUB_CLIENT_SECRET: "auth-e2e-github-secret",
-      // Creating orgs from the console is on for these tests (005 FR-022a); tests/db/directory covers it off.
-      ALLOW_ORG_CREATION: "1",
-      // The simulated cloud provider in this production build, for the cloud account tests (006 research R16).
-      CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1",
-      // Emails go to the mail file the tests read links from, in this production build.
-      CORE_PLATFORM_ALLOW_CONSOLE_MAILER: "1",
-      NEXT_TELEMETRY_DISABLED: "1",
+  webServer: [
+    // Seals what the specs write with SQL, as the console expects (tests/support/sealed-sql.ts).
+    { ...sealedSqlServer, cwd: root, reuseExistingServer: !process.env.CI, timeout: 60_000 },
+    {
+      command: [
+        "mkdir -p tests/.tmp",
+        "./node_modules/.bin/tsx --conditions=react-server tests/auth-e2e/prepare-db.ts",
+        process.env.AUTH_E2E_DEV
+          ? `./node_modules/.bin/next dev ${app} -p ${port}`
+          : `./node_modules/.bin/next build ${app} && ./node_modules/.bin/next start ${app} -p ${port}`,
+      ].join(" && "),
+      cwd: root,
+      url: `http://localhost:${port}/api/auth/ok`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 300_000,
+      env: {
+        // Feature 013: these suites need several orgs; CORE_PLATFORM_ORG_MODE=single runs the single-org specs.
+        CORE_PLATFORM_ORG_MODE: orgMode,
+        DATABASE_URL: server.toString(),
+        CORE_PLATFORM_MAIL_FILE: mailFile,
+        CORE_PLATFORM_BASE_URL: `http://localhost:${port}`,
+        CORE_PLATFORM_AUTH_SECRET: "auth-e2e-secret-that-is-at-least-32-characters",
+        // The fixed test installation key; prepare-db.ts protects the database with it (docs/security.md).
+        CORE_PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
+        // GitHub only, so the tests can check that unconfigured providers aren't offered.
+        CORE_PLATFORM_GITHUB_CLIENT_ID: "auth-e2e-github",
+        // Feature 012: the test extension, with its test-signed certificate, in this production build.
+        CORE_PLATFORM_TEST_EXTENSIONS: "1",
+        CORE_PLATFORM_ALLOW_TEST_LICENSES: "1",
+        CORE_PLATFORM_GITHUB_CLIENT_SECRET: "auth-e2e-github-secret",
+        // Creating orgs from the console is on for these tests (005 FR-022a); tests/db/directory covers it off.
+        ALLOW_ORG_CREATION: "1",
+        // The simulated cloud provider in this production build, for the cloud account tests (006 research R16).
+        CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1",
+        // Emails go to the mail file the tests read links from, in this production build.
+        CORE_PLATFORM_ALLOW_CONSOLE_MAILER: "1",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
     },
-  },
+  ],
 });

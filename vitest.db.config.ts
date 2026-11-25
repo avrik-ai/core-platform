@@ -4,6 +4,7 @@
  */
 import { defineConfig } from "vitest/config";
 
+import { TEST_MASTER_KEY } from "./tests/fixtures/trust/test-key.ts";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -30,7 +31,7 @@ export default defineConfig({
   test: {
     environment: "node",
     // Feature 013: most suites need several orgs, so they run multi-org; single-org tests choose it explicitly.
-    env: { CORE_PLATFORM_ORG_MODE: "multi" },
+    env: { CORE_PLATFORM_ORG_MODE: "multi", CORE_PLATFORM_MASTER_KEY: TEST_MASTER_KEY },
     include: performanceRun ? PERFORMANCE : ["tests/db/**/*.test.ts"],
     exclude: performanceRun ? [] : PERFORMANCE,
     globalSetup: ["./tests/db/global-setup.ts"],

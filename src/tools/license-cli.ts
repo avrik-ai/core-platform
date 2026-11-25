@@ -16,6 +16,7 @@ import { CorePlatformAdminError } from "../server/auth/admin";
 import { grantEntitlement, listGrants, revokeEntitlement } from "../server/license/grants";
 import { CLI_ACTOR, installInstallationKey, removeInstallationKey } from "../server/license/keys-store";
 import { installationIdOf, verifiedKeys } from "../server/license/org-licensing";
+import { trustedDatabase } from "../server/trust/database";
 import { EXIT_CODES } from "./db-usage";
 import { readFileSync } from "node:fs";
 
@@ -206,7 +207,7 @@ async function run(command: LicenseCommand, db: CorePlatformDatabase, context: L
 
 export async function runLicenseCommand(command: LicenseCommand, context: LicenseCliContext): Promise<number> {
   const pool = context.db ? undefined : new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
-  const db = context.db ?? (drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
+  const db = context.db ?? trustedDatabase(drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
   try {
     return await run(command, db, context);
   } catch (error) {

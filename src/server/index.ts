@@ -304,3 +304,12 @@ export type { LicenseNotice } from "./license/shell";
 export type { LicenseStage } from "./license/stage";
 export { type JsonWebKeySet, type LicenseCheck, type LicenseRefusal, verifyLicense } from "./license/verify";
 export { type OrgTenant, orgTenant } from "./security/tenant";
+export {
+  environmentKeys,
+  type InstallationKey,
+  type KeyProvider,
+  type Keyring,
+  KeyUnavailableError,
+} from "./trust/keys";
+export type { TrustOptions } from "./trust/runtime";
+export { TrustNotReadyError } from "./trust/upgrade";
