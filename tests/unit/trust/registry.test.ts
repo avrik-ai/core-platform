@@ -43,11 +43,13 @@ describe("the sealed table registry", () => {
 
   it("matches the triggers the migration installs", () => {
     // 0023 installed the first tables' triggers; tables sealed later get theirs in a later migration.
-    const migrations = ["0023_trust.sql", "0024_sealed-sessions.sql"]
+    const migrations = ["0023_trust.sql", "0024_sealed-sessions.sql", "0027_published-data.sql"]
       .map((file) => readFileSync(`src/db/migrations/${file}`, "utf8"))
       .join("\n");
     const migration = readFileSync("src/db/migrations/0023_trust.sql", "utf8");
-    expect(migration).toContain(trustTriggersSql(SEALED_TABLES.filter((table) => table.name !== "sessions")));
+    expect(migration).toContain(
+      trustTriggersSql(SEALED_TABLES.filter((table) => !["sessions", "backend_identities"].includes(table.name))),
+    );
     for (const table of SEALED_TABLES) {
       const body = trustTriggersSql([table])
         .split("--> statement-breakpoint\n")

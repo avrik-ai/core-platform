@@ -8,7 +8,7 @@ import type { CorePlatformAuthz } from "../authz/create-authz";
 import type { ModuleAuthorization } from "../authz/declarations";
 import type { CorePlatformDirectory } from "../directory/create-directory";
 import type { OrgMode } from "../directory/org-mode";
-import type { TrustRuntime } from "../trust/runtime";
+import type { TrustOptions, TrustRuntime } from "../trust/runtime";
 import type { RouteTable } from "./routes";
 import type { LandingPageProps } from "./types";
 
@@ -30,6 +30,7 @@ export type ConsoleInternals = {
   baseURL: string;
   /** The console's key provider and keyring (src/server/trust). */
   trust: TrustRuntime;
+  trustOptions: TrustOptions;
 };
 
 const registry = new WeakMap<object, ConsoleInternals>();

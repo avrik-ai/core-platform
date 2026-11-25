@@ -179,6 +179,10 @@ export function createConsole(options: ConsoleOptions): Console {
   );
 
   const trust = createTrustRuntime(options.trust);
+  const expiry = options.trust?.publishExpirySeconds;
+  if (expiry !== undefined && !(Number.isInteger(expiry) && expiry >= 60 && expiry <= 3600)) {
+    throw new Error("createConsole: trust.publishExpirySeconds must be a whole number from 60 to 3600.");
+  }
   const database = trustedDatabase(options.database, trust);
   const extensions = options.extensions ?? [];
   // Extensions' own access records are sealed like the platform's (docs/security.md).
@@ -292,6 +296,7 @@ export function createConsole(options: ConsoleOptions): Console {
     accents: moduleAccents(options.modules, options.brand),
     baseURL: options.auth.baseURL,
     trust,
+    trustOptions: options.trust ?? {},
   };
   const api = async (request: Request) => {
     const path = new URL(request.url).pathname;

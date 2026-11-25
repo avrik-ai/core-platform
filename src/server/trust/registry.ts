@@ -37,6 +37,7 @@ import { installationSettings } from "../../db/schema/keys";
 import { installation, licenses, moduleSeats } from "../../db/schema/license";
 import { signInRequirements } from "../../db/schema/sign-in-requirements";
 import { teamMembers, teams } from "../../db/schema/teams";
+import { backendIdentities } from "../../db/schema/trust";
 
 type Row = Record<string, unknown>;
 
@@ -217,6 +218,12 @@ const DEFINITIONS: SealedTableDefinition[] = [
     restricts: false,
   },
   { table: backendCredentials, excluded: { lastUsedAt: LAST_USED }, scope: "install", restricts: false },
+  {
+    table: backendIdentities,
+    excluded: { lastBatchAt: "when the last batch arrived" },
+    scope: "install",
+    restricts: false,
+  },
 ];
 
 /** A table definition with its columns, primary key and sealed fields worked out. */
@@ -356,6 +363,11 @@ export const UNSEALED_TABLES: Record<string, string> = {
   images: "pictures; decide nothing",
   module_registry: "records what modules declared; the declarations come from code",
   cloud_account_checks: "the history of health checks",
+  published_bundles: "signed with the publishing key, which backends check (trust/publish.ts)",
+  published_keys: "signed with the publishing key, which backends check (trust/publish.ts)",
+  published_manifest: "signed with the publishing key, which backends check (trust/publish.ts)",
+  audit_inbox: "each batch signed by its backend, and checked when collected (trust/inbox.ts)",
+  inbox_streams: "the inbox's progress; resetting it lets a batch already collected in again, whose records count once",
 };
 
 export { authzVersions };

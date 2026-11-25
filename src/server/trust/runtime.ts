@@ -10,6 +10,11 @@ import { KeyCache } from "./seal";
 export type TrustOptions = {
   /** Where the installation key comes from. Defaults to `CORE_PLATFORM_MASTER_KEY` or its file. */
   keys?: KeyProvider;
+  /**
+   * How long what the console publishes for backends stays good, in seconds: 300 by default, 60 to 3600. Backends deny
+   * once it passes with no newer one, so it bounds how long a backend acts on what it last read (docs/authz.md).
+   */
+  publishExpirySeconds?: number;
 };
 
 export type TrustRuntime = {

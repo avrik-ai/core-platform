@@ -161,12 +161,35 @@ CREATE ROLE notes_api LOGIN PASSWORD '...' IN ROLE core_platform_reader;
   the one that runs the migrations.
 - Platform migrations don't create roles, because roles belong to the whole database server, not to
   `core_platform`.
-- Services with this role can't write anything in `core_platform`, including audit records. Their authorization
-  decisions reach the audit log over HTTP instead, with a backend credential (see "Backend services" in
-  [authz.md](authz.md)). They don't need this role for authorization at all: the Go and Python SDKs fetch each org's
-  rules from the console ([python.md](python.md)).
+- Services with this role can't write anything in `core_platform`, including audit records. They don't need this
+  role for authorization at all: the Go and Python SDKs use the narrower role below.
 - **The role reads every platform table**, the sign-in tables included. Give its login roles only to services you
   trust with that data, and keep their passwords in a secret store.
+
+### Platform backends
+
+A Go or Python backend that authorizes with the SDKs reads what the console publishes for it, and reports its
+decisions and module events through the audit inbox ([authz.md](authz.md), "Backends and the database"). It needs
+nothing else, so give it a role that can do nothing else:
+
+```sql
+CREATE ROLE core_platform_backend NOLOGIN;
+GRANT USAGE ON SCHEMA core_platform TO core_platform_backend;
+GRANT SELECT ON core_platform.published_manifest, core_platform.published_bundles, core_platform.published_keys
+  TO core_platform_backend;
+GRANT INSERT ON core_platform.audit_inbox TO core_platform_backend;
+
+CREATE ROLE notes_backend LOGIN PASSWORD '...' IN ROLE core_platform_backend;
+```
+
+- **What it reads is encrypted and signed.** Bundles are encrypted with the bundle read key the backend was given,
+  and everything is signed with the installation's publishing key, which the backend checks against the root public
+  value it pins. Someone who can write these tables can't make a backend grant anything: a changed byte, a replaced
+  key or an older version is refused, and the backend denies.
+- **What it writes is signed too.** The console takes a batch from the inbox only when it's signed by a registered,
+  active backend and follows that backend's last batch; anything else raises a tamper alert.
+- **It can't read anything else**, so a backend that's compromised learns no passwords, keys or other orgs' records
+  beyond the bundles it was meant to read.
 
 ### What the schema holds
 
@@ -175,6 +198,7 @@ CREATE ROLE notes_api LOGIN PASSWORD '...' IN ROLE core_platform_reader;
 | Orgs, users, teams and Apps | `orgs`, `users`, `org_members`, `teams`, `team_members`, `apps`, `invitations`, `images` |
 | Sign-in | `sessions`, `accounts`, `verifications`, `jwks`, `rate_limits`, `sign_in_failures`, `sign_in_requirements` |
 | Authorization | `roles`, `role_assignments`, `policies`, `permission_sets`, `permission_set_versions`, `role_permission_sets`, `authz_versions`, `backend_credentials` |
+| Backends | `backend_identities`, `published_manifest`, `published_bundles`, `published_keys`, `audit_inbox`, `inbox_streams` |
 | Modules and licensing | `module_registry`, `entitlements`, `installation`, `licenses`, `module_seats`, `license_notices` |
 | Cloud accounts | `cloud_accounts`, `cloud_account_apps`, `cloud_connections`, `cloud_account_checks` |
 | Service accounts, keys and audit | `service_accounts`, `api_keys`, `api_key_rate`, `api_key_refusals`, `audit_log`, `installation_settings` |

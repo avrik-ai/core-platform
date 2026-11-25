@@ -20,7 +20,9 @@ import { compareSemver } from "../authz/builtins";
 import { authzInternalsOf } from "../authz/internals";
 import { directoryInternalsOf } from "../directory/internals";
 import { InstallationModeError, orgCreationWarning } from "../directory/org-mode";
+import { collectInbox } from "../trust/inbox";
 import { KeyUnavailableError } from "../trust/keys";
+import { DEFAULT_PUBLISH_EXPIRY_SECONDS, publishForBackends } from "../trust/publish";
 import { assertTrustReady, TrustNotReadyError } from "../trust/upgrade";
 import type { ConsoleInternals } from "./internals";
 
@@ -47,18 +49,9 @@ export async function startConsole(internals: ConsoleInternals, log: StartLog = 
     log.error("[core-platform] couldn't record the console's modules at startup; the first request retries.", error);
     return;
   }
-  // The audit log's chain: one instance at a time closes segments over records a minute old (docs/security.md).
-  if (!process.env.VITEST) {
-    const sealer = setInterval(() => {
-      void internals.trust
-        .keys()
-        .then((keys) => sealAuditLog(authz.db, keys))
-        .catch((error: unknown) =>
-          log.error("[core-platform] couldn't extend the audit log's chain; the next run retries.", error),
-        );
-    }, 15_000);
-    sealer.unref?.();
-  }
+  // Background work, done by one instance at a time under an advisory lock (docs/security.md, docs/authz.md): the
+  // audit log's chain over records a minute old, what backends read, and what they report.
+  if (!process.env.VITEST && process.env.NEXT_PHASE !== "phase-production-build") startTimers(internals, log);
   const mode = internals.orgMode;
   if (mode === "single") {
     // Feature 013 (FR-003, research R2): a single-org installation has one org; refusing here can't be bypassed.
@@ -115,4 +108,37 @@ export async function startConsole(internals: ConsoleInternals, log: StartLog = 
   } catch (error) {
     log.error("[core-platform] couldn't check the registry and addresses at startup.", error);
   }
+}
+
+function every(milliseconds: number, task: () => Promise<unknown>, failure: string, log: StartLog) {
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    task()
+      .catch((error: unknown) => log.error(`[core-platform] ${failure}; the next run retries.`, error))
+      .finally(() => {
+        running = false;
+      });
+  }, milliseconds);
+  timer.unref?.();
+}
+
+function startTimers(internals: ConsoleInternals, log: StartLog) {
+  const authz = authzInternalsOf(internals.authz);
+  const expirySeconds = internals.trustOptions.publishExpirySeconds ?? DEFAULT_PUBLISH_EXPIRY_SECONDS;
+  const publish = () =>
+    internals.trust.keys().then((keys) => publishForBackends(authz.db, authz.definition, keys, { expirySeconds }));
+  void publish().catch((error: unknown) =>
+    log.error("[core-platform] couldn't publish for backends at startup; the next run retries.", error),
+  );
+  // Changes reach backends within seconds; the manifest is re-signed at least every third of its lifetime.
+  every(5_000, publish, "couldn't publish for backends", log);
+  every(5_000, () => collectInbox(authz.db, authz), "couldn't collect what backends reported", log);
+  every(
+    15_000,
+    () => internals.trust.keys().then((keys) => sealAuditLog(authz.db, keys)),
+    "couldn't extend the audit log's chain",
+    log,
+  );
 }
