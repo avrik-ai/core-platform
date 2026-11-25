@@ -2667,7 +2667,7 @@ export function verifyLicense(key: string, options: {
 // types/server/audit/query.d.ts:30:5 - (ae-forgotten-export) The symbol "AuditKind" needs to be exported by the entry point index.d.ts
 // types/server/audit/retention.d.ts:15:5 - (ae-forgotten-export) The symbol "AUDIT_RETENTION_DAYS" needs to be exported by the entry point index.d.ts
 // types/server/auth/create-auth.d.ts:69:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
-// types/server/auth/internals.d.ts:1094:9 - (ae-forgotten-export) The symbol "RouteHandler" needs to be exported by the entry point index.d.ts
+// types/server/auth/internals.d.ts:1111:9 - (ae-forgotten-export) The symbol "RouteHandler" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:64:5 - (ae-forgotten-export) The symbol "Change" needs to be exported by the entry point index.d.ts
 // types/server/authz/create-authz.d.ts:21:5 - (ae-forgotten-export) The symbol "AuthzDefinition" needs to be exported by the entry point index.d.ts

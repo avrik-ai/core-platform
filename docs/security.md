@@ -94,7 +94,35 @@ configured, and `core-platform trust public` prints the root public value again.
 **Fixing data with SQL stops working.** A record changed with SQL no longer verifies. Use the operator commands
 (`core-platform org …`, `authz …`, `keys …` and the others), which seal what they change.
 
-## 4. Deploying
+## 4. When a check fails
+
+The platform checks a record's seal where it uses it: when it builds an org's authorization data, when someone signs
+in or makes a request, and when an API key, a token or a link is used.
+
+- **A record that doesn't verify grants nothing.** A role assignment, team membership, billing grant or API key that
+  fails is left out. A membership, service account, team or App that fails counts as disabled, since what it says
+  can't be trusted either way.
+- **A group that doesn't add up grants nothing.** When an org's records no longer match its signed statement (a
+  record was added, removed or put back), or a record that takes access away fails (a permission set, a policy, a
+  sign-in requirement, the org itself), the whole org grants nothing until it's repaired. The same goes for every org
+  when a built-in role or policy fails. A sign-in requirement that fails also stops anyone entering its org.
+- **A person whose records fail can't sign in.** Before a session is created, the person's user record and every one
+  of their sign-in accounts must verify, and so must the session on every request after that.
+- **Every failure is recorded.** It's written to the audit log as `platform:trust:tamper-detected`, naming the check,
+  the kind of record and where it is (never a value), and as one JSON line on the console's log,
+  `{"event":"core-platform.tamper",…}`, for your monitoring. The same failure is recorded at most once an hour.
+- **People who may read the org's audit log see a notice** in the console while the org has open alerts, linking to
+  them. Someone who may manage the org resolves them, once its records verify again, with
+  `POST /api/core-platform/v1/audit/tamper/acknowledge`.
+
+`core-platform trust verify` checks every record and reports each one that fails, by table and primary key. Pass a
+group to check only it: `builtins`, `install`, `org:<org id>`, or `cred:<2 hex digits>` for a group of people.
+
+A record changed with SQL in a table whose changes don't move the version counter, such as a policy, is read again
+when the console restarts or at the platform's next change in its group. Until then the console keeps using the copy
+it already verified, so the change grants nothing either way.
+
+## 5. Deploying
 
 - **Keep the key and the database apart.** The key goes in the deployment's secret store, never in the database, its
   backups or the repository. Someone who gets both can bypass every protection here.
