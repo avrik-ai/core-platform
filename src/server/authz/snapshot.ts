@@ -8,19 +8,27 @@
  */
 import "server-only";
 
-import { and, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
-import { policies, roleAssignments, roles, serviceAccounts } from "../../db/schema/access";
-import { apps, entitlements } from "../../db/schema/apps";
-import { authzVersions, permissionSets, permissionSetVersions, rolePermissionSets } from "../../db/schema/authz";
-import { orgMembers } from "../../db/schema/identity";
+import type { policies, roleAssignments, roles, serviceAccounts } from "../../db/schema/access";
+import type { apps, entitlements } from "../../db/schema/apps";
+import {
+  authzVersions,
+  type permissionSets,
+  type permissionSetVersions,
+  type rolePermissionSets,
+} from "../../db/schema/authz";
+import type { orgMembers } from "../../db/schema/identity";
 import { moduleSeats } from "../../db/schema/license";
-import { teamMembers, teams } from "../../db/schema/teams";
+import type { teamMembers, teams } from "../../db/schema/teams";
 import { effectiveApps, effectiveSeats } from "../license/derive";
 import type { LicensePublicKey } from "../license/keys";
 import { type GrantRow, orgLicensing } from "../license/org-licensing";
 import type { LicenseRefusal } from "../license/verify";
+import type { KeyCache } from "../trust/seal";
+import { loadVerifiedState, rejectedOf, rowsOf } from "../trust/state";
+import { keysOf } from "../trust/verify";
 import { type CompileTarget, compileRule } from "./compiler";
 import type { ActionLevel } from "./declarations";
 import { ruleAvailable, storedRule } from "./rule-kinds";
@@ -65,6 +73,8 @@ export type BundleAssignment = {
 export type AuthzBundle = {
   format: 1;
   org: string;
+  /** Present when the org's or the built-ins' records don't verify (docs/security.md): the bundle grants nothing. */
+  locked?: true;
   /** "<org version>.<builtins version>" */
   version: string;
   /** Every policy a check in this org might need, by id, as Cedar text. */
@@ -258,17 +268,28 @@ export function bundleEvents(definition: AuthzDefinition): NonNullable<AuthzBund
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-export type Versions = { org: number; builtins: number; key: string };
+/**
+ * The org's and built-ins' version counters. `key` is the bundle's version; `stamp` also counts every change the
+ * platform sealed (src/server/trust), so a cached snapshot is rebuilt from verified rows after any of them.
+ */
+export type Versions = { org: number; builtins: number; key: string; stamp?: string };
 
 /** The org's and built-ins' version counters: one primary-key read per request (research R8). */
 export async function readVersions(db: CorePlatformDatabase, orgId: string): Promise<Versions> {
   const rows = await db
-    .select({ key: authzVersions.key, version: authzVersions.version })
+    .select({ key: authzVersions.key, version: authzVersions.version, seq: authzVersions.seq })
     .from(authzVersions)
     .where(inArray(authzVersions.key, [`org:${orgId}`, "builtins"]));
-  const org = Number(rows.find((row) => row.key !== "builtins")?.version ?? 0);
-  const builtins = Number(rows.find((row) => row.key === "builtins")?.version ?? 0);
-  return { org, builtins, key: `${org}.${builtins}` };
+  const orgRow = rows.find((row) => row.key !== "builtins");
+  const builtinRow = rows.find((row) => row.key === "builtins");
+  const org = Number(orgRow?.version ?? 0);
+  const builtins = Number(builtinRow?.version ?? 0);
+  return {
+    org,
+    builtins,
+    key: `${org}.${builtins}`,
+    stamp: `${org}.${builtins}.${orgRow?.seq ?? 0}.${builtinRow?.seq ?? 0}`,
+  };
 }
 
 /**
@@ -305,106 +326,100 @@ export function effectivePolicyText(
   }
 }
 
-/** Reads an org's data into a bundle. `ruleLabel` names a rule for explanations. */
+/**
+ * Reads an org's data into a bundle, from rows that verify (src/server/trust/state.ts): the org's and the built-ins'.
+ * When either is locked, the bundle grants nothing. `ruleLabel` names a rule for explanations.
+ */
 export async function loadBundle(
   db: CorePlatformDatabase,
   definition: AuthzDefinition,
   orgId: string,
   versions: Versions,
   ruleLabel: (rule: unknown, index: number) => string = (_rule, index) => `Rule ${index + 1}`,
-  options: { licenseKeys?: LicensePublicKey[] | undefined; now?: Date | undefined } = {},
+  options: { licenseKeys?: LicensePublicKey[] | undefined; now?: Date | undefined; keys?: KeyCache | undefined } = {},
 ): Promise<AuthzBundle> {
-  const sets = await db
-    .select({
-      id: permissionSets.id,
-      orgId: permissionSets.orgId,
-      kind: permissionSets.kind,
-      name: permissionSets.name,
-      versionId: permissionSetVersions.id,
-      rules: permissionSetVersions.rules,
-      guardrail: permissionSetVersions.guardrail,
-    })
-    .from(permissionSets)
-    .innerJoin(
-      permissionSetVersions,
-      and(
-        eq(permissionSetVersions.permissionSetId, permissionSets.id),
-        eq(permissionSetVersions.version, permissionSets.currentVersion),
-      ),
-    )
-    .where(and(or(eq(permissionSets.orgId, orgId), isNull(permissionSets.orgId)), isNull(permissionSets.removedAt)));
+  const keys = options.keys ?? (await keysOf(db));
+  const orgState = await loadVerifiedState(db, keys, `org:${orgId}`);
+  const builtinState = await loadVerifiedState(db, keys, "builtins");
+  const locked = orgState.locked ?? builtinState.locked;
+  type SetRow = typeof permissionSets.$inferSelect;
+  type VersionRow = typeof permissionSetVersions.$inferSelect;
+  type PolicyRow = typeof policies.$inferSelect;
+  const both = <T>(table: string) => (locked ? [] : [...rowsOf<T>(builtinState, table), ...rowsOf<T>(orgState, table)]);
+  const orgRows = <T>(table: string) => (locked ? [] : rowsOf<T>(orgState, table));
 
-  const versionIds = sets.map((set) => set.versionId);
-  const generated = versionIds.length
-    ? await db
-        .select({
-          id: policies.id,
-          text: policies.cedarText,
-          versionId: policies.permissionSetVersionId,
-          ruleIndex: policies.ruleIndex,
-        })
-        .from(policies)
-        .where(inArray(policies.permissionSetVersionId, versionIds))
-    : [];
-  const system = await db
-    .select({ id: policies.id, text: policies.cedarText, key: policies.systemKey })
-    .from(policies)
-    .where(isNotNull(policies.systemKey));
-
-  const roleRows = await db
-    .select({ id: roles.id, name: roles.name })
-    .from(roles)
-    .where(or(eq(roles.orgId, orgId), isNull(roles.orgId)));
-  const links = await db
-    .select({ roleId: rolePermissionSets.roleId, setId: rolePermissionSets.permissionSetId })
-    .from(rolePermissionSets)
-    .where(or(eq(rolePermissionSets.orgId, orgId), isNull(rolePermissionSets.orgId)));
-  const assignmentRows = await db.select().from(roleAssignments).where(eq(roleAssignments.orgId, orgId));
-  const teamRows = await db
-    .select({ id: teams.id, name: teams.name, removedAt: teams.removedAt })
-    .from(teams)
-    .where(eq(teams.orgId, orgId));
-  const memberRows = await db
-    .select({ teamId: teamMembers.teamId, userId: teamMembers.userId })
-    .from(teamMembers)
-    .where(eq(teamMembers.orgId, orgId));
-  const appRows = await db
-    .select({
-      id: apps.id,
-      name: apps.name,
-      removedAt: apps.removedAt,
-      enabledModules: apps.enabledModules,
-      createdAt: apps.createdAt,
-      modulesEnabledAt: apps.modulesEnabledAt,
-    })
-    .from(apps)
-    .where(eq(apps.orgId, orgId));
-  const disabledAccounts = await db
-    .select({ id: serviceAccounts.id })
-    .from(serviceAccounts)
-    .where(
-      and(
-        eq(serviceAccounts.orgId, orgId),
-        or(isNotNull(serviceAccounts.removedAt), ne(serviceAccounts.status, "active")),
-      ),
-    );
-  const inactiveMembers = await db
-    .select({ userId: orgMembers.userId })
-    .from(orgMembers)
-    .where(and(eq(orgMembers.orgId, orgId), ne(orgMembers.status, "active")));
-  const entitlementRows = await db
-    .select({
-      moduleId: entitlements.moduleId,
-      expiresAt: entitlements.expiresAt,
-      limits: entitlements.limits,
-      graceDays: entitlements.graceDays,
-      readOnlyDays: entitlements.readOnlyDays,
-    })
-    .from(entitlements)
-    .where(eq(entitlements.orgId, orgId));
+  const versionsBySet = new Map<string, VersionRow[]>();
+  for (const version of both<VersionRow>("permission_set_versions")) {
+    const list = versionsBySet.get(version.permissionSetId) ?? [];
+    list.push(version);
+    versionsBySet.set(version.permissionSetId, list);
+  }
+  const sets = both<SetRow>("permission_sets")
+    .filter((set) => !set.removedAt)
+    .flatMap((set) => {
+      const current = versionsBySet.get(set.id)?.find((version) => version.version === set.currentVersion);
+      return current
+        ? [
+            {
+              id: set.id,
+              orgId: set.orgId,
+              kind: set.kind,
+              name: set.name,
+              versionId: current.id,
+              rules: current.rules,
+              guardrail: current.guardrail,
+            },
+          ]
+        : [];
+    });
+  const versionIds = new Set(sets.map((set) => set.versionId));
+  const policyRows = both<PolicyRow>("policies");
+  const generated = policyRows
+    .filter((policy) => policy.permissionSetVersionId && versionIds.has(policy.permissionSetVersionId))
+    .map((policy) => ({
+      id: policy.id,
+      text: policy.cedarText,
+      versionId: policy.permissionSetVersionId,
+      ruleIndex: policy.ruleIndex,
+    }));
+  const system = policyRows
+    .filter((policy) => policy.systemKey !== null)
+    .map((policy) => ({ id: policy.id, text: policy.cedarText, key: policy.systemKey }));
+  const roleRows = both<typeof roles.$inferSelect>("roles").map((role) => ({ id: role.id, name: role.name }));
+  const links = both<typeof rolePermissionSets.$inferSelect>("role_permission_sets").map((link) => ({
+    roleId: link.roleId,
+    setId: link.permissionSetId,
+  }));
+  const assignmentRows = orgRows<typeof roleAssignments.$inferSelect>("role_assignments");
+  const teamRows = orgRows<typeof teams.$inferSelect>("teams");
+  const memberRows = orgRows<typeof teamMembers.$inferSelect>("team_members");
+  const appRows = orgRows<typeof apps.$inferSelect>("apps");
+  // A membership, service account, team or App whose record doesn't verify is treated as disabled: dropping it could
+  // lift a suspension, since what it says can't be trusted either way.
+  const rejected = <T>(table: string) => rejectedOf<T>(orgState, table);
+  const disabledAccounts = [
+    ...orgRows<typeof serviceAccounts.$inferSelect>("service_accounts").filter(
+      (account) => account.removedAt !== null || account.status !== "active",
+    ),
+    ...rejected<typeof serviceAccounts.$inferSelect>("service_accounts"),
+  ];
+  const inactiveMembers = [
+    ...orgRows<typeof orgMembers.$inferSelect>("org_members").filter((member) => member.status !== "active"),
+    ...rejected<typeof orgMembers.$inferSelect>("org_members"),
+  ];
+  const rejectedTeams = rejected<typeof teams.$inferSelect>("teams").map((team) => team.id);
+  const rejectedApps = rejected<typeof apps.$inferSelect>("apps").map((app) => app.id);
+  const entitlementRows = orgRows<typeof entitlements.$inferSelect>("entitlements").map((row) => ({
+    moduleId: row.moduleId,
+    expiresAt: row.expiresAt,
+    limits: row.limits,
+    graceDays: row.graceDays,
+    readOnlyDays: row.readOnlyDays,
+  }));
   const licensing = await loadLicensing(db, definition, orgId, {
     grants: entitlementRows,
     apps: appRows,
+    seats: orgRows<typeof moduleSeats.$inferSelect>("module_seats"),
     keys: options.licenseKeys,
     now: options.now,
   });
@@ -427,6 +442,7 @@ export async function loadBundle(
         .sort((a, b) => a.id.localeCompare(b.id))
         .map((row) => [row.id, [...row.enabledModules].sort()]),
     ),
+    ...(locked ? { locked: true } : {}),
     paidModules: [
       ...[...definition.modules.values()]
         .filter((module) => module.declaration.license?.required === true)
@@ -449,16 +465,10 @@ export async function loadBundle(
     ...(licensing.derived.changesAt ? { licensingRefreshAt: licensing.derived.changesAt.toISOString() } : {}),
     ...(licensing.invalid.length ? { invalidLicenseKeys: licensing.invalid } : {}),
     disabled: {
-      users: inactiveMembers.map((row) => row.userId).sort(),
-      apps: appRows
-        .filter((row) => row.removedAt)
-        .map((row) => row.id)
-        .sort(),
-      teams: teamRows
-        .filter((row) => row.removedAt)
-        .map((row) => row.id)
-        .sort(),
-      serviceAccounts: disabledAccounts.map((row) => row.id).sort(),
+      users: [...new Set(inactiveMembers.map((row) => row.userId))].sort(),
+      apps: [...new Set([...appRows.filter((row) => row.removedAt).map((row) => row.id), ...rejectedApps])].sort(),
+      teams: [...new Set([...teamRows.filter((row) => row.removedAt).map((row) => row.id), ...rejectedTeams])].sort(),
+      serviceAccounts: [...new Set(disabledAccounts.map((row) => row.id))].sort(),
     },
     actions: bundleActions(definition),
     resourceTypes: bundleResourceTypes(definition),
@@ -548,6 +558,8 @@ export async function loadLicensing(
   input: {
     grants: GrantRow[];
     apps: AppStampRow[];
+    /** The org's seats, already verified; read here when not given. */
+    seats?: { moduleId: string; userId: string; assignedAt: Date }[];
     keys?: LicensePublicKey[] | undefined;
     now?: Date | undefined;
   },
@@ -560,18 +572,20 @@ export async function loadLicensing(
   });
   const withSeatLimit = [...derived.modules.values()].filter((module) => module.limits.seats !== undefined);
   const seatRows = withSeatLimit.length
-    ? await db
-        .select({ moduleId: moduleSeats.moduleId, userId: moduleSeats.userId, assignedAt: moduleSeats.assignedAt })
-        .from(moduleSeats)
-        .where(
-          and(
-            eq(moduleSeats.orgId, orgId),
-            inArray(
-              moduleSeats.moduleId,
-              withSeatLimit.map((module) => module.moduleId),
+    ? input.seats
+      ? input.seats.filter((row) => withSeatLimit.some((module) => module.moduleId === row.moduleId))
+      : await db
+          .select({ moduleId: moduleSeats.moduleId, userId: moduleSeats.userId, assignedAt: moduleSeats.assignedAt })
+          .from(moduleSeats)
+          .where(
+            and(
+              eq(moduleSeats.orgId, orgId),
+              inArray(
+                moduleSeats.moduleId,
+                withSeatLimit.map((module) => module.moduleId),
+              ),
             ),
-          ),
-        )
+          )
     : [];
   // Only modules with an App limit need when each App turned them on.
   const enabledAt = [...derived.modules.values()].some((module) => module.limits.apps !== undefined)
@@ -647,12 +661,13 @@ export class SnapshotCache {
     const cached = this.entries.get(orgId);
     // A licensing change due by time (feature 009) rebuilds the snapshot at the same version.
     const due = cached?.snapshot.refreshAt != null && Date.now() >= cached.snapshot.refreshAt;
-    if (cached && cached.versions === versions.key && !due) {
+    const stamp = versions.stamp ?? versions.key;
+    if (cached && cached.versions === stamp && !due) {
       this.entries.delete(orgId);
       this.entries.set(orgId, cached);
       return cached.snapshot;
     }
-    const pendingKey = `${orgId}@${versions.key}`;
+    const pendingKey = `${orgId}@${stamp}`;
     let pending = this.loading.get(pendingKey);
     if (!pending) {
       pending = load().then((bundle) => indexBundle(bundle));
@@ -662,7 +677,7 @@ export class SnapshotCache {
     try {
       const snapshot = await pending;
       this.entries.delete(orgId);
-      this.entries.set(orgId, { versions: versions.key, snapshot });
+      this.entries.set(orgId, { versions: stamp, snapshot });
       while (this.entries.size > this.capacity) this.entries.delete(this.entries.keys().next().value as string);
       return snapshot;
     } finally {

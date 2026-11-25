@@ -31,6 +31,7 @@ import { requirementParts } from "./requirement-parts";
 import { sessionExpired } from "./session-limits";
 import { socialParts } from "./social";
 import { tokenParts } from "./tokens";
+import { trustParts } from "./trust-checks";
 
 export type CorePlatformAuthOptions = {
   /** From @avrik-ai/core-platform/db. */
@@ -197,6 +198,8 @@ function buildParts(environment: AuthEnvironment): AuthParts {
 
   // US4: short-lived tokens, and API keys and personal tokens in authenticateRequest.
   tokenParts(environment, parts);
+  // Identity records are checked against their seals before they sign anyone in (docs/security.md).
+  trustParts(environment, parts);
 
   return parts;
 }

@@ -142,7 +142,7 @@ async function sealTable(
 }
 
 /** Every state key that can have rows. */
-async function allStateKeys(db: CorePlatformDatabase): Promise<string[]> {
+export async function allStateKeys(db: CorePlatformDatabase): Promise<string[]> {
   const orgRows = await db.select({ id: orgs.id }).from(orgs);
   const groups = Array.from({ length: 256 }, (_, index) => `cred:${index.toString(16).padStart(2, "0")}`);
   return ["builtins", "install", ...orgRows.map((row) => `org:${row.id}`), ...groups];

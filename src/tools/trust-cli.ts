@@ -19,13 +19,16 @@ import {
   rootPublicValue,
 } from "../server/trust/keys";
 import { createTrustRuntime, type TrustRuntime } from "../server/trust/runtime";
-import { keyMismatch, readTrustState, TrustNotReadyError, upgradeTrust } from "../server/trust/upgrade";
+import type { KeyCache } from "../server/trust/seal";
+import { loadVerifiedState } from "../server/trust/state";
+import { allStateKeys, keyMismatch, readTrustState, TrustNotReadyError, upgradeTrust } from "../server/trust/upgrade";
 import { EXIT_CODES } from "./db-usage";
 import { existsSync, writeFileSync } from "node:fs";
 
 export type TrustCommand =
   | { command: "init"; out?: string }
-  | { command: "status" | "upgrade" | "public"; databaseUrl: string };
+  | { command: "status" | "upgrade" | "public"; databaseUrl: string }
+  | { command: "verify"; databaseUrl: string; key?: string };
 
 export type TrustCliContext = {
   log: (line: string) => void;
@@ -40,6 +43,7 @@ export function parseTrustArgs(
   env: Record<string, string | undefined>,
 ): TrustCommand | { error: string } {
   const [, sub, ...rest] = args;
+  if (sub === "verify") return parseVerify(rest, env);
   const options: Record<string, string> = {};
   for (let index = 0; index < rest.length; index++) {
     const arg = rest[index] ?? "";
@@ -62,6 +66,55 @@ export function parseTrustArgs(
     return { command: sub, databaseUrl };
   }
   return { error: `Unknown command: ${args.join(" ")}` };
+}
+
+/** `trust verify [<state key>] [--database-url <url>]` */
+function parseVerify(rest: string[], env: Record<string, string | undefined>): TrustCommand | { error: string } {
+  let databaseUrl = env.DATABASE_URL;
+  let key: string | undefined;
+  for (let index = 0; index < rest.length; index++) {
+    const arg = rest[index] ?? "";
+    if (arg === "--database-url") {
+      const value = rest[index + 1];
+      if (!value || value.startsWith("--")) return { error: "--database-url needs a value" };
+      databaseUrl = value;
+      index++;
+    } else if (arg.startsWith("--")) return { error: `Unknown option: ${arg}` };
+    else if (key) return { error: `Unexpected argument: ${arg}` };
+    else key = arg;
+  }
+  if (!databaseUrl) return { error: "Set DATABASE_URL or pass --database-url" };
+  if (key && !/^(builtins|install|org:[0-9a-f-]{36}|cred:[0-9a-f]{2})$/.test(key)) {
+    return { error: `${key} isn't a state key: builtins, install, org:<org id> or cred:<2 hex digits>` };
+  }
+  return { command: "verify", databaseUrl, ...(key ? { key } : {}) };
+}
+
+/** Checks every record under every state key, or one, and reports what fails. Exit 1 when anything does. */
+async function verify(db: CorePlatformDatabase, keys: KeyCache, key: string | undefined, context: TrustCliContext) {
+  const stateKeys = key ? [key] : await allStateKeys(db);
+  let problems = 0;
+  for (const stateKey of stateKeys) {
+    const state = await loadVerifiedState(db, keys, stateKey, { report: false });
+    if (state.locked) {
+      problems++;
+      context.error(
+        `${stateKey}: locked (${state.locked.check}${state.locked.table ? `, ${state.locked.table}` : ""})`,
+      );
+    }
+    for (const failure of state.failures) {
+      problems++;
+      context.error(`${stateKey}: ${failure.table} ${failure.recordId} doesn't verify (${failure.check})`);
+    }
+  }
+  if (problems === 0) {
+    context.log(`Every record verifies (${stateKeys.length} state key${stateKeys.length === 1 ? "" : "s"}).`);
+    return EXIT_CODES.ok;
+  }
+  context.error(
+    `${problems} problem(s). A record changed with SQL doesn't verify; change records through core-platform's own commands.`,
+  );
+  return EXIT_CODES.failed;
 }
 
 function init(command: { out?: string }, context: TrustCliContext): number {
@@ -100,6 +153,7 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
       for (const key of keys.keyring) context.log(rootPublicValue(key));
       return EXIT_CODES.ok;
     }
+    if (command.command === "verify") return await verify(db, keys, command.key, context);
     if (command.command === "upgrade") {
       const result = await upgradeTrust(db, runtime, { log: context.log });
       if (result.alreadyProtected) context.log("The installation is already protected.");

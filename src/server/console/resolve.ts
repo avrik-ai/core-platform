@@ -28,6 +28,7 @@ import { homeFor, myApps, myOrgs } from "../directory/home";
 import { directoryInternalsOf } from "../directory/internals";
 import type { OrgMode } from "../directory/org-mode";
 import { type LicenseNotice, type LicenseTermsView, licenseNoticesFor, licenseTerms } from "../license/shell";
+import { type TamperSummary, tamperSummary } from "../trust/alerts";
 import { appliesToOrgAndApps, probeFor } from "./gates";
 import type { ConsoleInternals } from "./internals";
 import { ADMIN_GROUPS, type AdminItem, matchRoute, type RouteMatch, SETTINGS_MENU, SINGLE_ORG } from "./routes";
@@ -117,6 +118,8 @@ export type ShellData = {
   licenseTerms: Record<string, LicenseTermsView>;
   /** Feature 009 (FR-024): the shell's license notices, only for people with `platform:license:manage`. */
   licenseNotices: LicenseNotice[];
+  /** The org's open tamper alerts, for people who may read its audit log (docs/security.md). */
+  tamper: TamperSummary | null;
   crumbs: Crumb[];
   /** The page title, for metadata and the last crumb. */
   title: string;
@@ -295,6 +298,8 @@ function buildShell(
     checks: Checks;
     current: string;
     homeTab: string | null;
+    /** The org's open tamper alerts, shown only to people who may read its audit log. */
+    tamper: TamperSummary | null;
   },
 ): ShellData {
   const { org, app, checks } = input;
@@ -400,6 +405,7 @@ function buildShell(
           internals.modules.map((module) => ({ id: module.id, label: module.label })),
         )
       : [],
+    tamper: can("platform:audit:read", "org") ? input.tamper : null,
     crumbs: [],
     title: "",
   };
@@ -587,6 +593,7 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
     checks,
     current: here,
     homeTab,
+    tamper: await tamperSummary(authz.db, found.id),
   });
   const allowed = (title: string): Resolution => ({
     outcome: "allowed",

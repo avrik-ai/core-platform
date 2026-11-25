@@ -30,10 +30,14 @@ export type TestDatabase = {
     text: string,
     values?: unknown[],
   ) => Promise<Row[]>;
-  /** Runs SQL as someone with database access but not the installation key: nothing it writes is sealed. */
+  /**
+   * Runs SQL as someone with database access but not the installation key: nothing it writes is sealed. With
+   * `triggersOff`, as the table owner turning every trigger off, so the database's own rules don't stop it either.
+   */
   tamper: <Row extends Record<string, unknown> = Record<string, unknown>>(
     text: string,
     values?: unknown[],
+    options?: { triggersOff?: boolean },
   ) => Promise<Row[]>;
 };
 
@@ -95,9 +99,10 @@ export function connect(name: string): TestDatabase {
     pool,
     db: trustedDatabase(drizzle(pool) as never, testTrust) as unknown as TestDatabase["db"],
     query: sealedQuery(pool),
-    tamper: async (text, values) =>
+    tamper: async (text, values, options = {}) =>
       inTransaction(pool, async (client) => {
         await client.query("select set_config('core_platform.trust_bypass', 'on', true)");
+        if (options.triggersOff) await client.query("set local session_replication_role = replica");
         return (await client.query(text, values)).rows;
       }),
   };

@@ -27,6 +27,8 @@ export const sessions = corePlatform.table(
     ssoProviderId: text("sso_provider_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [index("sessions_user_id_idx").on(t.userId)],
 );

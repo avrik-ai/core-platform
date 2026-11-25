@@ -80,4 +80,5 @@ export {
 } from "./shell/module-unavailable-screen";
 export { ReadOnlyNotice } from "./shell/read-only-notice";
 export { SetupScreen } from "./shell/setup-screen";
+export { TamperNotice } from "./shell/tamper-notice";
 export { ThemeToggle } from "./shell/theme-toggle";

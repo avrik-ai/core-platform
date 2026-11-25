@@ -169,6 +169,13 @@
       "when": 1795579362124,
       "tag": "0023_trust",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795581085307,
+      "tag": "0024_sealed-sessions",
+      "breakpoints": true
     }
   ]
 }

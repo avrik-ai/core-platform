@@ -13,6 +13,7 @@ import { apps } from "../../db/schema/apps";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { signInRequirements } from "../../db/schema/sign-in-requirements";
 import { consumeKeyRate } from "../keys/rate";
+import { rowVerifies } from "../trust/verify";
 import type { RequestIdentity } from "./identity";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 
@@ -85,37 +86,42 @@ export async function verifyCredential(db: CorePlatformDatabase, value: string):
   // Hash anyway, so a missing key takes as long as a wrong one.
   const hash = hashKey(value);
   if (!key || !hashesMatch(key.keyHash, hash)) return null;
+  // A key row added or changed with SQL doesn't verify, so a hash someone wrote in doesn't open anything.
+  if (!(await rowVerifies(db, apiKeys, key))) return null;
   const now = new Date();
   if (key.revokedAt || (key.expiresAt && key.expiresAt.getTime() <= now.getTime())) return null;
 
-  const [org] = await db.select({ removedAt: orgs.removedAt }).from(orgs).where(eq(orgs.id, key.orgId));
-  if (!org || org.removedAt) return null;
+  const [org] = await db.select().from(orgs).where(eq(orgs.id, key.orgId));
+  if (!(await rowVerifies(db, orgs, org)) || !org || org.removedAt) return null;
   if (key.appId) {
-    const [app] = await db.select({ removedAt: apps.removedAt }).from(apps).where(eq(apps.id, key.appId));
-    if (!app || app.removedAt) return null;
+    const [app] = await db.select().from(apps).where(eq(apps.id, key.appId));
+    if (!(await rowVerifies(db, apps, app)) || !app || app.removedAt) return null;
   }
 
   let principal: VerifiedCredential["principal"];
   if (key.serviceAccountId) {
-    const [account] = await db
-      .select({ name: serviceAccounts.name, status: serviceAccounts.status, removedAt: serviceAccounts.removedAt })
-      .from(serviceAccounts)
-      .where(eq(serviceAccounts.id, key.serviceAccountId));
+    const [account] = await db.select().from(serviceAccounts).where(eq(serviceAccounts.id, key.serviceAccountId));
+    if (!(await rowVerifies(db, serviceAccounts, account))) return null;
     if (!account || account.removedAt || account.status !== "active") return null;
     principal = { type: "service_account", serviceAccountId: key.serviceAccountId, name: account.name };
   } else if (key.userId) {
-    const [owner] = await db
-      .select({
-        email: users.email,
-        name: users.name,
-        status: users.status,
-        removedAt: users.removedAt,
-        membership: orgMembers.status,
-        lastSsoAt: orgMembers.lastSsoAt,
-      })
-      .from(users)
-      .innerJoin(orgMembers, and(eq(orgMembers.userId, users.id), eq(orgMembers.orgId, key.orgId)))
-      .where(eq(users.id, key.userId));
+    const [user] = await db.select().from(users).where(eq(users.id, key.userId));
+    const [membership] = await db
+      .select()
+      .from(orgMembers)
+      .where(and(eq(orgMembers.userId, key.userId), eq(orgMembers.orgId, key.orgId)));
+    if (!(await rowVerifies(db, users, user)) || !(await rowVerifies(db, orgMembers, membership))) return null;
+    const owner =
+      user && membership
+        ? {
+            email: user.email,
+            name: user.name,
+            status: user.status,
+            removedAt: user.removedAt,
+            membership: membership.status,
+            lastSsoAt: membership.lastSsoAt,
+          }
+        : undefined;
     if (!owner || owner.removedAt || owner.status !== "active" || owner.membership !== "active") return null;
     if (await orgRequiresSso(db, key.orgId)) {
       const freshSince = now.getTime() - SSO_FRESHNESS_DAYS * 24 * 60 * 60 * 1000;

@@ -12,6 +12,7 @@ import { and, eq, like } from "drizzle-orm";
 import { newId } from "../../db/ids";
 import { verifications } from "../../db/schema/auth";
 import { sameOriginPath } from "../../platform/auth/safe-path";
+import { rowVerifies } from "../trust/verify";
 import type { AuthEnvironment, AuthHookContext, AuthParts } from "./internals";
 import { createHash } from "node:crypto";
 
@@ -46,6 +47,8 @@ async function checkLink(environment: AuthEnvironment, token: string, consume: b
     ? await environment.db.delete(verifications).where(eq(verifications.identifier, identifier)).returning()
     : await environment.db.select().from(verifications).where(eq(verifications.identifier, identifier));
   const row = rows[0];
+  // A link record written with SQL doesn't verify, so it can't stand in for one the platform sent.
+  if (!(await rowVerifies(environment.db, verifications, row))) return false;
   return Boolean(row && row.expiresAt.getTime() > Date.now());
 }
 

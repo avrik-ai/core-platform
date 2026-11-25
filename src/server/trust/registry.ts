@@ -28,7 +28,7 @@ import {
   serviceAccounts,
 } from "../../db/schema/access";
 import { apps, cloudAccounts, entitlements } from "../../db/schema/apps";
-import { accounts, jwks, verifications } from "../../db/schema/auth";
+import { accounts, jwks, sessions, verifications } from "../../db/schema/auth";
 import { authzVersions, backendCredentials, rolePermissionSets } from "../../db/schema/authz";
 import { cloudAccountApps, cloudConnections } from "../../db/schema/cloud";
 import { invitations } from "../../db/schema/directory";
@@ -203,6 +203,17 @@ const DEFINITIONS: SealedTableDefinition[] = [
   // A used or expired verification can only be put back by someone who also has the link that was emailed.
   { table: verifications, excluded: { updatedAt: UPDATED }, scope: "none", restricts: false },
   { table: jwks, excluded: {}, scope: "install", restricts: false },
+  // A session works only with its cookie, signed with the auth secret; the seal stops its row naming someone else.
+  {
+    table: sessions,
+    excluded: {
+      updatedAt: UPDATED,
+      ipAddress: "shown to the person; decides nothing",
+      userAgent: "shown to the person; decides nothing",
+    },
+    scope: "none",
+    restricts: false,
+  },
   { table: backendCredentials, excluded: { lastUsedAt: LAST_USED }, scope: "install", restricts: false },
 ];
 
@@ -309,7 +320,6 @@ export function primaryKeyOf(table: SealedTable, row: Row): unknown[] {
 export const UNSEALED_TABLES: Record<string, string> = {
   audit_log: "protected by its own chain (audit/segments.ts)",
   authz_versions: "holds the signed statements themselves",
-  sessions: "a session works only with its cookie, which is signed with the auth secret",
   rate_limits: "counters; resetting one only lifts a limit",
   sign_in_failures: "counters; resetting one only lifts a limit",
   api_key_rate: "counters; resetting one only lifts a limit",

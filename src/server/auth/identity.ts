@@ -10,6 +10,7 @@ import { sessions } from "../../db/schema/auth";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { sameOriginPath } from "../../platform/auth/safe-path";
 import { errorResponse } from "../api/errors";
+import { rowVerifies } from "../trust/verify";
 import type { CorePlatformAuth } from "./create-auth";
 import { type AuthInternals, internalsOf } from "./internals";
 
@@ -80,8 +81,9 @@ export async function orgEntry(
 
 /** Whether the person may still be in this org: the org isn't removed and the membership is active. */
 export async function isActiveMember(internals: AuthInternals, userId: string, orgId: string): Promise<boolean> {
-  const [row] = await internals.environment.db
-    .select({ id: orgMembers.id })
+  const { db } = internals.environment;
+  const [row] = await db
+    .select({ member: orgMembers, org: orgs })
     .from(orgMembers)
     .innerJoin(orgs, eq(orgs.id, orgMembers.orgId))
     .where(
@@ -92,7 +94,8 @@ export async function isActiveMember(internals: AuthInternals, userId: string, o
         isNull(orgs.removedAt),
       ),
     );
-  return Boolean(row);
+  // Both records must be the platform's own (docs/security.md): a membership written with SQL enters nobody.
+  return Boolean(row && (await rowVerifies(db, orgMembers, row.member)) && (await rowVerifies(db, orgs, row.org)));
 }
 
 /** The identity of a session cookie in these headers, or null. Used by requireSession and authenticateRequest. */
@@ -113,10 +116,12 @@ export async function resolveSessionIdentityWith(
   const result = (await internals.instance.api.getSession({ headers })) as SessionResult;
   if (!result) return null;
 
-  const [user] = await db
-    .select({ id: users.id, email: users.email, name: users.name, status: users.status, removedAt: users.removedAt })
-    .from(users)
-    .where(eq(users.id, result.user.id));
+  // The session and the person it names must both be the platform's own records (docs/security.md): a session row
+  // someone pointed at another person with SQL, or a person changed with SQL, signs nobody in.
+  const [session] = await db.select().from(sessions).where(eq(sessions.id, result.session.id));
+  if (!session || session.userId !== result.user.id || !(await rowVerifies(db, sessions, session))) return null;
+  const [user] = await db.select().from(users).where(eq(users.id, result.user.id));
+  if (!(await rowVerifies(db, users, user))) return null;
   if (!user || user.removedAt || user.status !== "active") {
     await db.delete(sessions).where(eq(sessions.id, result.session.id));
     return null;
