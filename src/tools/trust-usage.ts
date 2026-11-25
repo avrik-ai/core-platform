@@ -9,6 +9,8 @@ export const TRUST_USAGE = [
   "core-platform trust upgrade [--accept-changes]",
   "core-platform trust public",
   "core-platform trust verify [<state key>]",
+  "core-platform trust repair <state key> --by <name> --accept|--remove [--yes]",
+  "core-platform trust accept-restore --by <name> [--yes]",
   "Each but init takes --database-url <url>, which defaults to DATABASE_URL. The installation key comes from",
   "CORE_PLATFORM_MASTER_KEY or CORE_PLATFORM_MASTER_KEY_FILE.",
 ].join("\n");

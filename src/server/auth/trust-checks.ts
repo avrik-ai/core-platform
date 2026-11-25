@@ -16,7 +16,9 @@ import { eq } from "drizzle-orm";
 
 import { accounts, verifications } from "../../db/schema/auth";
 import { users } from "../../db/schema/identity";
-import { rowVerifies } from "../trust/verify";
+import { credentialGroup } from "../trust/registry";
+import { loadVerifiedState, rowsOf } from "../trust/state";
+import { keysOf, rowVerifies } from "../trust/verify";
 import type { AuthEnvironment, AuthParts } from "./internals";
 
 type VerificationRecord = { id: string; identifier?: string; value?: string } | null;
@@ -34,6 +36,32 @@ export async function identityVerifies(environment: AuthEnvironment, userId: str
   if (!user || !(await rowVerifies(db, users, user))) return false;
   const links = await db.select().from(accounts).where(eq(accounts.userId, userId));
   for (const link of links) if (!(await rowVerifies(db, accounts, link))) return false;
+  return currentInGroup(
+    db,
+    userId,
+    user ? [{ table: "users", row: user }] : [],
+    links.map((row) => ({ table: "accounts", row })),
+  );
+}
+
+/**
+ * Whether a person's committed records are the current ones of their credential group (docs/security.md): an old
+ * copy of a record put back with SQL, such as the password from before a change, has a valid seal, but the group's
+ * signed statement no longer counts it, so the group is locked and nobody in it signs in until it's repaired.
+ */
+export async function currentInGroup(
+  db: AuthEnvironment["db"],
+  userId: string,
+  ...groups: { table: string; row: Record<string, unknown> }[][]
+): Promise<boolean> {
+  const records = groups.flat();
+  if (records.length === 0) return true;
+  const state = await loadVerifiedState(db, await keysOf(db), credentialGroup(userId));
+  if (state.locked) return false;
+  for (const { table, row } of records) {
+    const current = rowsOf(state, table).find((candidate) => candidate.id === row.id);
+    if (!current || current.seal !== row.seal) return false;
+  }
   return true;
 }
 

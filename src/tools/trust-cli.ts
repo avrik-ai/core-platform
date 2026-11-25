@@ -19,6 +19,7 @@ import {
   KeyUnavailableError,
   rootPublicValue,
 } from "../server/trust/keys";
+import { acceptRestore, behindKeys, inspectState, repairState } from "../server/trust/repair";
 import { createTrustRuntime, type TrustRuntime } from "../server/trust/runtime";
 import type { KeyCache } from "../server/trust/seal";
 import { loadVerifiedState } from "../server/trust/state";
@@ -30,7 +31,9 @@ export type TrustCommand =
   | { command: "init"; out?: string }
   | { command: "status" | "public"; databaseUrl: string }
   | { command: "upgrade"; databaseUrl: string; acceptChanges: boolean }
-  | { command: "verify"; databaseUrl: string; key?: string };
+  | { command: "verify"; databaseUrl: string; key?: string }
+  | { command: "repair"; databaseUrl: string; key: string; by: string; mode: "accept" | "remove"; yes: boolean }
+  | { command: "accept-restore"; databaseUrl: string; by: string; yes: boolean };
 
 export type TrustCliContext = {
   log: (line: string) => void;
@@ -49,6 +52,7 @@ export function parseTrustArgs(
   const acceptChanges = sub === "upgrade" && given.includes("--accept-changes");
   const rest = given.filter((arg) => !(sub === "upgrade" && arg === "--accept-changes"));
   if (sub === "verify") return parseVerify(rest, env);
+  if (sub === "repair" || sub === "accept-restore") return parseRepair(sub, rest, env);
   const options: Record<string, string> = {};
   for (let index = 0; index < rest.length; index++) {
     const arg = rest[index] ?? "";
@@ -72,6 +76,45 @@ export function parseTrustArgs(
     return { command: sub, databaseUrl };
   }
   return { error: `Unknown command: ${args.join(" ")}` };
+}
+
+const STATE_KEY = /^(builtins|install|org:[0-9a-f-]{36}|cred:[0-9a-f]{2})$/;
+
+/** `trust repair <state key> --by <name> --accept|--remove [--yes]`, `trust accept-restore --by <name> [--yes]` */
+function parseRepair(
+  sub: "repair" | "accept-restore",
+  rest: string[],
+  env: Record<string, string | undefined>,
+): TrustCommand | { error: string } {
+  let databaseUrl = env.DATABASE_URL;
+  let by: string | undefined;
+  let key: string | undefined;
+  let mode: "accept" | "remove" | undefined;
+  let yes = false;
+  for (let index = 0; index < rest.length; index++) {
+    const arg = rest[index] ?? "";
+    if (arg === "--database-url" || arg === "--by") {
+      const value = rest[index + 1];
+      if (!value || value.startsWith("--")) return { error: `${arg} needs a value` };
+      if (arg === "--by") by = value;
+      else databaseUrl = value;
+      index++;
+    } else if (arg === "--yes") yes = true;
+    else if (sub === "repair" && (arg === "--accept" || arg === "--remove")) {
+      if (mode) return { error: "Choose one of --accept and --remove" };
+      mode = arg === "--accept" ? "accept" : "remove";
+    } else if (arg.startsWith("--")) return { error: `Unknown option: ${arg}` };
+    else if (sub === "repair" && !key) key = arg;
+    else return { error: `Unexpected argument: ${arg}` };
+  }
+  if (!databaseUrl) return { error: "Set DATABASE_URL or pass --database-url" };
+  if (!by) return { error: `${sub} needs --by <your name>, recorded in the audit log` };
+  if (sub === "accept-restore") return { command: "accept-restore", databaseUrl, by, yes };
+  if (!key || !STATE_KEY.test(key)) {
+    return { error: "repair needs a state key: builtins, install, org:<org id> or cred:<2 hex digits>" };
+  }
+  if (!mode) return { error: "repair needs --accept (seal what fails as it is) or --remove (delete what fails)" };
+  return { command: "repair", databaseUrl, key, by, mode, yes };
 }
 
 /** `trust verify [<state key>] [--database-url <url>]` */
@@ -160,6 +203,44 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
       return EXIT_CODES.ok;
     }
     if (command.command === "verify") return await verify(db, keys, command.key, context);
+    if (command.command === "repair") {
+      const state = await inspectState(db, keys, command.key);
+      if (!state.locked && state.failures.length === 0) {
+        context.log(`${command.key}: every record verifies; nothing to repair.`);
+        return EXIT_CODES.ok;
+      }
+      if (state.locked) context.log(`${command.key}: locked (${state.locked.check})`);
+      for (const failure of state.failures) {
+        context.log(
+          `  ${command.mode === "remove" && failure.table !== "orgs" ? "remove" : "accept"} ${failure.table} ${failure.recordId} (${failure.check})`,
+        );
+      }
+      if (!command.yes) {
+        context.error("Nothing changed. Run it again with --yes to apply this.");
+        return EXIT_CODES.refused;
+      }
+      const result = await repairState(db, keys, command.key, command.by, command.mode);
+      context.log(
+        `Repaired ${command.key}: ${result.resealed} sealed, ${result.removed} removed. Recorded in the audit log.`,
+      );
+      return EXIT_CODES.ok;
+    }
+    if (command.command === "accept-restore") {
+      const behind = await behindKeys(db, keys);
+      if (behind.length === 0) {
+        context.log("The database isn't behind what this instance has seen; nothing to accept.");
+        return EXIT_CODES.ok;
+      }
+      for (const entry of behind)
+        context.log(`  ${entry.key}: the database has ${entry.database}, this instance saw ${entry.seen}`);
+      if (!command.yes) {
+        context.error("Nothing changed. Run it again with --yes to accept the database as it is now.");
+        return EXIT_CODES.refused;
+      }
+      await acceptRestore(db, keys, command.by);
+      context.log(`Accepted the restore for ${behind.length} state key(s). Recorded in the audit log.`);
+      return EXIT_CODES.ok;
+    }
     if (command.command === "upgrade") {
       const result = await upgradeTrust(db, runtime, { log: context.log, acceptChanges: command.acceptChanges });
       if (result.alreadyProtected) context.log("The installation is already protected.");

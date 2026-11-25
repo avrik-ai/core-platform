@@ -27,6 +27,7 @@ import {
   statementVersion,
   ZERO_DIGEST,
 } from "./seal";
+import { databaseIdentity, seenFile } from "./seen";
 
 type Row = Record<string, unknown>;
 type Queryable = CorePlatformDatabase;
@@ -123,7 +124,12 @@ export async function loadVerifiedState(
   }
   const { rows, rejected, failures } = read;
   let { locked } = read;
+  const readSeq = current?.seq ?? 0;
+  // A counter lower than this instance has seen means the database was put back from an older copy.
+  const identity = await databaseIdentity(db);
+  if (!locked && readSeq < seenFile().get(keys, identity, key)) locked = { check: "behind", table: null };
   if (locked && !(await installationProtected(db as never))) locked = null;
+  if (!locked && !inTransaction) seenFile().record(keys, identity, key, readSeq);
 
   if (options.report !== false) {
     for (const failure of failures) {
@@ -131,7 +137,7 @@ export async function loadVerifiedState(
     }
     if (locked && !locked.recordId) recordTamper(db, { check: locked.check, table: null, stateKey: key });
   }
-  const result = { key, seq: current?.seq ?? 0, locked, rows, rejected, failures };
+  const result = { key, seq: readSeq, locked, rows, rejected, failures };
   if (reusable && !locked) {
     let entries = cache.get(db);
     if (!entries) {

@@ -13,6 +13,7 @@ import { errorResponse } from "../api/errors";
 import { rowVerifies } from "../trust/verify";
 import type { CorePlatformAuth } from "./create-auth";
 import { type AuthInternals, internalsOf } from "./internals";
+import { currentInGroup } from "./trust-checks";
 
 export type Principal =
   | { type: "user"; userId: string; email: string; name: string }
@@ -122,6 +123,7 @@ export async function resolveSessionIdentityWith(
   if (!session || session.userId !== result.user.id || !(await rowVerifies(db, sessions, session))) return null;
   const [user] = await db.select().from(users).where(eq(users.id, result.user.id));
   if (!(await rowVerifies(db, users, user))) return null;
+  if (user && !(await currentInGroup(db, user.id, [{ table: "users", row: user }]))) return null;
   if (!user || user.removedAt || user.status !== "active") {
     await db.delete(sessions).where(eq(sessions.id, result.session.id));
     return null;

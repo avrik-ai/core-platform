@@ -29,6 +29,7 @@ import { ConsoleHeader } from "../../platform/shell/console-header";
 import { ConsoleSidebar } from "../../platform/shell/console-sidebar";
 import { HomeTabs } from "../../platform/shell/home-tabs";
 import { LicenseNotices } from "../../platform/shell/license-notices";
+import { LockedScreen } from "../../platform/shell/locked-screen";
 import { ModuleUnavailableScreen } from "../../platform/shell/module-unavailable-screen";
 import { ReadOnlyNotice } from "../../platform/shell/read-only-notice";
 import { SetupScreen } from "../../platform/shell/setup-screen";
@@ -425,6 +426,8 @@ export async function renderPage(
       );
     case "setup":
       return <SetupScreen />;
+    case "locked":
+      return <LockedScreen orgName={resolution.org.name} />;
     case "unavailable":
       return unavailableScreen(internals, resolution);
     case "no-access":
