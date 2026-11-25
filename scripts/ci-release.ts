@@ -20,6 +20,7 @@
  *    - a second rehearsal of the same version exits 1 and publishes nothing.
  */
 
+import { TEST_MASTER_KEY } from "../tests/fixtures/trust/test-key.ts";
 import { BINFMT_INSTALL, GO_MODULE, IMAGE_PATH, PACKAGE, PYTHON_PACKAGE, wheelName } from "./release.ts";
 import { pythonVersion } from "./sync-python-version.ts";
 import { freePort, Registry, waitFor } from "./verdaccio.ts";
@@ -36,7 +37,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { TEST_MASTER_KEY } from "../tests/fixtures/trust/test-key.ts";
 
 /** The rehearsal's installation key: the tests' fixed, patterned one, never a real key. */
 const REHEARSAL_KEY = TEST_MASTER_KEY;
@@ -452,7 +452,8 @@ async function checkImage(
       ],
       root,
     );
-    if (upgraded !== 0) throw new CheckFailed("the image couldn't protect the installation (core-platform trust upgrade)");
+    if (upgraded !== 0)
+      throw new CheckFailed("the image couldn't protect the installation (core-platform trust upgrade)");
     const port = await freePort();
     const base = `http://localhost:${port}`;
     docker(
