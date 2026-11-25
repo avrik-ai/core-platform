@@ -41,7 +41,7 @@ export default defineConfig({
   ],
   webServer: [
     // Seals what the specs write with SQL, as the console expects (tests/support/sealed-sql.ts).
-    { ...sealedSqlServer, reuseExistingServer: !process.env.CI, timeout: 60_000 },
+    { ...sealedSqlServer, cwd: root, reuseExistingServer: !process.env.CI, timeout: 60_000 },
     {
       command: [
         "mkdir -p tests/.tmp",
