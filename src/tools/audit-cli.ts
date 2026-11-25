@@ -21,9 +21,11 @@ import { AuditExportTooLargeError, exportIn } from "../server/audit/export";
 import { type AuditFilters, type AuditScope, parseFilters } from "../server/audit/query";
 import { listIn, type ReadContext } from "../server/audit/records";
 import { runRetention, setRetention } from "../server/audit/retention";
+import { sealAuditLog, verifyAuditLog } from "../server/audit/segments";
 import { CorePlatformAdminError } from "../server/auth/admin";
 import { buildDefinition } from "../server/authz/schema";
 import { trustedDatabase } from "../server/trust/database";
+import { keysOf } from "../server/trust/verify";
 import { EXIT_CODES } from "./db-usage";
 import { createWriteStream } from "node:fs";
 import { Readable } from "node:stream";
@@ -51,6 +53,7 @@ const COMMANDS: Record<string, Spec> = {
   "audit export": { options: ["org?", ...FILTERS, "out"], flags: ["installation"] },
   "audit retention set": { options: ["org?", "days"], flags: ["installation"] },
   "audit retention run": { options: ["limit?"] },
+  "audit verify": { options: [] },
 };
 
 export type AuditCommand = {
@@ -91,7 +94,7 @@ export function parseAuditArgs(
   for (const option of spec.options.filter((candidate) => !candidate.endsWith("?"))) {
     if (!options[option]) return { error: `${name} needs --${option}` };
   }
-  if (name !== "audit retention run" && Boolean(options.org) === flags.has("installation")) {
+  if (name !== "audit retention run" && name !== "audit verify" && Boolean(options.org) === flags.has("installation")) {
     return { error: "Pass exactly one of --org and --installation" };
   }
   if (options.kind && !(AUDIT_RECORD_KINDS as readonly string[]).includes(options.kind)) {
@@ -171,6 +174,23 @@ const cell = (value: string | null | undefined) => value ?? "-";
 async function run(command: AuditCommand, db: CorePlatformDatabase, context: AuditCliContext): Promise<number> {
   const { options } = command;
   const reading: ReadContext = { db, definition: buildDefinition([]) };
+  if (command.command === "audit verify") {
+    // The chain covers records once they're a minute old; close what's ready first, so the check is current.
+    const keys = await keysOf(db);
+    await sealAuditLog(db, keys);
+    const { segments, problems } = await verifyAuditLog(db, keys);
+    for (const problem of problems) {
+      context.error(
+        `${problem.scope}${problem.segment === null ? "" : ` segment ${problem.segment}`}${problem.recordId ? ` record ${problem.recordId}` : ""}: ${problem.problem}`,
+      );
+    }
+    if (problems.length) {
+      context.error(`${problems.length} problem(s) in the audit log's chain (docs/security.md).`);
+      return EXIT_CODES.failed;
+    }
+    context.log(`The audit log is intact: ${segments} segment(s), each record matching its checksum.`);
+    return EXIT_CODES.ok;
+  }
   if (command.command === "audit list") {
     const filters = parseFilters(filtersOf(options));
     const scope = await scopeOf(db, command);

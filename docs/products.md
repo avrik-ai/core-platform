@@ -141,9 +141,13 @@ then the product's, then the new console and backend. Never seed a production da
 
   The image is published for linux/amd64 and linux/arm64, runs as the `node` user, and has no development credentials.
   Its exit codes are the CLI's ([database.md](database.md#3-deploying)). Use exactly the version the console pins.
-- **Settings**: `DATABASE_URL`, `CORE_PLATFORM_BASE_URL` (the console's public URL, which is also the tokens' issuer)
-  and `CORE_PLATFORM_AUTH_SECRET` (at least 32 random characters). The starter's console refuses to start without
-  them in production.
+- **Settings**: `DATABASE_URL`, `CORE_PLATFORM_BASE_URL` (the console's public URL, which is also the tokens' issuer),
+  `CORE_PLATFORM_AUTH_SECRET` (at least 32 random characters) and the installation key, `CORE_PLATFORM_MASTER_KEY` or
+  `CORE_PLATFORM_MASTER_KEY_FILE` ([security.md](security.md)). The starter's console refuses to start without them
+  in production. Create the key once with `core-platform trust init`, keep it in your secret store apart from the
+  database, and give every console instance and every CLI run the same one.
+- **Protecting the installation**: after the first deploy's migrations, run `core-platform trust upgrade` once, with
+  the key. A production console refuses to start until the installation is protected.
 - **Email**: replace `consoleMailer()` with `sesMailer()` ([directory.md](directory.md)). In production,
   `consoleMailer()` refuses to send unless `CORE_PLATFORM_ALLOW_CONSOLE_MAILER=1`, which only the starter's
   `compose.yaml` sets.

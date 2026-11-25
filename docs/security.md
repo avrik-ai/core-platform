@@ -90,6 +90,17 @@ createConsole({
 A provider is asked once, when the console starts, and the key is kept in memory: no request depends on the provider
 being reachable.
 
+### Rotating the key
+
+1. Create a new key with a higher version (`core-platform trust init` writes version 1; give the new one the next
+   version, `cpk1.2.…`) and add it to every process's keyring, keeping the old one: `CORE_PLATFORM_MASTER_KEY` takes
+   several keys separated by commas, the key file one per line.
+2. Run `core-platform trust rotate`. It moves each group's records and its signed statement to the new version
+   together, so everything keeps verifying while it runs, and encrypts every policy under it. Passwords move at
+   their owners' next sign-in. A record that doesn't verify isn't moved: repair it, then rotate again.
+3. Give backends the new root public value it prints, alongside the old one.
+4. Once `core-platform trust status` shows no records sealed with the old version, remove it from the keyrings.
+
 ## 3. Protecting an installation
 
 A new installation is protected when it's first seeded (`core-platform seed`) or, outside production, when its console
@@ -168,7 +179,32 @@ them is refused, since that's what putting back an old copy looks like; run this
 An instance that starts with an empty folder accepts what the database has, so keep that folder on a disk that
 survives restarts.
 
-## 6. Deploying
+## 6. The audit log's chain
+
+Every 15 seconds, one console instance closes a **segment** of the audit log for each org, and one for the
+installation's own records, over the records written since the last that are at least a minute old. A segment holds
+each record's id, time and checksum (an HMAC under the key over every field), and a chain value over the segment
+before it. So:
+
+- a record edited or forged after its segment closed doesn't match its checksum;
+- a record removed is missing from its segment, unless retention removed it, which shows from its own record of how
+  far it reached;
+- a segment changed or removed breaks the chain, and each instance remembers the latest segment it has seen, in the
+  same `seen.json`, so removing the newest ones shows too;
+- a record that's older than the latest segment but in none of them was written outside the platform.
+
+```bash
+core-platform audit verify
+```
+
+closes what's ready, then checks every segment and record and reports the first problems, or "the audit log is
+intact". Records from before an installation was protected are chained by `trust upgrade` and marked as such.
+
+The limit: records written in the last minute aren't in a segment yet, so removing one then goes unseen, and a record
+whose transaction commits more than a minute after it was written is left out of the chain (`audit verify` reports
+it).
+
+## 7. Deploying
 
 - **Keep the key and the database apart.** The key goes in the deployment's secret store, never in the database, its
   backups or the repository. Someone who gets both can bypass every protection here.

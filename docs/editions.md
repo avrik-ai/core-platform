@@ -26,6 +26,7 @@ This edition holds the security baseline, which is never enterprise-only:
 | Audit | The audit log with search, filters and export, retention, and module events ([audit.md](audit.md)) |
 | Backends | The Go and Python token verifiers and authorizers ([authz.md](authz.md), [python.md](python.md)) |
 | Console | The console shell, Admin screens, cloud accounts, licensing and paid modules ([console.md](console.md), [cloud.md](cloud.md), [licensing.md](licensing.md)) |
+| Tamper protection | Sealed records, encrypted policies, keyed password storage, the audit log's chain, and the installation key from a file or the environment ([security.md](security.md)) |
 | Security fixes | Every security fix and vulnerability mitigation |
 
 ## core-platform-ee
@@ -36,6 +37,7 @@ This edition holds the security baseline, which is never enterprise-only:
 | Directory provisioning | SCIM 2.0 provisioning of people and teams |
 | Conditions | Permission rules that test a resource's attributes, its tags or who created it |
 | Screens | Enhanced Admin screens |
+| Key custody | The installation key held in a cloud key service and unwrapped when the console or a backend starts |
 
 When an org's enterprise license ends, the security settings it already uses keep working, read-only: people keep
 signing in through single sign-on, the identity provider keeps provisioning, and conditions keep applying. Admins can
@@ -67,6 +69,8 @@ An extension can contribute:
 | API routes | Routes under `/api/core-platform/v1`, described like the platform's own ([api.md](api.md)) |
 | Platform actions | `platform:<noun>:<verb>` actions that join built-in roles, and audit actions it records as admin changes |
 | A licensed feature | One feature, such as `enterprise`, gated by the platform's license checks like a paid module |
+| Sealed tables | The extension's own records that grant or restrict access, sealed and counted in their org's statement like the platform's ([security.md](security.md)) |
+| Key providers | Where the installation key comes from, passed as `createConsole({ trust: { keys } })` |
 
 What an extension can and can't do:
 

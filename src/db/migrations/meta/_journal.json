@@ -183,6 +183,13 @@
       "when": 1795582222176,
       "tag": "0025_encrypted-policies",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795582887512,
+      "tag": "0026_audit-chain",
+      "breakpoints": true
     }
   ]
 }

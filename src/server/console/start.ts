@@ -14,6 +14,7 @@ import { apps } from "../../db/schema/apps";
 import { orgs } from "../../db/schema/identity";
 import { installationSettings } from "../../db/schema/keys";
 import { moduleRegistry } from "../../db/schema/modules";
+import { sealAuditLog } from "../audit/segments";
 import { ensureReady } from "../authz/access";
 import { compareSemver } from "../authz/builtins";
 import { authzInternalsOf } from "../authz/internals";
@@ -45,6 +46,18 @@ export async function startConsole(internals: ConsoleInternals, log: StartLog = 
   } catch (error) {
     log.error("[core-platform] couldn't record the console's modules at startup; the first request retries.", error);
     return;
+  }
+  // The audit log's chain: one instance at a time closes segments over records a minute old (docs/security.md).
+  if (!process.env.VITEST) {
+    const sealer = setInterval(() => {
+      void internals.trust
+        .keys()
+        .then((keys) => sealAuditLog(authz.db, keys))
+        .catch((error: unknown) =>
+          log.error("[core-platform] couldn't extend the audit log's chain; the next run retries.", error),
+        );
+    }, 15_000);
+    sealer.unref?.();
   }
   const mode = internals.orgMode;
   if (mode === "single") {

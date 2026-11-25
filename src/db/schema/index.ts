@@ -12,7 +12,7 @@ import { installation, licenseNotices, licenses, moduleSeats } from "./license";
 import { moduleRegistry } from "./modules";
 import { signInRequirements } from "./sign-in-requirements";
 import { teamMembers, teams } from "./teams";
-import { trustKeys, trustMeta } from "./trust";
+import { auditSegments, trustKeys, trustMeta } from "./trust";
 
 export { corePlatform } from "./columns";
 export {
@@ -22,6 +22,7 @@ export {
   apiKeys,
   apps,
   auditLog,
+  auditSegments,
   authzVersions,
   backendCredentials,
   cloudAccountApps,
