@@ -2585,6 +2585,7 @@ export class TrustNotReadyError extends Error {
 // @public (undocumented)
 export type TrustOptions = {
     keys?: KeyProvider;
+    publishExpirySeconds?: number;
 };
 
 // @public (undocumented)
