@@ -8,7 +8,7 @@
  */
 import "server-only";
 
-import { asc, eq, gt, sql } from "drizzle-orm";
+import { asc, eq, gt, isNotNull, sql } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { authzVersions } from "../../db/schema/authz";
@@ -19,7 +19,15 @@ import { computeDigest } from "./database";
 import { checkValue, KeyUnavailableError, rootPublicValue } from "./keys";
 import { SEALED_TABLES, type SealedTable } from "./registry";
 import type { TrustRuntime } from "./runtime";
-import { checkSeal, type KeyCache, sealRow, signStatement } from "./seal";
+import {
+  checkSeal,
+  checkStatement,
+  type KeyCache,
+  type SealCheck,
+  sealRow,
+  signStatement,
+  statementVersion,
+} from "./seal";
 
 type Row = Record<string, unknown>;
 export type UpgradeLog = (line: string) => void;
@@ -89,7 +97,11 @@ export async function assertTrustReady(
       "[core-platform] This installation isn't protected yet. Run `core-platform trust upgrade` once, then start the console again.",
     );
   }
-  await upgradeTrust(db, runtime, { log: options.log ?? ((line) => console.info(`[core-platform] trust: ${line}`)) });
+  // Development only: a development database's records are sealed as they are, unless it was protected before.
+  await upgradeTrust(db, runtime, {
+    log: options.log ?? ((line) => console.info(`[core-platform] trust: ${line}`)),
+    acceptChanges: true,
+  });
 }
 
 async function setProgress(db: CorePlatformDatabase, step: string, value: unknown) {
@@ -173,7 +185,7 @@ export async function signState(db: CorePlatformDatabase, keys: KeyCache, key: s
 export async function upgradeTrust(
   db: CorePlatformDatabase,
   runtime: TrustRuntime,
-  options: { log?: UpgradeLog; now?: Date } = {},
+  options: { log?: UpgradeLog; now?: Date; acceptChanges?: boolean } = {},
 ): Promise<{ alreadyProtected: boolean; sealed: number }> {
   const log = options.log ?? (() => undefined);
   const keys = await runtime.keys();
@@ -182,14 +194,26 @@ export async function upgradeTrust(
   if (mismatch) throw new TrustNotReadyError(`${mismatch} Nothing was changed.`);
   if (state.protectedAt) return { alreadyProtected: true, sealed: 0 };
 
-  await db.insert(trustMeta).values({ id: true }).onConflictDoNothing();
-  for (const key of keys.keyring) {
-    await db
-      .insert(trustKeys)
-      .values({ version: key.version, checkValue: checkValue(key), rootPublic: rootPublicValue(key) })
-      .onConflictDoNothing();
+  // Key versions are recorded only when an upgrade finishes, so recorded versions with no protection mean someone
+  // cleared it. Records that changed since their statements were signed are never sealed as they are then; before
+  // protection, only when the operator says so.
+  const changed = await changedSinceSigned(db, keys);
+  if (state.keyVersions.length > 0) {
+    if (changed.length > 0) {
+      throw new TrustNotReadyError(
+        `This installation was protected, and its record of that was removed. Records under ${changed.slice(0, 5).join(", ")}${changed.length > 5 ? ` and ${changed.length - 5} more` : ""} changed outside core-platform since. Run \`core-platform trust verify\` and \`core-platform trust repair\` first. Nothing was changed.`,
+      );
+    }
+    log("the installation was protected before; nothing changed since, so its protection is restored");
+  } else if (changed.length > 0 && !options.acceptChanges) {
+    throw new TrustNotReadyError(
+      `Records under ${changed.slice(0, 5).join(", ")}${changed.length > 5 ? ` and ${changed.length - 5} more` : ""} changed outside core-platform since the platform last wrote them. Check them, then run \`core-platform trust upgrade --accept-changes\` to seal them as they are. Nothing was changed.`,
+    );
+  } else if (changed.length > 0) {
+    log(`sealing records under ${changed.length} state key(s) that changed outside core-platform, as asked`);
   }
-  log(`recorded key version(s) ${keys.keyring.map((key) => key.version).join(", ")}`);
+
+  await db.insert(trustMeta).values({ id: true }).onConflictDoNothing();
 
   let sealed = 0;
   for (const table of SEALED_TABLES) sealed += await sealTable(db, keys, table, log);
@@ -201,12 +225,50 @@ export async function upgradeTrust(
   await setProgress(db, "statements", true);
 
   const now = options.now ?? new Date();
-  await db
-    .update(trustMeta)
-    .set({ protectedAt: now, passwordDeadline: new Date(now.getTime() + PASSWORD_DEADLINE_DAYS * 86_400_000) })
-    .where(eq(trustMeta.id, true));
+  await db.transaction(async (tx) => {
+    for (const key of keys.keyring) {
+      await tx
+        .insert(trustKeys)
+        .values({ version: key.version, checkValue: checkValue(key), rootPublic: rootPublicValue(key) })
+        .onConflictDoNothing();
+    }
+    await tx
+      .update(trustMeta)
+      .set({ protectedAt: now, passwordDeadline: new Date(now.getTime() + PASSWORD_DEADLINE_DAYS * 86_400_000) })
+      .where(eq(trustMeta.id, true));
+  });
+  log(`recorded key version(s) ${keys.keyring.map((key) => key.version).join(", ")}`);
   log("the installation is protected");
   return { alreadyProtected: false, sealed };
+}
+
+/**
+ * State keys whose records changed since their statement was signed: the statement doesn't verify, or the records
+ * that verify don't add up to it, or a record sealed by the platform doesn't verify any more. Records with no seal
+ * yet, from before protection, don't count.
+ */
+export async function changedSinceSigned(db: CorePlatformDatabase, keys: KeyCache): Promise<string[]> {
+  const rows = await db
+    .select({
+      key: authzVersions.key,
+      seq: authzVersions.seq,
+      digest: authzVersions.digest,
+      statement: authzVersions.statement,
+    })
+    .from(authzVersions)
+    .where(isNotNull(authzVersions.statement));
+  const changed: string[] = [];
+  for (const row of rows) {
+    if (checkStatement(keys, row.statement, row.key, row.seq, row.digest) !== "ok") {
+      changed.push(row.key);
+      continue;
+    }
+    const failures: { table: string; primaryKey: unknown[]; check: SealCheck }[] = [];
+    const version = statementVersion(row.statement) ?? keys.current.version;
+    const digest = await computeDigest(db, keys, row.key, version, false, failures);
+    if (digest !== row.digest || failures.some((failure) => failure.check !== "missing")) changed.push(row.key);
+  }
+  return changed;
 }
 
 /** Rows that don't verify, for `trust verify` and `trust status`. */

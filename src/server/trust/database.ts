@@ -17,8 +17,8 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { authzVersions } from "../../db/schema/authz";
-import { trustMeta } from "../../db/schema/trust";
 import { canonicalColumnValue } from "./canonical";
+import { installationProtected } from "./protection";
 import {
   keyCondition,
   primaryKeyOf,
@@ -30,6 +30,7 @@ import {
   stateKeyOf,
 } from "./registry";
 import { defaultTrustRuntime, type TrustRuntime } from "./runtime";
+import { schemaProblem } from "./schema-guard";
 import {
   addDigest,
   checkSeal,
@@ -174,6 +175,7 @@ export async function sealTouched(tx: Transaction, keys: KeyCache): Promise<void
   if (touched.length === 0) return;
   await assertTriggerFunction(tx);
   const isProtected = await protectedNow(tx);
+  if (isProtected) await assertSchema(tx);
   const changes: Change[] = [];
   const byTable = new Map<string, Touched[]>();
   for (const entry of touched) {
@@ -233,9 +235,20 @@ async function assertTriggerFunction(tx: Transaction) {
   }
 }
 
+const schemaChecked = new WeakSet<object>();
+
+/** Once per transaction: the schema is the one the platform's migrations made (schema-guard.ts). */
+async function assertSchema(tx: Transaction) {
+  if (schemaChecked.has(tx as object)) return;
+  const problem = await schemaProblem(tx as never);
+  if (problem) {
+    throw new TamperError(`schema-${problem.reason}`, null, null, `${problem.detail} Nothing was saved.`);
+  }
+  schemaChecked.add(tx as object);
+}
+
 async function protectedNow(tx: Queryable): Promise<boolean> {
-  const [meta] = await tx.select({ protectedAt: trustMeta.protectedAt }).from(trustMeta);
-  return Boolean(meta?.protectedAt);
+  return installationProtected(tx as never);
 }
 
 function primaryKeyCondition(table: SealedTable, primaryKey: unknown[]) {
@@ -323,6 +336,23 @@ async function applyChanges(tx: Queryable, keys: KeyCache, changes: Change[], is
       // must verify once the installation is protected. The rows include this transaction's own, sealed above.
       version = keys.current.version;
       digest = await computeDigest(tx, keys, key, version, isProtected);
+      if (isProtected) {
+        // Once protected, a key's statement is never removed: a key that had one, or has rows this transaction
+        // didn't write, lost it to someone else. Signing what's there now would approve whatever they changed.
+        let own = ZERO_DIGEST;
+        for (const change of byKey.get(key) ?? []) {
+          if (change.sign === 1)
+            own = addDigest(own, digestElement(keys, version, change.table, change.primaryKey, change.seal));
+        }
+        if ((state?.seq ?? 0) > 0 || digest !== own) {
+          throw new TamperError(
+            "statement-missing",
+            key,
+            null,
+            `The signed state of ${key} is missing, so nothing was saved.`,
+          );
+        }
+      }
     } else {
       throw new TamperError(
         `statement-${check}`,

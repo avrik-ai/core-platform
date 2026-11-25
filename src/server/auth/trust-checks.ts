@@ -28,8 +28,10 @@ type InternalAdapter = {
 /** Whether a user's committed identity records all verify. */
 export async function identityVerifies(environment: AuthEnvironment, userId: string): Promise<boolean> {
   const { db } = environment;
+  // The person's record is committed before a session is made for them; not finding it isn't a pass. A person signed
+  // in by an extension's provider may have no sign-in account record.
   const [user] = await db.select().from(users).where(eq(users.id, userId));
-  if (user && !(await rowVerifies(db, users, user))) return false;
+  if (!user || !(await rowVerifies(db, users, user))) return false;
   const links = await db.select().from(accounts).where(eq(accounts.userId, userId));
   for (const link of links) if (!(await rowVerifies(db, accounts, link))) return false;
   return true;
@@ -40,8 +42,8 @@ async function verificationVerifies(environment: AuthEnvironment, found: Verific
   if (!found) return true;
   const { db } = environment;
   const [row] = await db.select().from(verifications).where(eq(verifications.id, found.id));
-  // Not visible outside the transaction creating it, so it's the platform's own.
-  if (!row) return true;
+  // Better Auth found it, so a committed record should be here; one that isn't wasn't the platform's.
+  if (!row) return false;
   if (!(await rowVerifies(db, verifications, row))) return false;
   // The record Better Auth uses must be the one that verified, not a second answer for the same id.
   return (

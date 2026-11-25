@@ -27,7 +27,8 @@ import { existsSync, writeFileSync } from "node:fs";
 
 export type TrustCommand =
   | { command: "init"; out?: string }
-  | { command: "status" | "upgrade" | "public"; databaseUrl: string }
+  | { command: "status" | "public"; databaseUrl: string }
+  | { command: "upgrade"; databaseUrl: string; acceptChanges: boolean }
   | { command: "verify"; databaseUrl: string; key?: string };
 
 export type TrustCliContext = {
@@ -42,7 +43,10 @@ export function parseTrustArgs(
   args: string[],
   env: Record<string, string | undefined>,
 ): TrustCommand | { error: string } {
-  const [, sub, ...rest] = args;
+  const [, sub, ...given] = args;
+  // `trust upgrade --accept-changes` seals records that changed outside core-platform before protection, as they are.
+  const acceptChanges = sub === "upgrade" && given.includes("--accept-changes");
+  const rest = given.filter((arg) => !(sub === "upgrade" && arg === "--accept-changes"));
   if (sub === "verify") return parseVerify(rest, env);
   const options: Record<string, string> = {};
   for (let index = 0; index < rest.length; index++) {
@@ -63,6 +67,7 @@ export function parseTrustArgs(
     if (unknown) return { error: `Unknown option: --${unknown}` };
     const databaseUrl = options["database-url"] ?? env.DATABASE_URL;
     if (!databaseUrl) return { error: "Set DATABASE_URL or pass --database-url" };
+    if (sub === "upgrade") return { command: sub, databaseUrl, acceptChanges };
     return { command: sub, databaseUrl };
   }
   return { error: `Unknown command: ${args.join(" ")}` };
@@ -155,7 +160,7 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
     }
     if (command.command === "verify") return await verify(db, keys, command.key, context);
     if (command.command === "upgrade") {
-      const result = await upgradeTrust(db, runtime, { log: context.log });
+      const result = await upgradeTrust(db, runtime, { log: context.log, acceptChanges: command.acceptChanges });
       if (result.alreadyProtected) context.log("The installation is already protected.");
       return EXIT_CODES.ok;
     }

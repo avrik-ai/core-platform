@@ -16,3 +16,11 @@ Records that don't verify grant nothing (docs/security.md).
   at most once an hour each. People who may read the org's audit log see a notice in the console, and
   `POST /api/core-platform/v1/audit/tamper/acknowledge` resolves the alerts once the org's records verify again.
 - `core-platform trust verify` reports every record that fails.
+- Before it seals anything, the platform checks that the `core_platform` schema's triggers, rules, row policies,
+  defaults and functions are its migrations' own, and that the session finds Postgres's functions first. After an
+  upgrade, consoles still on the older version refuse changes until they're replaced.
+- An installation stays protected: its record of protection and of its key versions can't be cleared, a console that
+  has seen it protected keeps treating it so, and `core-platform trust upgrade` won't seal records that changed since
+  the platform wrote them unless given `--accept-changes`, and never once the installation was protected.
+- A group whose signed statement was removed isn't signed again by the next change, and backend credentials must
+  verify too.

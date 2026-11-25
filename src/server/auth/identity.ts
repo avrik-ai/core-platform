@@ -127,7 +127,8 @@ export async function resolveSessionIdentityWith(
     return null;
   }
 
-  const ssoProviderId = result.session.ssoProviderId ?? null;
+  // What the session grants comes from the record that verified, not from Better Auth's own read of it.
+  const ssoProviderId = session.ssoProviderId ?? null;
   let orgId: string | null;
   let orgUnavailable = false;
   const requested = requestedOrg(headers);
@@ -138,7 +139,7 @@ export async function resolveSessionIdentityWith(
         ? requested
         : null;
   } else {
-    orgId = result.session.activeOrgId ?? null;
+    orgId = session.activeOrgId ?? null;
     if (orgId) {
       const allowed = (await orgEntry(internals, { userId: user.id, orgId, ssoProviderId })) === "ok";
       if (!allowed) {

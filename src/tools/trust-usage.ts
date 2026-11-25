@@ -6,7 +6,7 @@
 export const TRUST_USAGE = [
   "core-platform trust init [--out <file>]",
   "core-platform trust status",
-  "core-platform trust upgrade",
+  "core-platform trust upgrade [--accept-changes]",
   "core-platform trust public",
   "core-platform trust verify [<state key>]",
   "Each but init takes --database-url <url>, which defaults to DATABASE_URL. The installation key comes from",

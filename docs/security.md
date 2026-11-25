@@ -24,6 +24,13 @@ verifications, and the token-signing keys.
 - **Changes outside the platform are refused.** Once an installation is protected, a database trigger refuses SQL that
   changes a sealed record unless the platform made it. That's a convenience, not the protection: someone who turns the
   triggers off still can't make a record the platform accepts.
+- **The platform won't seal through a changed schema.** Before it seals anything, it checks that the `core_platform`
+  schema's triggers, rules, row policies, column defaults and functions are the ones its migrations made, and that the
+  database session finds Postgres's own functions first. Otherwise someone could add a trigger that writes a record of
+  their own during one of the platform's changes; instead the change is refused and an alert raised.
+- **Protection can't be switched off.** The record that an installation is protected, and of the key versions it has
+  used, can't be cleared or removed, and a console that has seen the installation protected keeps treating it so. If
+  that record is removed anyway, `core-platform trust upgrade` refuses to run while any record changed since.
 
 The limit: these protections hold against **database access alone**. Someone who holds the installation key as well as
 the database can do anything the platform can. Keep the key and the database apart (section 4).
@@ -81,9 +88,14 @@ first starts. An existing installation is protected once, with:
 core-platform trust upgrade
 ```
 
-It records the key's check value (which tells a configured key from another installation's, and reveals nothing about
-the key), seals every record, signs every group's statement, and marks the installation protected. It picks up where it
-stopped if it's interrupted. Once an installation is protected, running it again changes nothing.
+It seals every record, signs every group's statement, then records the key's check value (which tells a configured
+key from another installation's, and reveals nothing about the key) and marks the installation protected. It picks up
+where it stopped if it's interrupted. Once an installation is protected, running it again changes nothing.
+
+First it checks the records the platform has already written: a record changed with SQL since, such as by a script
+that fixed data by hand, would otherwise be sealed as it is. It lists the groups that changed and stops; check them,
+then run `core-platform trust upgrade --accept-changes` to seal them as they are. A development console's first start
+accepts them.
 
 A production console refuses to start until the installation is protected, and refuses a key that isn't the
 installation's, saying which; neither changes anything.
@@ -129,3 +141,6 @@ it already verified, so the change grants nothing either way.
 - **Give the console a role that can only read and write rows**, and run migrations with a separate role that owns the
   tables ([database.md](database.md)). A role that doesn't own the tables can't turn the triggers off.
 - **Give people read-only access** to the database, and turn on the database's activity logging.
+- **Upgrading core-platform**: a console only seals in a database whose last platform migration is one it knows. Once
+  a newer version's migrations have run, consoles still on the older version refuse changes until they're replaced,
+  sign-ins included, so replace them promptly after migrating. Reads keep working throughout.

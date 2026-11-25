@@ -13,10 +13,10 @@ import { eq, sql } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { authzVersions } from "../../db/schema/authz";
-import { trustMeta } from "../../db/schema/trust";
 import { recordTamper } from "./alerts";
 import { canonicalColumnValue } from "./canonical";
 import { sealTouched } from "./database";
+import { installationProtected } from "./protection";
 import { keyCondition, SEALED_TABLES, type SealedTable } from "./registry";
 import {
   addDigest,
@@ -58,12 +58,6 @@ function recordIdOf(table: SealedTable, row: Row): string {
 async function inPlatformTransaction(db: Queryable): Promise<boolean> {
   const { rows } = await db.execute(sql`select current_setting('core_platform.trust', true) as trust`);
   return (rows[0] as { trust?: string } | undefined)?.trust === "on";
-}
-
-/** Whether the installation has been protected. Before it is, nothing can be checked, so nothing is locked. */
-async function isProtected(db: Queryable): Promise<boolean> {
-  const [meta] = await db.select({ protectedAt: trustMeta.protectedAt }).from(trustMeta);
-  return Boolean(meta?.protectedAt);
 }
 
 /**
@@ -129,7 +123,7 @@ export async function loadVerifiedState(
   }
   const { rows, rejected, failures } = read;
   let { locked } = read;
-  if (locked && !(await isProtected(db))) locked = null;
+  if (locked && !(await installationProtected(db as never))) locked = null;
 
   if (options.report !== false) {
     for (const failure of failures) {

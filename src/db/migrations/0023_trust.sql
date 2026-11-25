@@ -52,6 +52,25 @@ ALTER TABLE "core_platform"."authz_versions" ADD CONSTRAINT "authz_versions_key_
 -- The hand-written part: the protection's one row, then the trigger that records what each platform transaction
 -- changes in a sealed table (src/server/trust/triggers.ts generates this part, and a test checks they match).
 INSERT INTO "core_platform"."trust_meta" (id) VALUES (true);--> statement-breakpoint
+-- Once protected, an installation stays protected: the record of it can't be cleared or removed, and recorded key
+-- versions can't be removed or changed. Someone who turns this off still can't make the platform seal what they
+-- changed (src/server/trust/protection.ts, upgrade.ts).
+CREATE OR REPLACE FUNCTION "core_platform"."trust_keep"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'trust_meta' THEN
+    IF OLD.protected_at IS NOT NULL AND (TG_OP = 'DELETE' OR NEW.protected_at IS DISTINCT FROM OLD.protected_at) THEN
+      RAISE EXCEPTION 'core_platform.trust_meta: an installation stays protected' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+  ELSIF TG_OP = 'DELETE' OR NEW.version <> OLD.version OR NEW.check_value <> OLD.check_value THEN
+    RAISE EXCEPTION 'core_platform.trust_keys: a recorded key version stays as it is' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END;
+$$;--> statement-breakpoint
+CREATE TRIGGER "trust_keep" BEFORE UPDATE OR DELETE ON "core_platform"."trust_meta"
+  FOR EACH ROW EXECUTE FUNCTION "core_platform"."trust_keep"();--> statement-breakpoint
+CREATE TRIGGER "trust_keep" BEFORE UPDATE OR DELETE ON "core_platform"."trust_keys"
+  FOR EACH ROW EXECUTE FUNCTION "core_platform"."trust_keep"();--> statement-breakpoint
 CREATE OR REPLACE FUNCTION "core_platform"."trust_touch"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF coalesce(current_setting('core_platform.trust', true), '') <> 'on' THEN
