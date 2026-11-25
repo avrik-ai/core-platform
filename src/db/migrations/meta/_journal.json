@@ -176,6 +176,13 @@
       "when": 1795581085307,
       "tag": "0024_sealed-sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795582222176,
+      "tag": "0025_encrypted-policies",
+      "breakpoints": true
     }
   ]
 }

@@ -9,6 +9,7 @@ import { APIError } from "better-auth/api";
 import { changeEmailConfirmation, resetPasswordEmail, verificationEmail } from "./emails";
 import type { AuthEnvironment, AuthParts } from "./internals";
 import { trackLink } from "./links";
+import { hashKeyedPassword, upgradePassword, verifyKeyedPassword } from "./password-hash";
 import { requirementFor } from "./requirements";
 
 type LinkData = { user: { id: string; email: string }; url: string; token: string };
@@ -31,6 +32,13 @@ export function verificationClaims(token: string): {
 export function accountParts(environment: AuthEnvironment, parts: AuthParts) {
   const { mailer, brand } = environment;
 
+  // A password stored before the installation was protected takes the keyed form once its owner signs in with it.
+  parts.after.push(async (ctx) => {
+    if (ctx.path !== "/sign-in/email" || typeof ctx.body?.password !== "string") return;
+    const userId = (ctx.context as { newSession?: { user?: { id?: unknown } } | null }).newSession?.user?.id;
+    if (typeof userId === "string") await upgradePassword(environment.db, userId, ctx.body.password);
+  });
+
   parts.options.push({
     emailAndPassword: {
       enabled: true,
@@ -42,6 +50,12 @@ export function accountParts(environment: AuthEnvironment, parts: AuthParts) {
       disableSignUp: false,
       resetPasswordTokenExpiresIn: 60 * 60,
       revokeSessionsOnPasswordReset: true,
+      // Keyed with the installation key, so a copy of the database can't test passwords (docs/security.md).
+      password: {
+        hash: (password: string) => hashKeyedPassword(environment.db, password),
+        verify: ({ hash, password }: { hash: string; password: string }) =>
+          verifyKeyedPassword(environment.db, hash, password),
+      },
       sendResetPassword: async ({ user, url, token }: LinkData) => {
         await trackLink(environment, "reset-password", user.id, token);
         await mailer.send(resetPasswordEmail(brand, { to: user.email, url }));

@@ -10,6 +10,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
 import type { CorePlatformDatabase } from "../db/migrate";
+import { legacyPasswordCount } from "../server/auth/password-format";
 import { trustedDatabase } from "../server/trust/database";
 import {
   checkValue,
@@ -181,7 +182,12 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
       return EXIT_CODES.refused;
     }
     if (state.passwordDeadline) {
-      context.log(`Passwords from before protection stop working after ${state.passwordDeadline.toISOString()}.`);
+      const legacy = await legacyPasswordCount(db);
+      context.log(
+        legacy
+          ? `${legacy} password(s) are still in the form from before protection; they stop working after ${state.passwordDeadline.toISOString()} unless their owners sign in first.`
+          : "Every password is stored in the keyed form.",
+      );
     }
     return EXIT_CODES.ok;
   } catch (error) {

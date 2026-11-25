@@ -105,6 +105,8 @@ export async function platformTransaction<R>(
 ): Promise<R> {
   const keys = await runtime.keys();
   return db.transaction(async (tx) => {
+    // So code given only the transaction still finds this database's keys (verify.ts, keysOf).
+    Object.defineProperty(tx, TRUSTED, { value: runtime, configurable: true });
     await tx.execute(sql`select set_config('core_platform.trust', 'on', true)`);
     await tx.execute(sql.raw(TOUCHED_TABLE_SQL));
     const result = await fn(tx);

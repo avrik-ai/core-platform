@@ -13,6 +13,8 @@ import { policies, roleAssignments, roles } from "../../db/schema/access";
 import { apps } from "../../db/schema/apps";
 import { permissionSets, permissionSetVersions, rolePermissionSets } from "../../db/schema/authz";
 import { CorePlatformAdminError } from "../auth/admin";
+import { encryptPolicy } from "../trust/cipher";
+import { keysOf } from "../trust/verify";
 import { type Access, decideOne, ensureReady } from "./access";
 import {
   type AdminActor,
@@ -906,12 +908,25 @@ async function writeVersion(
     authorLabel: author.label ?? null,
   });
   if (prepared.compiled.length) {
+    // Stored encrypted, bound to the policy's own record (docs/security.md).
+    const keys = await keysOf(db);
     await db.insert(policies).values(
       prepared.compiled.map((policy, index) => ({
         id: policy.id,
         orgId,
         kind: "static" as const,
-        cedarText: policy.text,
+        cedarText: encryptPolicy(
+          keys,
+          {
+            id: policy.id,
+            orgId,
+            kind: "static",
+            permissionSetVersionId: versionId,
+            ruleIndex: index,
+            systemKey: null,
+          },
+          policy.text,
+        ),
         permissionSetVersionId: versionId,
         ruleIndex: index,
       })),

@@ -35,6 +35,17 @@ verifications, and the token-signing keys.
 The limit: these protections hold against **database access alone**. Someone who holds the installation key as well as
 the database can do anything the platform can. Keep the key and the database apart (section 4).
 
+### What a copy of the database shows
+
+- **Passwords** are stored as a keyed hash: an HMAC under the installation key, then scrypt. Without the key, nobody
+  can test a password against it, not even a common one. Passwords stored before an installation was protected keep
+  working for 90 days after `core-platform trust upgrade`, and each takes the keyed form the next time its owner signs
+  in; after that, its owner resets their password by email. `core-platform trust status` counts the ones left.
+- **Policies** are stored encrypted, bound to the record they belong to, so a copy shows no policy text, and a policy
+  copied to another record doesn't decrypt there. One that doesn't decrypt locks its org, like a failed seal.
+- **API keys, personal tokens and links** are stored only as SHA-256 hashes of random values, which can't be reversed.
+  Their records are sealed too, so a hash written in with SQL opens nothing.
+
 ## 2. The installation key
 
 The installation key is 32 random bytes. Every protection derives its own key from it, so learning one of them reveals
