@@ -23,6 +23,9 @@ import {
 } from "../auth/requirements";
 import type { CorePlatformAuthz } from "../authz/create-authz";
 import { createProvisioningApi, type ProvisioningApi, ProvisioningError } from "../directory/provisioning";
+import { trustedDatabase } from "../trust/database";
+import { registerSealedTables } from "../trust/registry";
+import { rowVerifies } from "../trust/verify";
 import { ExtensionServiceError, SecretUnreadableError } from "./errors";
 import type { Extension, ExtensionActor, ExtensionServices, SignInProvider } from "./types";
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
@@ -95,6 +98,7 @@ export function createExtensionServices(context: ServiceContext): ExtensionServi
 
   return {
     db,
+    trust: { verifies: (table, row) => rowVerifies(db, table, row) },
     authz: context.authz,
     auth: context.authHandler ? { handler: authHandler(extension, context.authHandler) } : null,
     requirements: {
@@ -249,8 +253,9 @@ export function extensionServices(options: {
   if (!options.secret || options.secret.length < 32) {
     throw new Error("extensionServices: `secret` must be the console's auth secret, at least 32 characters.");
   }
+  registerSealedTables(options.extensions.flatMap((extension) => extension.sealedTables));
   return connectExtensions({
-    db: options.database,
+    db: trustedDatabase(options.database),
     authz: null,
     secret: options.secret,
     extensions: options.extensions,
