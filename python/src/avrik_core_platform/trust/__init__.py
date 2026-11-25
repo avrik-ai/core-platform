@@ -177,7 +177,7 @@ class Manifest:
 
     issued: int
     expires: int
-    orgs: dict[str, tuple[int, bool]]  # org id → (bundle version, locked)
+    orgs: dict[str, tuple[int, bool, str]]  # org id → (bundle version, locked, SHA-256 hex of its bundle's signature)
     keys: int
     backends: list[str]
 
@@ -194,7 +194,10 @@ def verify_manifest(
         manifest = Manifest(
             issued=int(body["issued"]),
             expires=int(body["expires"]),
-            orgs={str(org): (int(entry["v"]), bool(entry["locked"])) for org, entry in body["orgs"].items()},
+            orgs={
+                str(org): (int(entry["v"]), bool(entry["locked"]), str(entry["s"]))
+                for org, entry in body["orgs"].items()
+            },
             keys=int(body["keys"]),
             backends=[str(item) for item in body.get("backends", [])],
         )
@@ -221,13 +224,16 @@ class BundleRow:
     signature: str
 
 
-def open_bundle(secrets: Secrets, row: BundleRow, want: int) -> bytes:
-    """Checks the bundle's signature and that its version is the one the manifest names, then decrypts it."""
+def open_bundle(secrets: Secrets, row: BundleRow, want: int, digest: str) -> bytes:
+    """Checks the bundle's signature and that it's the one the manifest names, by version and ``digest`` (the SHA-256
+    of its signature), then decrypts it."""
     signed = message(PUBLISHED, "bundle", row.org_id, row.version, row.key_version, row.nonce, row.payload)
     if not _verify(secrets.root_keys, row.key_version, signed, row.signature):
         raise Tampered(f"org {row.org_id}'s bundle signature doesn't verify")
     if row.version != want:
         raise Tampered(f"org {row.org_id}'s bundle is version {row.version}, the manifest names {want}")
+    if link(row.signature) != digest:
+        raise Tampered(f"org {row.org_id}'s bundle isn't the one the manifest names")
     key = secrets.bundle_keys.get(row.key_version)
     if key is None:
         raise ValueError(f"no bundle key for version {row.key_version}; add it to CORE_PLATFORM_BUNDLE_KEY")

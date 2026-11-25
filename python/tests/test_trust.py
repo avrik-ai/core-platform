@@ -43,10 +43,10 @@ def test_accepts_what_the_console_published(published: dict[str, Any]) -> None:
     secrets = _secrets(published)
     now = published["now"] / 1000
     manifest = trust.verify_manifest(secrets.root_keys, _manifest(published), now)
-    version, locked = manifest.orgs[published["bundle"]["orgId"]]
+    version, locked, digest = manifest.orgs[published["bundle"]["orgId"]]
     assert version == published["bundle"]["version"]
     assert not locked
-    assert trust.open_bundle(secrets, _bundle(published), version).decode() == published["bundlePlaintext"]
+    assert trust.open_bundle(secrets, _bundle(published), version, digest).decode() == published["bundlePlaintext"]
     k = published["keys"]
     trust.verify_keys(
         secrets.root_keys, trust.KeysRow(k["version"], k["keyVersion"], k["jwks"], k["signature"]), manifest.keys
@@ -75,9 +75,11 @@ def test_refuses_a_changed_byte(published: dict[str, Any]) -> None:
     ):
         row = _bundle(published, **change)
         with pytest.raises(trust.Tampered):
-            trust.open_bundle(secrets, row, row.version)
+            trust.open_bundle(secrets, row, row.version, trust.link(b["signature"]))
     with pytest.raises(trust.Tampered):
-        trust.open_bundle(secrets, _bundle(published), b["version"] + 1)
+        trust.open_bundle(secrets, _bundle(published), b["version"] + 1, trust.link(b["signature"]))
+    with pytest.raises(trust.Tampered):
+        trust.open_bundle(secrets, _bundle(published), b["version"], "0" * 64)
     k = published["keys"]
     keys = json.loads(k["jwks"])
     keys["keys"].append({"kty": "OKP", "crv": "Ed25519", "x": "AAAA", "kid": "added"})

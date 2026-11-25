@@ -181,7 +181,7 @@ class DatabaseSource:
         entry = manifest.orgs.get(org)
         if entry is None:
             return 404, None, ""
-        version, locked = entry
+        version, locked, digest = entry
         if locked:
             # The console found the org's records changed outside it: deny everything in it until it's repaired.
             _log("core-platform.tamper", f"org {org} is locked")
@@ -193,7 +193,7 @@ class DatabaseSource:
             _log("core-platform.tamper", f"org {org}'s bundle is missing")
             raise trust.Tampered(f"org {org}'s bundle is missing")
         try:
-            plain = trust.open_bundle(self._secrets, row, version)
+            plain = trust.open_bundle(self._secrets, row, version, digest)
         except trust.Tampered as error:
             _log("core-platform.tamper", str(error))
             raise

@@ -154,7 +154,6 @@ export async function ingestDecisions(context: IngestContext, records: unknown, 
     details: { backend: source, ...(record.error ? { error: record.error } : {}) },
   }));
   await recordDecisions(context.db, rows, { ignoreDuplicates: true });
-  await recordDecisions(context.db, rows, { ignoreDuplicates: true });
   return { ok: true, accepted: rows.length };
 }
 
@@ -264,7 +263,6 @@ export async function ingestEvents(context: IngestContext, records: unknown, sou
       message: "Some events aren't valid; nothing was recorded.",
       problems: problems.sort((a, b) => a.index - b.index),
     };
-  await recordModuleEvents(context.db, rows, { ignoreDuplicates: true });
   await recordModuleEvents(context.db, rows, { ignoreDuplicates: true });
   return { ok: true, accepted: rows.length };
 }

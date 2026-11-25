@@ -18,12 +18,14 @@ import { backendIdentities, publishedBundles, publishedKeys, publishedManifest }
 import { publishedKeySet } from "../auth/tokens";
 import type { AuthzDefinition } from "../authz/schema";
 import { bundleActions, bundleEvents, bundleResourceTypes, indexBundle, loadBundle } from "../authz/snapshot";
+import { recordTamper } from "./alerts";
 import { plainDatabase } from "./database";
 import { publishingKeys } from "./keys";
 import type { KeyCache } from "./seal";
 import { loadVerifiedState } from "./state";
 import { verifiedRows } from "./verify";
 import {
+  bundleDigest,
   bundleMessage,
   decryptBundle,
   encryptBundle,
@@ -31,6 +33,7 @@ import {
   type ManifestBody,
   manifestMessage,
   signMessage,
+  verifyMessage,
 } from "./wire";
 import { createHash } from "node:crypto";
 
@@ -54,6 +57,36 @@ function fingerprintOf(definition: AuthzDefinition): string {
   return createHash("sha256").update(text).digest("hex").slice(0, 12);
 }
 
+/** The last manifest time this process signed, per database. */
+const lastIssued = new WeakMap<object, number>();
+
+function storedBundleVerifies(keys: KeyCache, row: typeof publishedBundles.$inferSelect): boolean {
+  const key = keys.version(row.keyVersion);
+  if (!key) return false;
+  return verifyMessage(
+    publishingKeys(key).publicKey,
+    bundleMessage(row.orgId, row.version, row.keyVersion, row.nonce, row.payload),
+    row.signature,
+  );
+}
+
+/** The manifest the platform signed last, or null when the stored one isn't that, or claims a time still to come. */
+function previousManifest(
+  db: CorePlatformDatabase,
+  keys: KeyCache,
+  row: typeof publishedManifest.$inferSelect | undefined,
+  now: Date,
+): ManifestBody | null {
+  if (!row) return null;
+  const key = keys.version(row.keyVersion);
+  if (!key || !verifyMessage(publishingKeys(key).publicKey, manifestMessage(row.keyVersion, row.body), row.signature)) {
+    recordTamper(db, { check: "manifest", table: "published_manifest", stateKey: "install" });
+    return null;
+  }
+  const body = JSON.parse(row.body) as ManifestBody;
+  return body.issued > now.getTime() + 60_000 ? null : body;
+}
+
 /** One pass: rebuild what changed, and sign a manifest naming it. */
 export async function publishForBackends(
   db: CorePlatformDatabase,
@@ -75,6 +108,9 @@ export async function publishForBackends(
   const live = (await db.select({ id: orgs.id }).from(orgs).where(isNull(orgs.removedAt))).map((row) => row.id);
   const current = new Map((await db.select().from(publishedBundles)).map((row) => [row.orgId, row] as const));
 
+  const [manifestRow] = await db.select().from(publishedManifest);
+  const previous = previousManifest(db, keys, manifestRow, now);
+
   const builtins = versions.get("builtins") ?? "0.0";
   const install = versions.get("install") ?? "0.0";
   const writes: (typeof publishedBundles.$inferInsert)[] = [];
@@ -84,7 +120,15 @@ export async function publishForBackends(
     const source = [versions.get(`org:${orgId}`) ?? "0.0", builtins, install, fingerprint, keyVersion].join("/");
     const existing = current.get(orgId);
     const due = existing?.refreshAt != null && existing.refreshAt.getTime() <= now.getTime();
-    if (existing && existing.source === source && !due && !options.force) continue;
+    // A stored bundle is reused only when it's the one the platform signed: one put back from an older copy, or
+    // with its unsigned columns changed, is rebuilt.
+    // It must also be the one the last manifest named: an older bundle the platform did sign doesn't do.
+    const named = previous?.orgs[orgId]?.s;
+    const genuine =
+      existing !== undefined &&
+      storedBundleVerifies(keys, existing) &&
+      (named === undefined || named === bundleDigest(existing.signature));
+    if (existing && genuine && existing.source === source && !due && !options.force) continue;
     const [orgVersion, orgSeq] = (versions.get(`org:${orgId}`) ?? "0.0").split(".");
     const [builtinVersion, builtinSeq] = builtins.split(".");
     const bundle = await loadBundle(
@@ -105,6 +149,7 @@ export async function publishForBackends(
     const refreshAt = indexBundle(bundle).refreshAt;
     const before =
       existing &&
+      genuine &&
       existing.keyVersion === keyVersion &&
       decryptBundle(readKey, orgId, existing.version, existing.nonce, existing.payload);
     if (existing && before === text) {
@@ -112,7 +157,7 @@ export async function publishForBackends(
       writes.push({ ...existing, source, refreshAt: refreshAt === null ? null : new Date(refreshAt) });
       continue;
     }
-    const version = (existing?.version ?? 0) + 1;
+    const version = Math.max(existing?.version ?? 0, previous?.orgs[orgId]?.v ?? 0) + 1;
     changedBundles++;
     const { nonce, payload } = encryptBundle(readKey, orgId, version, text);
     writes.push({
@@ -149,12 +194,13 @@ export async function publishForBackends(
   const backendRows = await db.select().from(backendIdentities).where(isNull(backendIdentities.revokedAt));
   const backends = (await verifiedRows(db, backendIdentities, backendRows)).map((row) => row.id).sort();
 
-  const [manifestRow] = await db.select().from(publishedManifest);
-  const previous = manifestRow ? (JSON.parse(manifestRow.body) as ManifestBody) : null;
-  const versionOf = (orgId: string) =>
-    writes.find((write) => write.orgId === orgId)?.version ?? (current.get(orgId)?.version as number);
+  const bundleOf = (orgId: string) => writes.find((write) => write.orgId === orgId) ?? current.get(orgId);
   const orgMap: ManifestBody["orgs"] = {};
-  for (const orgId of [...live].sort()) orgMap[orgId] = { v: versionOf(orgId), locked: locks.get(orgId) === true };
+  for (const orgId of [...live].sort()) {
+    const bundle = bundleOf(orgId);
+    if (!bundle) continue;
+    orgMap[orgId] = { v: bundle.version, locked: locks.get(orgId) === true, s: bundleDigest(bundle.signature) };
+  }
   const sameContent =
     previous !== null &&
     manifestRow?.keyVersion === keyVersion &&
@@ -165,8 +211,9 @@ export async function publishForBackends(
   const resign = !(sameContent && fresh) || options.force === true || changedBundles > 0 || keysChanged;
   if (!resign && writes.length === 0) return { skipped: false, bundles: 0, keys: false, manifest: false };
 
-  // A manifest never goes backwards in time, even when this instance's clock is behind the last one's.
-  const issued = Math.max(now.getTime(), (previous?.issued ?? 0) + 1);
+  // A manifest never goes backwards in time, even when this instance's clock is behind the last one's, and never
+  // takes a time from the database that's later than now allows.
+  const issued = Math.max(now.getTime(), (previous?.issued ?? 0) + 1, (lastIssued.get(db) ?? 0) + 1);
   const body: ManifestBody = { issued, expires: issued + expiry, orgs: orgMap, keys: keySetVersion, backends };
   const bodyText = JSON.stringify(body);
 
@@ -210,6 +257,7 @@ export async function publishForBackends(
     return true;
   });
   if (!done) return { skipped: true };
+  if (resign) lastIssued.set(db, issued);
   return { skipped: false, bundles: changedBundles, keys: keysChanged, manifest: resign };
 }
 

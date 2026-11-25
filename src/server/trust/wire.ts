@@ -56,6 +56,11 @@ export const inboxMessage = (
   payload: string,
 ) => message(INBOX_FORMAT, backendId, stream, batch, kind, previous, payload);
 
+/** What the manifest names a bundle by: the SHA-256 of its signature, in hex. */
+export function bundleDigest(signature: string): string {
+  return createHash("sha256").update(signature, "utf8").digest("hex");
+}
+
 /** What links a batch to the one before it: the SHA-256 of the previous batch's signature, in hex. */
 export function batchLink(signature: string): string {
   return createHash("sha256").update(signature, "utf8").digest("hex");
@@ -66,7 +71,8 @@ export type ManifestBody = {
   /** Milliseconds since the epoch. */
   issued: number;
   expires: number;
-  orgs: Record<string, { v: number; locked: boolean }>;
+  /** Each org's bundle version, whether it's locked, and the SHA-256 (hex) of its bundle's signature. */
+  orgs: Record<string, { v: number; locked: boolean; s: string }>;
   /** The published key set's version. */
   keys: number;
   /** The registered backends' ids. */

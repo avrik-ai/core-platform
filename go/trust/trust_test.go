@@ -100,7 +100,7 @@ func TestAcceptsWhatTheConsolePublished(t *testing.T) {
 	if entry.Version != f.Bundle.Version || entry.Locked {
 		t.Fatalf("manifest entry %+v", entry)
 	}
-	plain, err := OpenBundle(secrets, f.bundleRow(), entry.Version)
+	plain, err := OpenBundle(secrets, f.bundleRow(), entry)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,13 +135,17 @@ func TestRefusesAChangedByte(t *testing.T) {
 	} {
 		bundle := f.bundleRow()
 		change(&bundle)
-		if _, err := OpenBundle(secrets, bundle, bundle.Version); !errors.Is(err, ErrTampered) {
+		if _, err := OpenBundle(secrets, bundle, OrgEntry{Version: bundle.Version, Bundle: Link(f.Bundle.Signature)}); !errors.Is(err, ErrTampered) {
 			t.Fatalf("a changed bundle: %v", err)
 		}
 	}
-	// A bundle whose version isn't the one the manifest names.
-	if _, err := OpenBundle(secrets, f.bundleRow(), f.Bundle.Version+1); !errors.Is(err, ErrTampered) {
+	// A bundle whose version isn't the one the manifest names, and a genuine bundle that isn't the one it names.
+	entry := OrgEntry{Version: f.Bundle.Version, Bundle: Link(f.Bundle.Signature)}
+	if _, err := OpenBundle(secrets, f.bundleRow(), OrgEntry{Version: f.Bundle.Version + 1, Bundle: entry.Bundle}); !errors.Is(err, ErrTampered) {
 		t.Fatalf("an older bundle: %v", err)
+	}
+	if _, err := OpenBundle(secrets, f.bundleRow(), OrgEntry{Version: f.Bundle.Version, Bundle: strings.Repeat("0", 64)}); !errors.Is(err, ErrTampered) {
+		t.Fatalf("a bundle the manifest doesn't name: %v", err)
 	}
 	k := f.Keys
 	var set map[string][]map[string]string

@@ -10,6 +10,7 @@ import { publishingKeys } from "../../../src/server/trust/keys.ts";
 import { publishForBackends } from "../../../src/server/trust/publish.ts";
 import { forgetVerifiedStates } from "../../../src/server/trust/state.ts";
 import {
+  bundleDigest,
   bundleMessage,
   decryptBundle,
   keysMessage,
@@ -69,7 +70,11 @@ describe("publishing for backends", () => {
     const body = JSON.parse(manifest?.body ?? "{}") as ManifestBody;
     expect(body.expires - body.issued).toBe(300_000);
     const entry = body.orgs[org.id as string];
-    expect(entry).toEqual({ v: expect.any(Number), locked: false });
+    expect(entry).toEqual({
+      v: expect.any(Number),
+      locked: false,
+      s: bundleDigest(bundles.find((row) => row.org_id === org.id)?.signature ?? ""),
+    });
 
     const bundle = bundles.find((row) => row.org_id === org.id);
     expect(bundle && Number(bundle.version)).toBe(entry?.v);
@@ -112,6 +117,46 @@ describe("publishing for backends", () => {
     expect(changed).toMatchObject({ manifest: true });
     const after = (await published()).bundles.find((row) => row.org_id === org.id);
     expect(Number(after?.version)).toBe(Number(before?.version) + 1);
+  });
+
+  it("never reuses a bundle put back from an older copy, and names each bundle by its signature", async () => {
+    const { db, keys, definition } = await setup();
+    const { org, user } = await world();
+    await publishForBackends(db, definition, keys);
+    const [old] = await database().query("select * from core_platform.published_bundles where org_id = $1", [org.id]);
+    await assign({ org: org.id, role: builtInRole("demo:editor"), user: user.id });
+    await publishForBackends(db, definition, keys);
+    const [fresh] = await database().query<{ source: string; signature: string; version: string }>(
+      "select * from core_platform.published_bundles where org_id = $1",
+      [org.id],
+    );
+    // The older bundle back, with the current row's unsigned columns copied in.
+    await database().tamper(
+      `update core_platform.published_bundles set version = $2, nonce = $3, payload = $4, signature = $5
+        where org_id = $1`,
+      [org.id, old?.version, old?.nonce, old?.payload, old?.signature],
+    );
+    await publishForBackends(db, definition, keys, { now: new Date(Date.now() + 200_000) });
+    const { manifest, bundles } = await published();
+    const body = JSON.parse(manifest?.body ?? "{}") as ManifestBody;
+    const row = bundles.find((candidate) => candidate.org_id === org.id);
+    expect(row?.signature).not.toBe(old?.signature);
+    expect(body.orgs[org.id as string]?.s).toBe(bundleDigest(row?.signature ?? ""));
+    expect(Number(row?.version)).toBeGreaterThan(Number(fresh?.version));
+  });
+
+  it("doesn't take its next manifest's time from a manifest it didn't sign", async () => {
+    const { db, keys, definition } = await setup();
+    await world();
+    await publishForBackends(db, definition, keys);
+    const future = Date.now() + 30 * 86_400_000;
+    await database().tamper(
+      `update core_platform.published_manifest set body = jsonb_set(body::jsonb, '{issued}', to_jsonb($1::bigint))::text`,
+      [future],
+    );
+    await publishForBackends(db, definition, keys, { force: true });
+    const body = JSON.parse((await published()).manifest?.body ?? "{}") as ManifestBody;
+    expect(body.issued).toBeLessThan(future);
   });
 
   it("marks a tampered org locked, so backends deny it at once", async () => {

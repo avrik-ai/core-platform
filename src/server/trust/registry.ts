@@ -372,20 +372,18 @@ export const UNSEALED_TABLES: Record<string, string> = {
 
 export { authzVersions };
 
-const present = new Set<string>();
-
 /**
- * Whether the database has a sealed table yet: one a later migration adds is missing until it runs, and counts as
- * having no records. A table removed while it held records still changes its state keys' digests.
+ * The sealed tables the database has: one a later migration adds is missing until it runs, and counts as having no
+ * records. A table removed while it held records still changes its state keys' digests.
  */
-export async function tablePresent(
-  db: { execute: (query: ReturnType<typeof sql>) => Promise<{ rows: unknown[] }> },
-  table: SealedTable,
-): Promise<boolean> {
-  const name = `"${table.schema}"."${table.name}"`;
-  if (present.has(name)) return true;
-  const { rows } = await db.execute(sql`select to_regclass(${name}) is not null as present`);
-  const found = (rows[0] as { present?: boolean } | undefined)?.present === true;
-  if (found) present.add(name);
-  return found;
+export async function presentTables(db: {
+  execute: (query: ReturnType<typeof sql>) => Promise<{ rows: unknown[] }>;
+}): Promise<Set<string>> {
+  const { rows } = await db.execute(
+    sql`select n.nspname || '.' || c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+         where c.relkind in ('r', 'p') and n.nspname not in ('pg_catalog', 'information_schema')`,
+  );
+  return new Set((rows as { name: string }[]).map((row) => row.name));
 }
+
+export const tableName = (table: SealedTable) => `${table.schema}.${table.name}`;

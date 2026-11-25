@@ -10,8 +10,8 @@
   },
   "manifest": {
     "keyVersion": 1,
-    "body": "{\"issued\":1798761600000,\"expires\":1798761900000,\"orgs\":{\"0f71afe4-d47f-5c7d-b7a4-0cfb464295b7\":{\"v\":7,\"locked\":false},\"01950000-0000-7000-8000-00000000dead\":{\"v\":2,\"locked\":true}},\"keys\":3,\"backends\":[\"01950000-0000-7000-8000-000000000b0b\"]}",
-    "signature": "ual876Clu5oiHVRusqVngVdJmISOfG2sl_3xZj4AZvgOa1dDqmi-RsSjMLMaDC9GjnOIt5Fx8KkB4K-E6lbpAg"
+    "body": "{\"issued\":1798761600000,\"expires\":1798761900000,\"orgs\":{\"0f71afe4-d47f-5c7d-b7a4-0cfb464295b7\":{\"v\":7,\"locked\":false,\"s\":\"7ec27ce839a3207beea62202206fcfc53f48cde452052419c1df198ccaf12f74\"},\"01950000-0000-7000-8000-00000000dead\":{\"v\":2,\"locked\":true,\"s\":\"0000000000000000000000000000000000000000000000000000000000000000\"}},\"keys\":3,\"backends\":[\"01950000-0000-7000-8000-000000000b0b\"]}",
+    "signature": "vbh-4UyMHqqH33TagL8TDwAn8DDURw8P0-_DeOF_nuAqlvfaI1Lg_kgkUczz6Bp-jpFyLqzsltFen7aCSvqfBQ"
   },
   "bundle": {
     "orgId": "0f71afe4-d47f-5c7d-b7a4-0cfb464295b7",

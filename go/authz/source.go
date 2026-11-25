@@ -149,7 +149,7 @@ func (s *DatabaseSource) fetchBundle(ctx context.Context, orgID, have string) (f
 	if err != nil {
 		return fetched{}, err
 	}
-	plain, err := trust.OpenBundle(s.secrets, row, entry.Version)
+	plain, err := trust.OpenBundle(s.secrets, row, entry)
 	if err != nil {
 		if errors.Is(err, trust.ErrTampered) {
 			s.log("core-platform.tamper", err.Error())

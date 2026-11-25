@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { derive, parseKeyring, publishingKeys, rootPublicValue } from "../../../src/server/trust/keys.ts";
 import {
   batchLink,
+  bundleDigest,
   bundleMessage,
   ed25519Private,
   encryptBundle,
@@ -70,7 +71,10 @@ function generate() {
   const body: ManifestBody = {
     issued: NOW,
     expires: NOW + 300_000,
-    orgs: { [orgId]: { v: version, locked: false }, "01950000-0000-7000-8000-00000000dead": { v: 2, locked: true } },
+    orgs: {
+      [orgId]: { v: version, locked: false, s: bundleDigest(bundle.signature) },
+      "01950000-0000-7000-8000-00000000dead": { v: 2, locked: true, s: "0".repeat(64) },
+    },
     keys: keySet.version,
     backends: [BACKEND_ID],
   };

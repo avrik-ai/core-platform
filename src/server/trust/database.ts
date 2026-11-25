@@ -21,6 +21,7 @@ import { canonicalColumnValue } from "./canonical";
 import { installationProtected } from "./protection";
 import {
   keyCondition,
+  presentTables,
   primaryKeyOf,
   rowFromColumns,
   SEALED_TABLES,
@@ -28,7 +29,7 @@ import {
   sealedTableFor,
   sealedTableNamed,
   stateKeyOf,
-  tablePresent,
+  tableName,
 } from "./registry";
 import { defaultTrustRuntime, type TrustRuntime } from "./runtime";
 import { schemaProblem } from "./schema-guard";
@@ -414,9 +415,10 @@ export async function computeDigest(
   failures: { table: string; primaryKey: unknown[]; check: SealCheck }[] = [],
 ): Promise<string> {
   let digest = ZERO_DIGEST;
+  const present = await presentTables(tx as never);
   for (const table of SEALED_TABLES) {
     const condition = keyCondition(table, key);
-    if (!condition || !(await tablePresent(tx as never, table))) continue;
+    if (!condition || !present.has(tableName(table))) continue;
     const rows = (await tx
       .select()
       .from(table.table as never)

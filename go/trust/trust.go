@@ -165,6 +165,8 @@ func verify(roots map[int]ed25519.PublicKey, version int, message []byte, signat
 type OrgEntry struct {
 	Version int64 `json:"v"`
 	Locked  bool  `json:"locked"`
+	// Bundle is the SHA-256 (hex) of the bundle's signature, so only that bundle matches the entry.
+	Bundle string `json:"s"`
 }
 
 // Manifest is the console's signed list of every org's bundle version.
@@ -217,14 +219,18 @@ type BundleRow struct {
 	Signature  string
 }
 
-// OpenBundle checks the bundle's signature and that its version is the one the manifest names, then decrypts it.
-func OpenBundle(secrets *Secrets, row BundleRow, want int64) ([]byte, error) {
+// OpenBundle checks the bundle's signature and that it's the one the manifest's entry names, then decrypts it.
+func OpenBundle(secrets *Secrets, row BundleRow, entry OrgEntry) ([]byte, error) {
+	want := entry.Version
 	message := Message(publishedFormat, "bundle", row.OrgID, itoa(row.Version), itoa(int64(row.KeyVersion)), row.Nonce, row.Payload)
 	if !verify(secrets.RootKeys, row.KeyVersion, message, row.Signature) {
 		return nil, fmt.Errorf("%w: org %s's bundle signature", ErrTampered, row.OrgID)
 	}
 	if row.Version != want {
 		return nil, fmt.Errorf("%w: org %s's bundle is version %d, the manifest names %d", ErrTampered, row.OrgID, row.Version, want)
+	}
+	if Link(row.Signature) != entry.Bundle {
+		return nil, fmt.Errorf("%w: org %s's bundle isn't the one the manifest names", ErrTampered, row.OrgID)
 	}
 	key, ok := secrets.BundleKeys[row.KeyVersion]
 	if !ok {
