@@ -255,7 +255,9 @@ describe("directory routes", () => {
     expect((await ok(owner.as("GET", "/me/tokens"))).items.length).toBe(2);
     // With the person's session cookie as well, as a browser sends it: a revoked token is still refused.
     const bearer = (token: string) =>
-      owner.as("GET", "/me/home", { headers: { authorization: `Bearer ${token}` } }).then((response) => response.status);
+      owner
+        .as("GET", "/me/home", { headers: { authorization: `Bearer ${token}` } })
+        .then((response) => response.status);
     expect(await bearer(String(created.token))).toBe(401);
     expect(await bearer(String(rotated.token))).toBe(200);
     await ok(owner.as("DELETE", `/me/tokens/${(rotated.row as { id: string }).id}`), 204);
