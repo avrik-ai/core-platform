@@ -12,7 +12,8 @@ import { auditLog } from "../../db/schema/audit";
 import { backendCredentials } from "../../db/schema/authz";
 import { CorePlatformAdminError } from "../auth/admin";
 import { generateKey, hashesMatch, hashKey } from "../auth/credentials";
-import { rowVerifies } from "../trust/verify";
+import { loadVerifiedState } from "../trust/state";
+import { keysOf, rowVerifies } from "../trust/verify";
 
 const FORMAT = /^acb_([a-z0-9]{8})_[A-Za-z0-9]{32}$/;
 
@@ -34,6 +35,8 @@ export async function verifyBackendCredential(
   if (!row || !hashesMatch(row.keyHash, hashKey(key))) return null;
   // A credential row added or changed with SQL isn't one the platform made (docs/security.md).
   if (!(await rowVerifies(db, backendCredentials, row))) return null;
+  // A credential that was revoked and put back from an older copy verifies on its own; the installation's state doesn't.
+  if ((await loadVerifiedState(db, await keysOf(db), "install")).locked) return null;
   // At most once a minute, so a busy service doesn't write on every request.
   const now = new Date();
   if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() > 60_000) {

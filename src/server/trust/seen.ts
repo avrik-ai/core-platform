@@ -15,10 +15,13 @@ import { sql } from "drizzle-orm";
 import { canonicalJson } from "./canonical";
 import type { KeyCache } from "./seal";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 type Counters = Record<string, Record<string, number>>;
+
+/** Not a database: the number of times an operator replaced the counters on purpose. */
+const EPOCH = "#epoch";
 
 export function stateDirectory(env: Record<string, string | undefined> = process.env): string {
   if (env.CORE_PLATFORM_STATE_DIR) return resolve(env.CORE_PLATFORM_STATE_DIR);
@@ -26,7 +29,7 @@ export function stateDirectory(env: Record<string, string | undefined> = process
   return resolve(".core-platform");
 }
 
-class SeenFile {
+export class SeenFile {
   readonly path: string;
   #counters: Counters | undefined;
   #pending: ReturnType<typeof setTimeout> | undefined;
@@ -42,19 +45,44 @@ class SeenFile {
       .digest("base64url");
   }
 
-  #load(keys: KeyCache): Counters {
-    if (this.#counters) return this.#counters;
-    this.#counters = {};
-    if (!existsSync(this.path)) return this.#counters;
+  #stamp = -1;
+
+  #read(keys: KeyCache): Counters | null {
     try {
       const parsed = JSON.parse(readFileSync(this.path, "utf8")) as { counters?: Counters; mac?: string };
       const expected = Buffer.from(this.#mac(keys, parsed.counters ?? {}));
       const actual = Buffer.from(String(parsed.mac ?? ""));
-      if (expected.length === actual.length && timingSafeEqual(expected, actual))
-        this.#counters = parsed.counters ?? {};
-      else console.warn(`[core-platform] trust: ${this.path} doesn't verify, so it's ignored.`);
+      if (expected.length === actual.length && timingSafeEqual(expected, actual)) return parsed.counters ?? {};
+      console.warn(`[core-platform] trust: ${this.path} doesn't verify, so it's ignored.`);
     } catch {
       console.warn(`[core-platform] trust: ${this.path} can't be read, so it's ignored.`);
+    }
+    return null;
+  }
+
+  /**
+   * The counters, read again whenever the file changed on disk: another process sharing the folder may have seen
+   * more, and an operator's \`trust accept-restore\` or \`repair\` lowers them on purpose. That's told apart by its
+   * epoch, which only those raise: a file with a later epoch replaces what this process holds, any other is merged.
+   */
+  #load(keys: KeyCache): Counters {
+    const stamp = existsSync(this.path) ? statSync(this.path).mtimeMs : 0;
+    if (this.#counters && stamp === this.#stamp) return this.#counters;
+    const read = stamp ? this.#read(keys) : null;
+    this.#stamp = stamp;
+    if (!this.#counters || !read) {
+      this.#counters ??= read ?? {};
+      return this.#counters;
+    }
+    const epoch = (counters: Counters) => counters[EPOCH]?.n ?? 0;
+    if (epoch(read) > epoch(this.#counters)) {
+      this.#counters = read;
+      return this.#counters;
+    }
+    for (const [database, entries] of Object.entries(read)) {
+      const mine = this.#counters[database] ?? {};
+      this.#counters[database] = mine;
+      for (const [key, value] of Object.entries(entries)) if ((mine[key] ?? 0) < value) mine[key] = value;
     }
     return this.#counters;
   }
@@ -65,7 +93,8 @@ class SeenFile {
 
   record(keys: KeyCache, database: string, key: string, seq: number): void {
     const counters = this.#load(keys);
-    const entry = (counters[database] ??= {});
+    const entry = counters[database] ?? {};
+    counters[database] = entry;
     if ((entry[key] ?? 0) >= seq) return;
     entry[key] = seq;
     this.#keys = keys;
@@ -77,6 +106,7 @@ class SeenFile {
   replace(keys: KeyCache, database: string, values: Record<string, number>): void {
     const counters = this.#load(keys);
     counters[database] = { ...values };
+    counters[EPOCH] = { n: (counters[EPOCH]?.n ?? 0) + 1 };
     this.#keys = keys;
     this.flush();
   }
@@ -87,12 +117,13 @@ class SeenFile {
     const keys = this.#keys;
     if (!keys || !this.#counters) return;
     try {
+      // What another process wrote since is merged first, so this write doesn't undo it.
+      const counters = this.#load(keys);
       mkdirSync(dirname(this.path), { recursive: true });
       const temporary = `${this.path}.${process.pid}.tmp`;
-      writeFileSync(temporary, JSON.stringify({ counters: this.#counters, mac: this.#mac(keys, this.#counters) }), {
-        mode: 0o600,
-      });
+      writeFileSync(temporary, JSON.stringify({ counters, mac: this.#mac(keys, counters) }), { mode: 0o600 });
       renameSync(temporary, this.path);
+      this.#stamp = statSync(this.path).mtimeMs;
     } catch (error) {
       console.error("[core-platform] trust: couldn't write", this.path, error instanceof Error ? error.message : error);
     }
