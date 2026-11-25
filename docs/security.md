@@ -130,7 +130,10 @@ in or makes a request, and when an API key, a token or a link is used.
   sign-in requirement, the org itself), the whole org grants nothing until it's repaired. The same goes for every org
   when a built-in role or policy fails. A sign-in requirement that fails also stops anyone entering its org.
 - **A person whose records fail can't sign in.** Before a session is created, the person's user record and every one
-  of their sign-in accounts must verify, and so must the session on every request after that.
+  of their sign-in accounts must verify and be the current ones of their group, and so must the session and the person
+  on every request after that. An earlier password put back with SQL, seal and all, doesn't sign in.
+- **An org that doesn't verify shows a locked screen** on every page, naming the operator's command, instead of the
+  page.
 - **Every failure is recorded.** It's written to the audit log as `platform:trust:tamper-detected`, naming the check,
   the kind of record and where it is (never a value), and as one JSON line on the console's log,
   `{"event":"core-platform.tamper",…}`, for your monitoring. The same failure is recorded at most once an hour.
@@ -145,7 +148,27 @@ A record changed with SQL in a table whose changes don't move the version counte
 when the console restarts or at the platform's next change in its group. Until then the console keeps using the copy
 it already verified, so the change grants nothing either way.
 
-## 5. Deploying
+## 5. Repairing
+
+Both of these need the installation key, run only from the CLI, show what they'll change, and change nothing without
+`--yes`. Each is recorded in the audit log with the name you give as `--by`.
+
+**`core-platform trust repair <group> --by <name> --remove|--accept --yes`** brings a group back once you know what
+happened. `trust verify` names the records that fail.
+
+- `--remove` deletes the records that fail: right for records someone added, such as an assignment or a membership.
+- `--accept` seals them as they are now: right once you've checked them. An org's own record can only be accepted.
+
+It then signs the group's statement again, and resolves the group's open alerts.
+
+**`core-platform trust accept-restore --by <name> --yes`** accepts a database you restored from an older backup on
+purpose. Each console instance remembers, on its own disk, the change counters it has seen (`seen.json` in
+`CORE_PLATFORM_STATE_DIR`, by default the key file's folder, which an HMAC under the key protects). A database behind
+them is refused, since that's what putting back an old copy looks like; run this on each instance that refuses it.
+An instance that starts with an empty folder accepts what the database has, so keep that folder on a disk that
+survives restarts.
+
+## 6. Deploying
 
 - **Keep the key and the database apart.** The key goes in the deployment's secret store, never in the database, its
   backups or the repository. Someone who gets both can bypass every protection here.

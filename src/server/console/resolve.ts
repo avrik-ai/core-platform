@@ -134,6 +134,8 @@ export type Resolution =
   | { outcome: "org-deletion"; org: OrgRef }
   /** Feature 013: a single-org installation with no org yet; an operator creates it. */
   | { outcome: "setup" }
+  /** The org's records don't verify, so it grants nothing until an operator repairs it (docs/security.md). */
+  | { outcome: "locked"; org: OrgRef }
   | { outcome: "unavailable"; variant: UnavailableVariant; shell: ShellData; module: Module; access: Access }
   | { outcome: "no-access"; shell: ShellData; admins: { name: string; image: string | null }[] }
   | { outcome: "org-home"; shell: ShellData }
@@ -555,6 +557,8 @@ export async function resolveFor(internals: ConsoleInternals, input: ResolveInpu
     org.accent = row?.accent ?? null;
   }
   const authz = authzInternalsOf(internals.authz);
+  // An org whose records don't verify grants nothing (docs/security.md): every page says so, rather than "not found".
+  if ((await snapshotFor(authz, found.id)).bundle.locked) return { outcome: "locked", org };
   const orgAccess = createAccess(authz, identity, {});
   const reachable = await myApps(orgAccess);
   const lastAppId = await lastAppOf(internals, identity, found.id);

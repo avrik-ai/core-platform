@@ -18,7 +18,8 @@ import { jwks } from "../../db/schema/auth";
 import { users } from "../../db/schema/identity";
 import { ERROR_STATUS, type ErrorCode, errorResponse } from "../api/errors";
 import { consumeKeyRate } from "../keys/rate";
-import { verifiedRows } from "../trust/verify";
+import { loadVerifiedState } from "../trust/state";
+import { keysOf, verifiedRows } from "../trust/verify";
 import { recordAuthEvent } from "./audit";
 import { bearerKey, resolveKeyIdentity, verifyCredential } from "./credentials";
 import { type RequestIdentity, resolveSessionIdentityWith } from "./identity";
@@ -119,6 +120,10 @@ export async function publishedKeySet(environment: AuthEnvironment): Promise<JSO
     .from(jwks)
     .where(or(isNull(jwks.expiresAt), gt(jwks.expiresAt, graceStart)));
   const kept = await verifiedRows(environment.db, jwks, rows);
+  // The installation's signed state covers its signing keys: an old key put back, or one removed, locks it, and then
+  // no key is published, so no token verifies until an operator repairs it.
+  const state = await loadVerifiedState(environment.db, await keysOf(environment.db), "install");
+  if (state.locked) return { keys: [] };
   return { keys: kept.map((row) => ({ ...JSON.parse(row.publicKey), kid: row.id, alg: row.alg ?? "EdDSA" })) };
 }
 

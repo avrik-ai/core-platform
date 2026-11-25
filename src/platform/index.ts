@@ -72,6 +72,7 @@ export { ConsoleHeader } from "./shell/console-header";
 export { ConsoleSidebar, type ConsoleSidebarProps, type NavEntry } from "./shell/console-sidebar";
 export { type HomeTab, HomeTabs } from "./shell/home-tabs";
 export { type LicenseNoticeItem, LicenseNotices } from "./shell/license-notices";
+export { LockedScreen } from "./shell/locked-screen";
 export {
   ModuleNotIncludedScreen,
   ModuleUnavailableScreen,

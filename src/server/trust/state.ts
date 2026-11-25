@@ -27,6 +27,7 @@ import {
   statementVersion,
   ZERO_DIGEST,
 } from "./seal";
+import { databaseIdentity, seenFile } from "./seen";
 
 type Row = Record<string, unknown>;
 type Queryable = CorePlatformDatabase;
@@ -76,7 +77,7 @@ export async function loadVerifiedState(
   db: Queryable,
   keys: KeyCache,
   key: string,
-  options: { report?: boolean; tables?: SealedTable[] } = {},
+  options: { report?: boolean; tables?: SealedTable[]; attempt?: number } = {},
 ): Promise<VerifiedState> {
   const inTransaction = await inPlatformTransaction(db);
   if (inTransaction) await sealTouched(db as never, keys);
@@ -123,7 +124,20 @@ export async function loadVerifiedState(
   }
   const { rows, rejected, failures } = read;
   let { locked } = read;
+  const readSeq = current?.seq ?? 0;
+  // A counter lower than this instance has seen means the database was put back from an older copy.
+  const identity = await databaseIdentity(db);
+  const seen = seenFile().get(keys, identity, key);
+  if (!locked && readSeq < seen) {
+    // Another transaction may have committed, and recorded what it saw, after this read began: read again then.
+    const [latest] = await db.select({ seq: authzVersions.seq }).from(authzVersions).where(eq(authzVersions.key, key));
+    if ((latest?.seq ?? 0) >= seen && (options.attempt ?? 0) < 3) {
+      return loadVerifiedState(db, keys, key, { ...options, attempt: (options.attempt ?? 0) + 1 });
+    }
+    locked = { check: "behind", table: null };
+  }
   if (locked && !(await installationProtected(db as never))) locked = null;
+  if (!locked && !inTransaction) seenFile().record(keys, identity, key, readSeq);
 
   if (options.report !== false) {
     for (const failure of failures) {
@@ -131,7 +145,7 @@ export async function loadVerifiedState(
     }
     if (locked && !locked.recordId) recordTamper(db, { check: locked.check, table: null, stateKey: key });
   }
-  const result = { key, seq: current?.seq ?? 0, locked, rows, rejected, failures };
+  const result = { key, seq: readSeq, locked, rows, rejected, failures };
   if (reusable && !locked) {
     let entries = cache.get(db);
     if (!entries) {

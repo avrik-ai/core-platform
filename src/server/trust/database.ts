@@ -44,6 +44,7 @@ import {
   subtractDigest,
   ZERO_DIGEST,
 } from "./seal";
+import { databaseIdentity, seenFile } from "./seen";
 import { TOUCH_FUNCTION_MD5, TOUCHED_TABLE_SQL } from "./triggers";
 
 type Row = Record<string, unknown>;
@@ -65,6 +66,16 @@ export class TamperError extends Error {
 
 const TRUSTED = Symbol.for("core-platform.trusted-database");
 
+const PLAIN = Symbol.for("core-platform.plain-database");
+
+/**
+ * The database a trusted database wraps, whose transactions don't seal. Only the operator's repair uses it: it
+ * changes records that don't verify, which a platform transaction refuses to touch.
+ */
+export function plainDatabase<T extends CorePlatformDatabase>(db: T): T {
+  return ((db as { [PLAIN]?: T })[PLAIN] ?? db) as T;
+}
+
 /** The runtime a trusted database uses, or undefined for a plain Drizzle database. */
 export function trustRuntimeOf(db: unknown): TrustRuntime | undefined {
   return (db as { [TRUSTED]?: TrustRuntime } | null)?.[TRUSTED];
@@ -79,6 +90,7 @@ export function trustedDatabase<T extends CorePlatformDatabase>(
   return new Proxy(db, {
     get(target, property) {
       if (property === TRUSTED) return runtime;
+      if (property === PLAIN) return target;
       if (property === "transaction") {
         return (fn: (tx: Transaction) => Promise<unknown>, config?: Parameters<T["transaction"]>[1]) =>
           platformTransaction(target, runtime, fn, config);
@@ -104,16 +116,26 @@ export async function platformTransaction<R>(
   config?: Parameters<CorePlatformDatabase["transaction"]>[1],
 ): Promise<R> {
   const keys = await runtime.keys();
-  return db.transaction(async (tx) => {
+  const signed: { key: string; seq: number }[] = [];
+  const result = await db.transaction(async (tx) => {
     // So code given only the transaction still finds this database's keys (verify.ts, keysOf).
     Object.defineProperty(tx, TRUSTED, { value: runtime, configurable: true });
+    Object.defineProperty(tx, SIGNED, { value: signed, configurable: true });
     await tx.execute(sql`select set_config('core_platform.trust', 'on', true)`);
     await tx.execute(sql.raw(TOUCHED_TABLE_SQL));
-    const result = await fn(tx);
+    const value = await fn(tx);
     await sealTouched(tx, keys);
-    return result;
+    return value;
   }, config);
+  // Committed: this instance remembers the counters it signed, to notice a database put back from before them.
+  if (signed.length) {
+    const identity = await databaseIdentity(db);
+    for (const { key, seq } of signed) seenFile().record(keys, identity, key, seq);
+  }
+  return result;
 }
+
+const SIGNED = Symbol.for("core-platform.signed-states");
 
 /**
  * An `insert`, `update` or `delete` on a sealed table, made outside a transaction. It records the builder calls and
@@ -365,6 +387,7 @@ async function applyChanges(tx: Queryable, keys: KeyCache, changes: Change[], is
     }
     const seq = (state?.seq ?? 0) + 1;
     const statement = signStatement(keys, version, key, seq, digest);
+    ((tx as { [SIGNED]?: { key: string; seq: number }[] })[SIGNED] ?? []).push({ key, seq });
     await tx
       .insert(authzVersions)
       .values({ key, version: 1, seq, digest, statement })
