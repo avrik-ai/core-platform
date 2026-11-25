@@ -36,6 +36,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { TEST_MASTER_KEY } from "../tests/fixtures/trust/test-key.ts";
+
+/** The rehearsal's installation key: the tests' fixed, patterned one, never a real key. */
+const REHEARSAL_KEY = TEST_MASTER_KEY;
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -428,6 +432,27 @@ async function checkImage(
       "select count(*) from core_platform.orgs",
     ]).stdout;
     if (orgs !== "0") throw new CheckFailed(`the production image wrote seed data (${orgs} orgs)`);
+    // A production console needs the installation protected with its key (docs/security.md), as a deployment does
+    // once after migrating.
+    const upgraded = log.run(
+      "docker",
+      [
+        "run",
+        "--rm",
+        "--network",
+        network,
+        "--env",
+        `DATABASE_URL=${url}`,
+        "--env",
+        `CORE_PLATFORM_MASTER_KEY=${REHEARSAL_KEY}`,
+        reference,
+        "core-platform",
+        "trust",
+        "upgrade",
+      ],
+      root,
+    );
+    if (upgraded !== 0) throw new CheckFailed("the image couldn't protect the installation (core-platform trust upgrade)");
     const port = await freePort();
     const base = `http://localhost:${port}`;
     docker(
@@ -446,6 +471,8 @@ async function checkImage(
       `CORE_PLATFORM_BASE_URL=${base}`,
       "--env",
       "CORE_PLATFORM_AUTH_SECRET=release-rehearsal-secret-at-least-32-bytes",
+      "--env",
+      `CORE_PLATFORM_MASTER_KEY=${REHEARSAL_KEY}`,
       reference,
     );
     try {
@@ -462,6 +489,8 @@ async function checkImage(
         network,
         "--env",
         `DATABASE_URL=${url}`,
+        "--env",
+        `CORE_PLATFORM_MASTER_KEY=${REHEARSAL_KEY}`,
         reference,
         "core-platform",
         ...args,
