@@ -200,9 +200,13 @@ core-platform audit verify
 closes what's ready, then checks every segment and record and reports the first problems, or "the audit log is
 intact". Records from before an installation was protected are chained by `trust upgrade` and marked as such.
 
-The limit: records written in the last minute aren't in a segment yet, so removing one then goes unseen, and a record
-whose transaction commits more than a minute after it was written is left out of the chain (`audit verify` reports
-it).
+A record that arrives after its time's segment closed, such as a backend's after an outage, goes in a later segment
+within five minutes. Retention's own records are chained too, and only a chained one, reaching no later than a year
+before its own time, accounts for records it removed. A scope whose segments were all removed is still checked
+against what the instance saw, and its chain isn't started again.
+
+The limit: records written in the last minute aren't in a segment yet, so removing one then goes unseen. Keep every
+installation key version that segments were made with in the keyring: without it, those segments can't be checked.
 
 ## 7. Deploying
 

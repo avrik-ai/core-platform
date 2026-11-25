@@ -15,7 +15,7 @@
  */
 import "server-only";
 
-import { and, asc, desc, eq, getTableColumns, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
@@ -87,13 +87,19 @@ export async function sealAuditLog(
   await db.transaction(async (tx) => {
     const { rows } = await tx.execute(sql`select pg_try_advisory_xact_lock(${LOCK}) as locked`);
     if (!(rows[0] as { locked?: boolean } | undefined)?.locked) return;
-    // Only scopes with records since this process's last run; the first run looks at everything once.
-    const since = sealedUpTo.get(db) ?? new Date(0);
+    // Only scopes with records since this process's last run; the first run looks at everything once. Every five
+    // minutes, the last day's too, for records that arrived late.
+    const now = (options.now ?? new Date()).getTime();
+    const scanLate = now - (lateScannedAt.get(db) ?? 0) >= LATE_SCAN_MS;
+    const recorded = sealedUpTo.get(db) ?? new Date(0);
+    const since =
+      scanLate && recorded.getTime() > before.getTime() - LATE_MS ? new Date(before.getTime() - LATE_MS) : recorded;
     const scopes = await tx.execute(sql`
       select distinct org_id from core_platform.audit_log where at >= ${since} and at < ${before}`);
     for (const { org_id } of scopes.rows as { org_id: string | null }[]) {
-      covered += await sealScope(tx as never, keys, org_id, before, options.preProtection ?? false, identity);
+      covered += await sealScope(tx as never, keys, org_id, before, options.preProtection ?? false, identity, scanLate);
     }
+    if (scanLate) lateScannedAt.set(db, now);
     // The next run looks again a little before this one's edge, for records that committed late.
     sealedUpTo.set(db, new Date(before.getTime() - (options.marginMs ?? MARGIN_MS)));
   });
@@ -101,11 +107,17 @@ export async function sealAuditLog(
 }
 
 const sealedUpTo = new WeakMap<object, Date>();
+const lateScannedAt = new WeakMap<object, number>();
+const LATE_SCAN_MS = 5 * 60_000;
 
 /** For tests: look at every record again on the next run, as a fresh process would. */
 export function forgetSealerProgress(db: object): void {
   sealedUpTo.delete(db);
+  lateScannedAt.delete(db);
 }
+
+/** How far back a record may arrive late: backends report records up to a day old. */
+const LATE_MS = 25 * 3_600_000;
 
 async function sealScope(
   db: CorePlatformDatabase,
@@ -114,8 +126,10 @@ async function sealScope(
   before: Date,
   preProtection: boolean,
   identity: string,
+  scanLate: boolean,
 ): Promise<number> {
   const scope = scopeOf(orgId);
+  const inScope = orgId ? eq(auditLog.orgId, orgId) : isNull(auditLog.orgId);
   let covered = 0;
   for (;;) {
     const [last] = await db
@@ -124,52 +138,105 @@ async function sealScope(
       .where(eq(auditSegments.scope, scope))
       .orderBy(desc(auditSegments.number))
       .limit(1);
+    // A chain this instance has seen is never started again from the beginning: its segments were removed.
+    if (!last && seenFile().get(keys, identity, seenKey(scope)) > 0) return covered;
     // Compared in the database, where times keep their microseconds.
-    const after = last
-      ? sql`(${auditLog.at}, ${auditLog.id}::text) > (select s.last_at, s.last_id from core_platform.audit_segments s where s.scope = ${scope} and s.number = ${last.number})`
+    const cursor = last
+      ? sql`(select s.last_at, s.last_id from core_platform.audit_segments s where s.scope = ${scope} and s.number = ${last.number})`
       : undefined;
     const records = await db
       .select()
       .from(auditLog)
-      .where(and(orgId ? eq(auditLog.orgId, orgId) : isNull(auditLog.orgId), lt(auditLog.at, before), after))
+      .where(
+        and(
+          inScope,
+          lt(auditLog.at, before),
+          cursor ? sql`(${auditLog.at}, ${auditLog.id}::text) > ${cursor}` : undefined,
+        ),
+      )
       .orderBy(asc(auditLog.at), asc(sql`${auditLog.id}::text`))
       .limit(BATCH);
-    if (records.length === 0) break;
+    // Records that arrived after their time's segment closed, such as a backend's after an outage: they go in the
+    // next segment, after the others.
+    const late =
+      last && scanLate ? await lateRecords(db, scope, inScope, before, cursor as never, BATCH - records.length) : [];
+    if (records.length === 0 && late.length === 0) break;
     const { version } = auditKey(keys);
-    const entries: Entry[] = records.map((record) => [
+    const all = [...records, ...late];
+    const entries: Entry[] = all.map((record) => [
       record.id,
       record.at.getTime(),
       recordChecksum(keys, record, version),
     ]);
     const number = (last?.number ?? 0) + 1;
     const chain = chainValue(keys, version, last?.chain ?? "", scope, number, entries);
-    const tail = records.at(-1) as Record_;
+    const tail = records.at(-1);
     await db.insert(auditSegments).values({
       scope,
       number,
-      firstAt: (records[0] as Record_).at,
-      lastAt: sql`(select at from core_platform.audit_log where id = ${tail.id})`,
-      lastId: tail.id,
+      firstAt: (all[0] as Record_).at,
+      // The cursor moves past the records in time order only; late ones leave it where it was.
+      lastAt: tail
+        ? sql`(select at from core_platform.audit_log where id = ${tail.id})`
+        : sql`(select last_at from core_platform.audit_segments where scope = ${scope} and number = ${last?.number})`,
+      lastId: tail?.id ?? (last?.lastId as string),
       records: entries,
       chain,
       preProtection,
     });
     seenFile().record(keys, identity, seenKey(scope), number);
-    covered += records.length;
-    if (records.length < BATCH) break;
+    covered += all.length;
+    if (all.length < BATCH) break;
   }
   return covered;
 }
 
+/** Records of a scope from the last day, before the cursor, that no segment holds. */
+async function lateRecords(
+  db: CorePlatformDatabase,
+  scope: string,
+  inScope: ReturnType<typeof eq>,
+  before: Date,
+  cursor: ReturnType<typeof sql>,
+  limit: number,
+): Promise<Record_[]> {
+  if (limit <= 0) return [];
+  const since = new Date(before.getTime() - LATE_MS);
+  const candidates = await db
+    .select()
+    .from(auditLog)
+    .where(
+      and(
+        inScope,
+        gte(auditLog.at, since),
+        lt(auditLog.at, before),
+        sql`(${auditLog.at}, ${auditLog.id}::text) <= ${cursor}`,
+      ),
+    )
+    .orderBy(asc(auditLog.at), asc(sql`${auditLog.id}::text`));
+  if (candidates.length === 0) return [];
+  // Segments that closed in the last day, plus a margin, are the only ones that can hold records from it.
+  const recent = await db
+    .select({ records: auditSegments.records })
+    .from(auditSegments)
+    .where(and(eq(auditSegments.scope, scope), gte(auditSegments.closedAt, new Date(since.getTime() - LATE_MS))));
+  const held = new Set(recent.flatMap((segment) => segment.records.map(([id]) => id)));
+  return candidates.filter((record) => !held.has(record.id)).slice(0, limit);
+}
+
 export type AuditProblem = { scope: string; segment: number | null; recordId?: string; problem: string };
 
-/** The latest time retention reached for a scope, from its own records of each run. */
-async function retentionReached(db: CorePlatformDatabase, orgId: string | null): Promise<number> {
-  const { rows } = await db.execute(sql`
-    select max((details->>'to')::timestamptz) as reached from core_platform.audit_log
-     where action = 'platform:audit:retention-applied' and org_id is not distinct from ${orgId}`);
-  const reached = (rows[0] as { reached?: string | Date | null } | undefined)?.reached;
-  return reached ? new Date(reached).getTime() : Number.NEGATIVE_INFINITY;
+/** Retention keeps records at least this long, so a retention record can never claim to have reached later. */
+const MIN_RETENTION_MS = 365 * 86_400_000;
+
+/**
+ * How far a chained, verified retention record says retention reached, never later than its own time less the
+ * shortest retention: a retention record added with SQL isn't chained, so it can't excuse a removal.
+ */
+function retentionPoint(record: Record_): number {
+  const to = Date.parse(String((record.details as { to?: unknown } | null)?.to ?? ""));
+  if (!Number.isFinite(to)) return Number.NEGATIVE_INFINITY;
+  return Math.min(to, record.at.getTime() - MIN_RETENTION_MS);
 }
 
 function same(a: string, b: string): boolean {
@@ -189,10 +256,16 @@ export async function verifyAuditLog(
   const problems: AuditProblem[] = [];
   let segments = 0;
   const identity = await databaseIdentity(db);
-  const scopes = (await db.selectDistinct({ scope: auditSegments.scope }).from(auditSegments)).map((row) => row.scope);
-  for (const scope of scopes) {
+  // Every scope with segments, and every scope this instance has seen segments of: removing all of a scope's
+  // segments doesn't take it out of the check.
+  const scopes = new Set(
+    (await db.selectDistinct({ scope: auditSegments.scope }).from(auditSegments)).map((row) => row.scope),
+  );
+  for (const key of seenFile().keysOf(keys, identity)) if (key.startsWith("audit:")) scopes.add(key.slice(6));
+  for (const scope of [...scopes].sort()) {
     const orgId = scope === "install" ? null : scope.slice(4);
-    const reached = await retentionReached(db, orgId);
+    let reached = Number.NEGATIVE_INFINITY;
+    const missing: { segment: number; id: string; at: number }[] = [];
     const rows = await db
       .select()
       .from(auditSegments)
@@ -234,14 +307,19 @@ export async function verifyAuditLog(
       for (const [id, at, checksum] of segment.records) {
         const record = present.get(id);
         if (!record) {
-          if (at > reached)
-            problems.push({ scope, segment: segment.number, recordId: id, problem: "the record was removed" });
+          missing.push({ segment: segment.number, id, at });
           continue;
         }
         if (!same(recordChecksum(keys, record, versionOf(checksum)), checksum)) {
           problems.push({ scope, segment: segment.number, recordId: id, problem: "the record was changed" });
+        } else if (record.action === "platform:audit:retention-applied") {
+          reached = Math.max(reached, retentionPoint(record));
         }
       }
+    }
+    for (const gone of missing) {
+      if (gone.at > reached)
+        problems.push({ scope, segment: gone.segment, recordId: gone.id, problem: "the record was removed" });
     }
     // A record from before the latest segment's end that no segment holds was written outside the platform, or put
     // back after its segment closed.

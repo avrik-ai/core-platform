@@ -94,13 +94,15 @@ describe("the audit log's chain", () => {
     ]);
   });
 
-  it("doesn't count records retention removed", async () => {
+  it("doesn't count records retention removed, and a forged retention record excuses nothing", async () => {
     const keys = await testTrust.keys();
     const org = await make.org();
-    const ids = await records(org.id, 4, 1200);
+    const DAY = 86_400;
+    const ids = await records(org.id, 4, 400 * DAY);
+    const recent = await records(org.id, 2, 1200);
     forgetSealerProgress(database().db);
     await sealAuditLog(database().db as never, keys);
-    // Retention removes the two oldest and records how far it reached.
+    // Retention removes the two oldest, then records how far it reached; the record is chained like any other.
     await database().tamper("delete from core_platform.audit_log where id = any($1::uuid[])", [ids.slice(0, 2)], {
       triggersOff: true,
     });
@@ -110,6 +112,64 @@ describe("the audit log's chain", () => {
               jsonb_build_object('to', (select max(at) from core_platform.audit_log where id = any($3::uuid[])) + interval '1 second')`,
       [newId(), org.id, ids.slice(2, 3)],
     );
+    forgetSealerProgress(database().db);
+    await sealAuditLog(database().db as never, keys);
     expect((await problemsFor(org.id)).filter((problem) => problem.problem === "the record was removed")).toEqual([]);
+
+    // Someone deletes recent records and adds a retention record of their own, reaching now: it isn't chained.
+    await database().tamper("delete from core_platform.audit_log where id = any($1::uuid[])", [recent], {
+      triggersOff: true,
+    });
+    await database().tamper(
+      `insert into core_platform.audit_log (id, at, kind, org_id, actor_type, action, source, details)
+       values ($1, now(), 'admin_change', $2, 'system', 'platform:audit:retention-applied', 'test',
+               jsonb_build_object('to', now()))`,
+      [newId(), org.id],
+      { triggersOff: true },
+    );
+    const removed = (await problemsFor(org.id)).filter((problem) => problem.problem === "the record was removed");
+    expect(removed.map((problem) => problem.recordId).sort()).toEqual([...recent].sort());
+  });
+
+  it("notices every segment of a scope removed, and doesn't start its chain again", async () => {
+    const keys = await testTrust.keys();
+    const org = await make.org();
+    await records(org.id, 3, 600);
+    forgetSealerProgress(database().db);
+    await sealAuditLog(database().db as never, keys);
+    await database().tamper("delete from core_platform.audit_segments where scope = $1", [`org:${org.id}`], {
+      triggersOff: true,
+    });
+    forgetSealerProgress(database().db);
+    await sealAuditLog(database().db as never, keys);
+    const [count] = await database().query<{ n: number }>(
+      "select count(*)::int as n from core_platform.audit_segments where scope = $1",
+      [`org:${org.id}`],
+    );
+    expect(count?.n).toBe(0);
+    expect((await problemsFor(org.id)).map((problem) => problem.problem)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/segments after 0 are gone/)]),
+    );
+  });
+
+  it("puts a record that arrived late in the next segment", async () => {
+    const keys = await testTrust.keys();
+    const org = await make.org();
+    await records(org.id, 2, 300);
+    forgetSealerProgress(database().db);
+    await sealAuditLog(database().db as never, keys);
+    // A backend's record from an hour ago, delivered after its time's segment closed.
+    const [late] = await records(org.id, 1, 3600);
+    expect((await problemsFor(org.id)).map((problem) => problem.problem)).toEqual([
+      expect.stringMatching(/isn't in the chain/),
+    ]);
+    forgetSealerProgress(database().db);
+    await sealAuditLog(database().db as never, keys);
+    expect(await problemsFor(org.id)).toEqual([]);
+    const segments = await database().query<{ records: [string][] }>(
+      "select records from core_platform.audit_segments where scope = $1 order by number",
+      [`org:${org.id}`],
+    );
+    expect(segments.at(-1)?.records.map(([id]) => id)).toContain(late);
   });
 });
