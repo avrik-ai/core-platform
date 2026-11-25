@@ -48,7 +48,7 @@ describe("passwords", () => {
     expect(await reset.json()).toMatchObject({ code: "PASSWORD_TOO_COMMON" });
   });
 
-  it("stores only a scrypt hash", async () => {
+  it("stores only a keyed scrypt hash", async () => {
     const setup = createTestAuth(database());
     await signedIn(setup, "hash@example.com");
     const [account] = await database().query<{ password: string }>(
@@ -56,7 +56,8 @@ describe("passwords", () => {
         where u.email = 'hash@example.com'`,
     );
     expect(account?.password).not.toContain(GOOD);
-    // Better Auth's scrypt format: a hex salt and a hex key, separated by a colon.
-    expect(account?.password).toMatch(/^[0-9a-f]{32}:[0-9a-f]{128}$/);
+    // Keyed with the installation key (docs/security.md): its version, then Better Auth's scrypt format, a hex salt
+    // and a hex key separated by a colon, over a value only the key can make from the password.
+    expect(account?.password).toMatch(/^cp2\$1\$[0-9a-f]{32}:[0-9a-f]{128}$/);
   });
 });
