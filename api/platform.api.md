@@ -410,6 +410,11 @@ export type Loader<P> = () => Promise<{
 }>;
 
 // @public (undocumented)
+export function LockedScreen(props: {
+    orgName: string;
+}): JSX.Element;
+
+// @public (undocumented)
 export function MembersScreen(props?: DirectoryScreenProps): JSX.Element;
 
 // @public (undocumented)
