@@ -360,19 +360,70 @@ The bundle is what backends download for each org. It's format 1, and these fiel
 
 ## 5. Backend services
 
-Go and Python services make the same decisions without calling the console per request. Create a backend credential
-with `core-platform authz backend-key create`. It starts with `acb_`, and it can read every org's authorization bundle
-and post decision records and module events, nothing else.
+Go and Python services make the same decisions without calling the console per request. They read what the console
+publishes in its database and report what they decide through the audit inbox there, so a backend needs no path to
+the console at all.
+
+### Backends and the database
+
+Register each backend once, as an operator:
+
+```bash
+core-platform trust backend add notes-api --by "Ada Lovelace"
+```
+
+It prints four settings, shown only then; keep them in the backend's secret store:
+
+| Setting | What it is |
+| --- | --- |
+| `CORE_PLATFORM_BACKEND_ID` | The backend's id |
+| `CORE_PLATFORM_BACKEND_KEY` | Its own signing key, `cbs1.…`. Only this backend has it |
+| `CORE_PLATFORM_BUNDLE_KEY` | The key bundles are encrypted with, `cbk1.<version>.…`, for every installation key version |
+| `CORE_PLATFORM_ROOT_PUBLIC_KEY` | The root public values it checks everything against, `cpp1.<version>.…`. Not secret |
+
+Give it a database login in the `core_platform_backend` role ([database.md](database.md), section 4), which can read
+only the published tables and add to the inbox.
+
+- **What it reads**: every 15 seconds, a manifest signed with the installation's publishing key that names each org's
+  bundle version and whether the org is locked, and expires after five minutes (`trust.publishExpirySeconds` on the
+  console). Each org's bundle is encrypted and signed, and must be the version the manifest names. Anything that
+  doesn't verify, a manifest older than one already read, or a locked org, denies. With no acceptable manifest, the
+  last one is used until it expires, then every check denies. Each refusal logs a JSON line with `event`
+  `core-platform.tamper` or `core-platform.stale`.
+- **What it writes**: decision records and module events, in batches signed with its own key. Each process writes its
+  own stream of numbered batches, each linked to the one before, and the console collects them every few seconds. A
+  batch that isn't signed by an active backend, or is replayed or out of order, adds nothing and raises a tamper
+  alert. Revoke a backend with `core-platform trust backend revoke notes-api --by …`; `trust backend list` shows each
+  one's last report.
+- **Rotating the installation key** ([security.md](security.md)): give backends the new bundle key and root public
+  value alongside the old ones (both settings take several values, separated by commas) before running
+  `core-platform trust rotate`.
+- **Changes reach backends** within about 20 seconds: the console publishes every 5 seconds, and backends read the
+  manifest every 15.
+
+The HTTP path from before, a backend credential (`acb_…`) from `core-platform authz backend-key create` with
+`BaseURL` and `Credential`, still works, and will be removed.
 
 ### Go
 
 ```go
-import "github.com/avrik-ai/core-platform/go/authz"
+import (
+	"database/sql"
 
+	_ "github.com/jackc/pgx/v5/stdlib" // or any Postgres driver
+	"github.com/avrik-ai/core-platform/go/auth"
+	"github.com/avrik-ai/core-platform/go/authz"
+	"github.com/avrik-ai/core-platform/go/trust"
+)
+
+db, err := sql.Open("pgx", os.Getenv("DATABASE_URL")) // a core_platform_backend login
+secrets, err := trust.EnvSecrets()
+source := authz.NewDatabaseSource(db, secrets, authz.DatabaseOptions{})
+
+verifier, err := auth.NewVerifier(ctx, auth.VerifierOptions{Issuer: "https://console.example.com", KeySource: source.TokenKeys})
 authorizer, err := authz.NewAuthorizer(ctx, authz.Options{
-	BaseURL:    "https://console.example.com",
-	Credential: os.Getenv("CORE_PLATFORM_BACKEND_KEY"),
-	SpoolDir:   "/var/lib/notes/authz-spool", // persistent storage
+	Source:   source,
+	SpoolDir: "/var/lib/notes/authz-spool", // persistent storage
 })
 defer authorizer.Close(ctx)
 
@@ -384,12 +435,12 @@ if err != nil || !decision.Allowed {
 }
 ```
 
-- **Freshness**: each org's bundle is fetched on first use and revalidated every 30 seconds (`Refresh`, at most 60)
-  with its ETag, so changes apply within a minute. Refreshes run in the background, so checks never wait on the
-  console while they have a bundle under 60 seconds old. If the console can't be reached, the last bundle is used for
-  up to 60 seconds after its last successful refresh (`MaxStale`), then checks deny.
+- **Freshness**: each org's bundle is read on first use and checked again every 30 seconds (`Refresh`, at most 60)
+  against the manifest's version. Refreshes run in the background, so checks never wait on the database while they
+  have a bundle under 60 seconds old. If the database can't be read, the last bundle is used while the last manifest
+  lasts, then checks deny.
 - **Audit**: every decision is written to a local spool file and fsynced before `Authorize` returns. Concurrent checks
-  share one fsync, and a background sender posts records every 2 seconds without holding up new ones. A record that
+  share one fsync, and a background sender adds them to the inbox every 2 seconds without holding up new ones. A record that
   can't be written, one the console would refuse (such as a resource id over 200 characters), or a full spool
   (`SpoolMax`, 100 MB by default) while the console is unreachable, denies the check.
 - **Refused records**: a record the console refuses anyway, for example for an org removed meanwhile or one over 24
@@ -422,14 +473,14 @@ freshness rules, the same checks before deciding, and the same spool format, so 
 spool folder.
 
 ```python
-import os
-from avrik_core_platform.authz import Authorizer, Resource
+import psycopg
+from avrik_core_platform import trust
+from avrik_core_platform.auth import Verifier
+from avrik_core_platform.authz import Authorizer, DatabaseSource, Resource
 
-authorizer = Authorizer(
-    base_url="https://console.example.com",
-    credential=os.environ["CORE_PLATFORM_BACKEND_KEY"],
-    spool_dir="/var/lib/notes/authz-spool",
-)
+source = DatabaseSource(lambda: psycopg.connect(os.environ["DATABASE_URL"]), trust.env_secrets())
+verifier = Verifier("https://console.example.com", key_source=source.token_keys)
+authorizer = Authorizer(source=source, spool_dir="/var/lib/notes/authz-spool")
 
 decision = authorizer.check(claims, "notes:note:update", Resource(type="notes::Note", id=note_id, app_id=app_id))
 if not decision.allowed:

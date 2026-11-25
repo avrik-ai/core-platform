@@ -11,6 +11,7 @@ import pg from "pg";
 
 import type { CorePlatformDatabase } from "../db/migrate";
 import { legacyPasswordCount } from "../server/auth/password-format";
+import { addBackend, BackendIdentityError, listBackends, revokeBackend } from "../server/trust/backends";
 import { trustedDatabase } from "../server/trust/database";
 import {
   checkValue,
@@ -34,7 +35,9 @@ export type TrustCommand =
   | { command: "upgrade"; databaseUrl: string; acceptChanges: boolean }
   | { command: "verify"; databaseUrl: string; key?: string }
   | { command: "repair"; databaseUrl: string; key: string; by: string; mode: "accept" | "remove"; yes: boolean }
-  | { command: "accept-restore"; databaseUrl: string; by: string; yes: boolean };
+  | { command: "accept-restore"; databaseUrl: string; by: string; yes: boolean }
+  | { command: "backend"; action: "add" | "revoke"; databaseUrl: string; name: string; by: string }
+  | { command: "backend"; action: "list"; databaseUrl: string };
 
 export type TrustCliContext = {
   log: (line: string) => void;
@@ -54,6 +57,7 @@ export function parseTrustArgs(
   const rest = given.filter((arg) => !(sub === "upgrade" && arg === "--accept-changes"));
   if (sub === "verify") return parseVerify(rest, env);
   if (sub === "repair" || sub === "accept-restore") return parseRepair(sub, rest, env);
+  if (sub === "backend") return parseBackend(rest, env);
   const options: Record<string, string> = {};
   for (let index = 0; index < rest.length; index++) {
     const arg = rest[index] ?? "";
@@ -116,6 +120,34 @@ function parseRepair(
   }
   if (!mode) return { error: "repair needs --accept (seal what fails as it is) or --remove (delete what fails)" };
   return { command: "repair", databaseUrl, key, by, mode, yes };
+}
+
+/** `trust backend add <name> --by <name>`, `trust backend list`, `trust backend revoke <name> --by <name>` */
+function parseBackend(rest: string[], env: Record<string, string | undefined>): TrustCommand | { error: string } {
+  const [action, ...more] = rest;
+  if (action !== "add" && action !== "list" && action !== "revoke") {
+    return { error: "trust backend takes add <name>, list or revoke <name>" };
+  }
+  let databaseUrl = env.DATABASE_URL;
+  let by: string | undefined;
+  let name: string | undefined;
+  for (let index = 0; index < more.length; index++) {
+    const arg = more[index] ?? "";
+    if (arg === "--database-url" || arg === "--by") {
+      const value = more[index + 1];
+      if (!value || value.startsWith("--")) return { error: `${arg} needs a value` };
+      if (arg === "--by") by = value;
+      else databaseUrl = value;
+      index++;
+    } else if (arg.startsWith("--")) return { error: `Unknown option: ${arg}` };
+    else if (action !== "list" && !name) name = arg;
+    else return { error: `Unexpected argument: ${arg}` };
+  }
+  if (!databaseUrl) return { error: "Set DATABASE_URL or pass --database-url" };
+  if (action === "list") return { command: "backend", action, databaseUrl };
+  if (!name) return { error: `trust backend ${action} needs the backend's name` };
+  if (!by) return { error: `trust backend ${action} needs --by <your name>, recorded in the audit log` };
+  return { command: "backend", action, databaseUrl, name, by };
 }
 
 /** `trust verify [<state key>] [--database-url <url>]` */
@@ -192,6 +224,47 @@ function init(command: { out?: string }, context: TrustCliContext): number {
   return EXIT_CODES.ok;
 }
 
+async function backend(
+  db: CorePlatformDatabase,
+  keys: KeyCache,
+  command: Extract<TrustCommand, { command: "backend" }>,
+  context: TrustCliContext,
+): Promise<number> {
+  try {
+    if (command.action === "list") {
+      const rows = await listBackends(db);
+      if (rows.length === 0) context.log("No backends are registered. Add one with `core-platform trust backend add`.");
+      for (const row of rows) {
+        let state = row.verifies ? "active" : "doesn't verify";
+        if (row.revokedAt) state = `revoked ${row.revokedAt.toISOString()}`;
+        context.log(
+          `${row.name}  ${row.id}  ${state}  last report ${row.lastBatchAt ? row.lastBatchAt.toISOString() : "never"}`,
+        );
+      }
+      return EXIT_CODES.ok;
+    }
+    if (command.action === "revoke") {
+      await revokeBackend(db, { name: command.name, by: command.by });
+      context.log(`Revoked ${command.name}: what it reports from now on is refused. Recorded in the audit log.`);
+      return EXIT_CODES.ok;
+    }
+    const added = await addBackend(db, keys, { name: command.name, by: command.by });
+    context.log(`Registered ${added.name}. Give it these settings; the key is shown only now:`);
+    context.log("");
+    for (const line of added.environment) context.log(line);
+    context.log("");
+    context.log("It reads the database with a role that can only read the published tables and write the inbox");
+    context.log("(docs/database.md, section 4).");
+    return EXIT_CODES.ok;
+  } catch (error) {
+    if (error instanceof BackendIdentityError) {
+      context.error(error.message);
+      return EXIT_CODES.refused;
+    }
+    throw error;
+  }
+}
+
 export async function runTrustCommand(command: TrustCommand, context: TrustCliContext): Promise<number> {
   if (command.command === "init") return init(command, context);
   const runtime = context.runtime ?? createTrustRuntime();
@@ -204,6 +277,7 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
       return EXIT_CODES.ok;
     }
     if (command.command === "verify") return await verify(db, keys, command.key, context);
+    if (command.command === "backend") return await backend(db, keys, command, context);
     if (command.command === "repair") {
       const state = await inspectState(db, keys, command.key);
       if (!state.locked && state.failures.length === 0) {

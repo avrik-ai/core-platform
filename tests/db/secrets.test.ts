@@ -38,6 +38,7 @@ describe("secrets in storage", () => {
       "authz_versions.key", // an org id or "builtins", not a secret (feature 004)
       "backend_credentials.key_hash", // a SHA-256 (feature 004 research R15)
       "backend_credentials.key_prefix", // the non-secret part
+      "backend_identities.public_key", // a backend's Ed25519 public key; its private key is never stored
       "cloud_accounts.credential_ref", // a reference to a secret store
       "invitations.email_key", // the invited address, lowercased for matching
       "invitations.token_hash", // a SHA-256 of a random link token (feature 005 research R4)
@@ -46,6 +47,9 @@ describe("secrets in storage", () => {
       "licenses.key", // a license key: signed and meant to be shown to its holder, never written to the audit log (009)
       "permission_sets.builtin_key", // a built-in permission set's name, such as "insights:viewer"
       "policies.system_key", // the name of a system policy, such as "org-boundary"
+      "published_bundles.key_version", // which installation key version encrypted and signed it
+      "published_keys.key_version", // which installation key version signed it
+      "published_manifest.key_version", // which installation key version signed it
       "rate_limits.key", // a source and path, not a secret
       "roles.builtin_key", // a built-in role's name, such as "platform:org-owner"
       "sessions.token", // Better Auth's session token; the browser holds it in a signed cookie

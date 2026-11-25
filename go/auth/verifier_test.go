@@ -308,3 +308,40 @@ func TestNewVerifierNeedsTheKeys(t *testing.T) {
 		t.Fatal("expected an error without an issuer")
 	}
 }
+
+// A platform backend reads the keys from the console's database through a KeySource, and never calls the console.
+func TestKeySource(t *testing.T) {
+	loaded := load(t)
+	var reads atomic.Int32
+	for _, test := range loaded.Cases {
+		if !test.Valid {
+			continue
+		}
+		body := keySet(t, test.JWKS)
+		verifier, err := NewVerifier(context.Background(), VerifierOptions{
+			Issuer: loaded.Issuer,
+			KeySource: func(context.Context) ([]byte, error) {
+				reads.Add(1)
+				return body, nil
+			},
+			JWKSURL: "http://127.0.0.1:1/never",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		verifier.now = func() time.Time { return test.VerifyAt }
+		if _, err := verifier.Verify(context.Background(), test.Token); err != nil {
+			t.Fatalf("%s: %v", test.Name, err)
+		}
+		break
+	}
+	if reads.Load() == 0 {
+		t.Fatal("the key source wasn't read")
+	}
+	if _, err := NewVerifier(context.Background(), VerifierOptions{
+		Issuer:    loaded.Issuer,
+		KeySource: func(context.Context) ([]byte, error) { return nil, errors.New("no manifest") },
+	}); err == nil {
+		t.Fatal("a verifier started with no keys")
+	}
+}

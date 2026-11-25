@@ -17,9 +17,12 @@ import (
 
 // Options configure an Authorizer (specs/004-authorization/contracts/screens-cli-go.md).
 type Options struct {
-	// BaseURL is the console's base URL.
+	// Source is where bundles come from and records go: NewDatabaseSource reads the console's database, so the
+	// backend needs no path to the console (docs/authz.md, "Backends and the database").
+	Source Source
+	// BaseURL is the console's base URL, for the HTTP path that predates Source. Ignored when Source is set.
 	BaseURL string
-	// Credential is a backend credential, "acb_…", created with `core-platform authz backend-key create`.
+	// Credential is a backend credential, "acb_…", for the HTTP path. Ignored when Source is set.
 	Credential string
 	// HTTPClient is optional.
 	HTTPClient *http.Client
@@ -114,8 +117,8 @@ const refreshWorkers = 8
 
 // NewAuthorizer starts an authorizer. It refuses a Refresh or MaxStale over 60 seconds.
 func NewAuthorizer(ctx context.Context, opts Options) (*Authorizer, error) {
-	if opts.BaseURL == "" || !strings.HasPrefix(opts.Credential, "acb_") {
-		return nil, errors.New("authz: BaseURL and a backend credential (acb_…) are required")
+	if opts.Source == nil && (opts.BaseURL == "" || !strings.HasPrefix(opts.Credential, "acb_")) {
+		return nil, errors.New("authz: a Source (NewDatabaseSource) is required")
 	}
 	if opts.Refresh == 0 {
 		opts.Refresh = 30 * time.Second
@@ -143,7 +146,11 @@ func NewAuthorizer(ctx context.Context, opts Options) (*Authorizer, error) {
 	}
 	a.sink = opts.Audit
 	if a.sink == nil {
-		sink, err := newSpoolSink(opts.SpoolDir, opts.SpoolMax, 2*time.Second, postRecords(a.client, opts.BaseURL, opts.Credential), a.logger)
+		send := postRecords(a.client, opts.BaseURL, opts.Credential)
+		if opts.Source != nil {
+			send = opts.Source.deliver
+		}
+		sink, err := newSpoolSink(opts.SpoolDir, opts.SpoolMax, 2*time.Second, send, a.logger)
 		if err != nil {
 			return nil, err
 		}
@@ -157,6 +164,9 @@ func NewAuthorizer(ctx context.Context, opts Options) (*Authorizer, error) {
 // fetch asks the console for the org's bundle. It takes the entry's state rather than the entry, so no lock is held
 // while it waits on the network.
 func (a *Authorizer) fetch(ctx context.Context, orgID, etag string, current *snapshot, now time.Time) (fetched, error) {
+	if a.options.Source != nil {
+		return a.options.Source.fetchBundle(ctx, orgID, etag)
+	}
 	url := strings.TrimRight(a.options.BaseURL, "/") + "/api/core-platform/v1/authz/bundles/" + orgID
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

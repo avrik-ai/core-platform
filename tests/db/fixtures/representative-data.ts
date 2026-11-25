@@ -400,6 +400,41 @@ function inserts(): Insert[] {
             values ($1, 1, now(), now(), $2, '[]', 'c1.1.representative')`,
       values: () => [`org:${ids.org}`, newId()],
     },
+    // What backends read and report (src/server/trust/publish.ts, inbox.ts).
+    {
+      table: "core_platform.backend_identities",
+      sql: "insert into core_platform.backend_identities (id, name, public_key) values ($1, $2, $3)",
+      values: () => [newId(), `backend-${suffix}`, `cpb1.${"A".repeat(43)}`],
+    },
+    {
+      table: "core_platform.published_bundles",
+      sql: `insert into core_platform.published_bundles (org_id, version, key_version, nonce, payload, signature, source)
+            values ($1, 1, 1, 'nonce', 'payload', 'signature', 'source')`,
+      values: () => [ids.org],
+    },
+    {
+      table: "core_platform.published_keys",
+      sql: `insert into core_platform.published_keys (id, version, key_version, jwks, signature)
+            values (true, 1, 1, '{"keys":[]}', 'signature') on conflict (id) do nothing`,
+      values: () => [],
+    },
+    {
+      table: "core_platform.published_manifest",
+      sql: `insert into core_platform.published_manifest (id, issued_at, expires_at, key_version, body, signature)
+            values (true, now(), now(), 1, '{}', 'signature') on conflict (id) do nothing`,
+      values: () => [],
+    },
+    {
+      table: "core_platform.audit_inbox",
+      sql: `insert into core_platform.audit_inbox (backend_id, stream, batch, kind, payload, previous, signature)
+            values ($1, $2, 1, 'decisions', '[]', $3, 'signature')`,
+      values: () => [newId(), newId(), "0".repeat(64)],
+    },
+    {
+      table: "core_platform.inbox_streams",
+      sql: "insert into core_platform.inbox_streams (backend_id, stream, last_batch, last_link) values ($1, $2, 1, $3)",
+      values: () => [newId(), newId(), "0".repeat(64)],
+    },
     // The protection's own records: one row, and a key version's check value (src/server/trust).
     {
       table: "core_platform.trust_meta",

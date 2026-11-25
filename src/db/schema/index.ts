@@ -12,7 +12,17 @@ import { installation, licenseNotices, licenses, moduleSeats } from "./license";
 import { moduleRegistry } from "./modules";
 import { signInRequirements } from "./sign-in-requirements";
 import { teamMembers, teams } from "./teams";
-import { auditSegments, trustKeys, trustMeta } from "./trust";
+import {
+  auditInbox,
+  auditSegments,
+  backendIdentities,
+  inboxStreams,
+  publishedBundles,
+  publishedKeys,
+  publishedManifest,
+  trustKeys,
+  trustMeta,
+} from "./trust";
 
 export { corePlatform } from "./columns";
 export {
@@ -21,16 +31,19 @@ export {
   apiKeyRefusals,
   apiKeys,
   apps,
+  auditInbox,
   auditLog,
   auditSegments,
   authzVersions,
   backendCredentials,
+  backendIdentities,
   cloudAccountApps,
   cloudAccountChecks,
   cloudAccounts,
   cloudConnections,
   entitlements,
   images,
+  inboxStreams,
   installation,
   installationSettings,
   invitations,
@@ -44,6 +57,9 @@ export {
   permissionSets,
   permissionSetVersions,
   policies,
+  publishedBundles,
+  publishedKeys,
+  publishedManifest,
   rateLimits,
   roleAssignments,
   rolePermissionSets,

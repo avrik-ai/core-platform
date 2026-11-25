@@ -33,7 +33,8 @@ A backend needs:
 | Setting | Where it comes from |
 | --- | --- |
 | The console's base URL | The installation's `CORE_PLATFORM_BASE_URL`, such as `https://console.example.com`. Tokens are issued for it |
-| A backend credential (`acb_…`) | `core-platform authz backend-key create --name <service>` ([authz.md](authz.md)). It reads bundles and sends decision records |
+| The backend's settings | `core-platform trust backend add <service> --by <you>` prints `CORE_PLATFORM_BACKEND_ID`, `_BACKEND_KEY`, `_BUNDLE_KEY` and `_ROOT_PUBLIC_KEY` ([authz.md](authz.md), "Backends and the database") |
+| A database login | A role in `core_platform_backend` ([database.md](database.md), section 4), which reads the published tables and writes the inbox |
 | A spool folder | Persistent storage on the backend's machine (section 4) |
 | A service account key (`acp_…`) | Only for workers that call other services: `core-platform keys create …` ([keys.md](keys.md)) |
 
@@ -61,15 +62,19 @@ claims.subject, claims.subject_type, claims.org, claims.app, claims.modules, cla
 
 ## 4. Authorization and decision records
 
+### Backends and the database
+
 ```python
 import os
-from avrik_core_platform.authz import Authorizer, Resource
 
-authorizer = Authorizer(
-    base_url="https://console.example.com",
-    credential=os.environ["CORE_PLATFORM_BACKEND_KEY"],
-    spool_dir="/var/lib/notes-api/authz-spool",
-)
+import psycopg
+from avrik_core_platform import trust
+from avrik_core_platform.auth import Verifier
+from avrik_core_platform.authz import Authorizer, DatabaseSource, Resource
+
+source = DatabaseSource(lambda: psycopg.connect(os.environ["DATABASE_URL"]), trust.env_secrets())
+verifier = Verifier(issuer="https://console.example.com", key_source=source.token_keys)
+authorizer = Authorizer(source=source, spool_dir="/var/lib/notes-api/authz-spool")
 
 decision = authorizer.check(claims, "notes:note:update", Resource(type="notes::Note", id=note_id, app_id=app_id))
 if not decision.allowed:
@@ -86,15 +91,20 @@ authorizer.require(claims, action, resource)    # raises NotAllowed unless allow
   App-scoped resource without `app_id`, an action on a type it doesn't apply to, and the location, module and paid
   module gates. `decision.refusal` names the gate, such as `module-read-only`; `decision.reasons` name the role,
   permission set and rule.
-- **Never per request**: each org's bundle is fetched on first use and revalidated every 30 seconds (`refresh`, at most
-  60) in the background. A check never waits on the console while the bundle is under 60 seconds old (`max_stale`, at
-  most 60). With no bundle, or an older one, a check waits at most `wait` seconds (default 5) for a fetch, then
+- **The database, not the console**: `DatabaseSource` takes any function returning a DB-API connection for a
+  `with` block, such as `psycopg.connect` or a psycopg pool's `pool.connection`. It reads the signed manifest every
+  15 seconds (`poll`), and each org's encrypted, signed bundle when its version changes. Anything that doesn't verify
+  against the root public value, or a locked org, denies, and logs a JSON line with `event` `core-platform.tamper`.
+  With no acceptable manifest, the last one is used until it expires, then every check denies.
+- **Never per request**: each org's bundle is read on first use and checked again every 30 seconds (`refresh`, at most
+  60) in the background. A check never waits on the database while the bundle is under 60 seconds old (`max_stale`,
+  at most 60). With no bundle, or an older one, a check waits at most `wait` seconds (default 5) for a fetch, then
   denies.
 - **Failing closed**: no bundle, a stale bundle, a record that can't be written or that the console would refuse, and
   an evaluation error all deny, with `decision.error` saying why. `check` never raises for these.
 - **Records**: every `check` writes one record, and every `filter` one per resource type for each 200 items, to the
-  spool and `fsync`s it before returning. A background sender delivers them to the audit log every 2 seconds. Records
-  the console refuses are set aside in `<spool file>.rejected` and logged; the others are still delivered.
+  spool and `fsync`s it before returning. A background sender adds them to the audit inbox every 2 seconds, in batches
+  signed with the backend's key; each process, a forked worker too, writes its own stream.
 - **The limit**: waiting and set-aside records together may use `spool_max` bytes (100 MB). Past it, checks deny until
   records are delivered or the `.rejected` file is reviewed and removed.
 - **Your own store**: pass `audit=` an object with `record(record)` and `close(timeout)`. `record` must make the
