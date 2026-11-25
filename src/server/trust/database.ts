@@ -28,6 +28,7 @@ import {
   sealedTableFor,
   sealedTableNamed,
   stateKeyOf,
+  tablePresent,
 } from "./registry";
 import { defaultTrustRuntime, type TrustRuntime } from "./runtime";
 import { schemaProblem } from "./schema-guard";
@@ -415,7 +416,7 @@ export async function computeDigest(
   let digest = ZERO_DIGEST;
   for (const table of SEALED_TABLES) {
     const condition = keyCondition(table, key);
-    if (!condition) continue;
+    if (!condition || !(await tablePresent(tx as never, table))) continue;
     const rows = (await tx
       .select()
       .from(table.table as never)

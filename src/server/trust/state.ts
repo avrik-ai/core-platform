@@ -17,7 +17,7 @@ import { recordTamper } from "./alerts";
 import { canonicalColumnValue } from "./canonical";
 import { sealTouched } from "./database";
 import { installationProtected } from "./protection";
-import { keyCondition, SEALED_TABLES, type SealedTable } from "./registry";
+import { keyCondition, SEALED_TABLES, type SealedTable, tablePresent } from "./registry";
 import {
   addDigest,
   checkSeal,
@@ -174,7 +174,7 @@ async function readState(
   let restrictingFailure: StateLock | null = null;
   for (const table of options.tables ?? SEALED_TABLES) {
     const condition = keyCondition(table, key);
-    if (!condition) continue;
+    if (!condition || !(await tablePresent(db as never, table))) continue;
     const found = (await db
       .select()
       .from(table.table as never)
