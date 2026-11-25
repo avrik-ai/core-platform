@@ -20,6 +20,7 @@ import {
   rootPublicValue,
 } from "../server/trust/keys";
 import { acceptRestore, behindKeys, inspectState, repairState } from "../server/trust/repair";
+import { rotateTrust, sealsByVersion } from "../server/trust/rotate";
 import { createTrustRuntime, type TrustRuntime } from "../server/trust/runtime";
 import type { KeyCache } from "../server/trust/seal";
 import { loadVerifiedState } from "../server/trust/state";
@@ -29,7 +30,7 @@ import { existsSync, writeFileSync } from "node:fs";
 
 export type TrustCommand =
   | { command: "init"; out?: string }
-  | { command: "status" | "public"; databaseUrl: string }
+  | { command: "status" | "public" | "rotate"; databaseUrl: string }
   | { command: "upgrade"; databaseUrl: string; acceptChanges: boolean }
   | { command: "verify"; databaseUrl: string; key?: string }
   | { command: "repair"; databaseUrl: string; key: string; by: string; mode: "accept" | "remove"; yes: boolean }
@@ -67,7 +68,7 @@ export function parseTrustArgs(
     if (unknown) return { error: `Unknown option: --${unknown}` };
     return { command: "init", ...(options.out ? { out: options.out } : {}) };
   }
-  if (sub === "status" || sub === "upgrade" || sub === "public") {
+  if (sub === "status" || sub === "upgrade" || sub === "public" || sub === "rotate") {
     const unknown = Object.keys(options).find((option) => option !== "database-url");
     if (unknown) return { error: `Unknown option: --${unknown}` };
     const databaseUrl = options["database-url"] ?? env.DATABASE_URL;
@@ -241,6 +242,20 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
       context.log(`Accepted the restore for ${behind.length} state key(s). Recorded in the audit log.`);
       return EXIT_CODES.ok;
     }
+    if (command.command === "rotate") {
+      const result = await rotateTrust(db, runtime, { log: context.log });
+      context.log(
+        `Now on key version ${result.version}: ${result.resealed} record(s) sealed, ${result.reencrypted} polic${result.reencrypted === 1 ? "y" : "ies"} encrypted.`,
+      );
+      if (result.skipped) {
+        context.error(
+          `${result.skipped} record(s) or group(s) didn't verify and stayed on their old version; run \`core-platform trust verify\`.`,
+        );
+      }
+      context.log("Keep the old key in every keyring until `core-platform trust status` shows nothing left on it.");
+      context.log(`Backends pin the new root public value too: ${rootPublicValue(keys.current)}`);
+      return result.skipped ? EXIT_CODES.failed : EXIT_CODES.ok;
+    }
     if (command.command === "upgrade") {
       const result = await upgradeTrust(db, runtime, { log: context.log, acceptChanges: command.acceptChanges });
       if (result.alreadyProtected) context.log("The installation is already protected.");
@@ -261,6 +276,17 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
     if (mismatch) {
       context.error(mismatch);
       return EXIT_CODES.refused;
+    }
+    if (state.protectedAt) {
+      const counts = await sealsByVersion(db);
+      context.log(
+        `Records sealed by version: ${
+          [...counts]
+            .sort(([a], [b]) => a - b)
+            .map(([version, count]) => `${version}: ${count}`)
+            .join(", ") || "none"
+        }`,
+      );
     }
     if (state.passwordDeadline) {
       const legacy = await legacyPasswordCount(db);
