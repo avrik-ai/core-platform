@@ -21,6 +21,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 import httpx
 
@@ -66,7 +67,9 @@ class Bundles:
         max_stale: float,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], datetime] = lambda: datetime.now(UTC),
+        source: Any = None,
     ) -> None:
+        self._source = source
         self._url = f"{base_url}{_http.API}/authz/bundles/"
         self._credential = credential
         self._http = http
@@ -195,6 +198,9 @@ class Bundles:
             entry.fetched = self.clock()
 
     def _fetch(self, org: str, etag: str, current: Snapshot | None) -> _Fetched:
+        if self._source is not None:
+            status, snapshot, version = self._source.fetch(org, etag)
+            return _Fetched(status, snapshot, version)
         headers = {"authorization": f"Bearer {self._credential}"}
         # A bundle whose licensing terms change by time (feature 009) is fetched whole once that time passes: the
         # version, and so the ETag, doesn't change then.

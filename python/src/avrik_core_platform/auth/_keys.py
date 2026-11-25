@@ -25,8 +25,16 @@ UNKNOWN_KEY_REFETCH = 10.0
 
 
 class KeyCache:
-    def __init__(self, url: str, http: _http.HttpClient, refresh: float, clock: Callable[[], float] = time.monotonic):
+    def __init__(
+        self,
+        url: str,
+        http: _http.HttpClient,
+        refresh: float,
+        clock: Callable[[], float] = time.monotonic,
+        source: Callable[[], bytes] | None = None,
+    ):
         self._url = url
+        self._source = source
         self._http = http
         self._refresh = refresh
         self._clock = clock
@@ -80,10 +88,14 @@ class KeyCache:
             if unless_loaded and self.loaded:
                 return True
             try:
-                response = self._http.get(self._url)
-                if response.status_code != 200:
-                    raise ValueError(f"HTTP {response.status_code}")
-                data: Any = json.loads(response.content[: 1 << 20])
+                if self._source is not None:
+                    content = self._source()
+                else:
+                    response = self._http.get(self._url)
+                    if response.status_code != 200:
+                        raise ValueError(f"HTTP {response.status_code}")
+                    content = response.content
+                data: Any = json.loads(content[: 1 << 20])
                 keys: dict[str, jwt.PyJWK] = {}
                 for entry in data.get("keys", []) if isinstance(data, dict) else []:
                     if not isinstance(entry, dict) or not entry.get("kid"):
@@ -92,7 +104,7 @@ class KeyCache:
                         keys[str(entry["kid"])] = jwt.PyJWK(entry, algorithm="EdDSA")
                     except (jwt.PyJWKError, jwt.InvalidKeyError):
                         continue  # a key of another kind can't verify EdDSA tokens
-            except (httpx.HTTPError, ValueError) as error:
+            except (httpx.HTTPError, ValueError, ConnectionError) as error:
                 logger.warning("avrik_core_platform: fetching the console's signing keys failed: %s", error)
                 return False
             with self._lock:

@@ -54,7 +54,11 @@ class Verifier:
         refresh: float = 600.0,
         leeway: float = MAX_LEEWAY,
         http: httpx.Client | None = None,
+        key_source: Callable[[], bytes] | None = None,
     ) -> None:
+        """``key_source`` returns the published keys as a JWKS document: a platform backend passes its
+        ``DatabaseSource.token_keys``, which reads them from the console's database and checks their signature, so
+        nothing calls the console. Without it, the keys come from ``jwks_url``."""
         if leeway < 0 or leeway > MAX_LEEWAY:
             raise ValueError(f"leeway must be between 0 and {MAX_LEEWAY:g} seconds")
         if refresh <= 0:
@@ -63,7 +67,7 @@ class Verifier:
         self._leeway = leeway
         self._owns_http = http is None
         self._http: _http.HttpClient = http or _http.ProcessClient(10.0)
-        self._keys = KeyCache(jwks_url or f"{self.issuer}{_http.API}/auth/jwks", self._http, refresh)
+        self._keys = KeyCache(jwks_url or f"{self.issuer}{_http.API}/auth/jwks", self._http, refresh, source=key_source)
         self._now: Callable[[], float] = time.time
         self._closed = False
         _background.register_close(self)

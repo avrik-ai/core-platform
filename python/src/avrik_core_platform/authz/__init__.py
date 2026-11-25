@@ -45,12 +45,14 @@ from ._events import OMITTED, CheckedEvent, EventResource, event_line, event_org
 from ._loader import Holding, LoadInput, Located, Principal
 from ._records import _UUID, DecisionItem, DecisionRecord
 from ._sender import Sender, post_decisions, post_events
+from ._source import DatabaseSource
 from ._spool import DEFAULT_MAX, SpoolError, SpoolFile
 from .types import Decision, Reason, Resource
 
 __all__ = [
     "AuditSink",
     "Authorizer",
+    "DatabaseSource",
     "Decision",
     "DecisionItem",
     "DecisionRecord",
@@ -202,8 +204,8 @@ class Authorizer:
 
     def __init__(
         self,
-        base_url: str,
-        credential: str,
+        base_url: str = "",
+        credential: str = "",
         spool_dir: str | None = None,
         spool_max: int = DEFAULT_MAX,
         refresh: float = 30.0,
@@ -211,9 +213,14 @@ class Authorizer:
         wait: float = 5.0,
         audit: AuditSink | None = None,
         http: httpx.Client | None = None,
+        source: DatabaseSource | None = None,
     ) -> None:
-        if not credential.startswith("acb_"):
-            raise ValueError("a backend credential (acb_…) is required")
+        """``source`` reads the console's database, so the backend needs no path to the console (docs/python.md,
+        "Backends and the database"). ``base_url`` and ``credential`` are for the HTTP path that predates it."""
+        if source is None and not credential.startswith("acb_"):
+            raise ValueError(
+                "a source (DatabaseSource), or a backend credential (acb_…) for the HTTP path, is required"
+            )
         if refresh <= 0 or max_stale <= 0 or refresh > MAX_FRESHNESS or max_stale > MAX_FRESHNESS:
             raise ValueError(
                 "refresh and max_stale must be positive and at most 60 seconds, so changes apply within a minute"
@@ -222,20 +229,21 @@ class Authorizer:
             raise ValueError("wait can't be negative")
         if spool_max <= 0:
             raise ValueError("spool_max must be positive")
-        self.base_url = _http.base_url(base_url)
+        self.base_url = _http.base_url(base_url) if base_url else ""
         self._credential = credential
+        self._source = source
         self._owns_http = http is None
         self._http: _http.HttpClient = http or _http.ProcessClient()
         self._wait = wait
-        self._bundles = Bundles(self.base_url, credential, self._http, refresh, max_stale)
+        self._bundles = Bundles(self.base_url, credential, self._http, refresh, max_stale, source=source)
         self._spool: _Spool | None = None
         self._sink: AuditSink
         if audit is None:
             self._spool = _Spool(
                 spool_dir or tempfile.gettempdir(),
                 spool_max,
-                post_decisions(self._http, self.base_url, credential),
-                send_events=post_events(self._http, self.base_url, credential),
+                source.send_decisions if source else post_decisions(self._http, self.base_url, credential),
+                send_events=source.send_events if source else post_events(self._http, self.base_url, credential),
             )
             self._sink = self._spool
         else:
@@ -247,6 +255,8 @@ class Authorizer:
         _background.register_close(self)
 
     def __repr__(self) -> str:
+        if self._source is not None:
+            return f"Authorizer(source={self._source!r})"
         return f"Authorizer(base_url={self.base_url!r}, credential={_http.redact(self._credential)!r})"
 
     # Checks.
