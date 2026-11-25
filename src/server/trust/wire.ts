@@ -7,6 +7,8 @@
  * no field can run into the next. The first field names the format, so a signature for one kind of message can't be
  * used as another.
  */
+import "server-only";
+
 import {
   createCipheriv,
   createDecipheriv,
