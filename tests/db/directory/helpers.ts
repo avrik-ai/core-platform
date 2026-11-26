@@ -14,7 +14,6 @@ import {
   createCorePlatformDirectory,
 } from "../../../src/server/directory/create-directory.ts";
 import { demoApp, demoModule, paidApp, paidModule } from "../../auth-app/lib/demo-module.ts";
-import { testKindsExtension } from "../../extensions/test-extension.ts";
 import { createTestAuth, memoryMailer, type SentMail } from "../auth/helpers.ts";
 import { asUser, userIdentity } from "../authz/helpers.ts";
 import { factories } from "../factories.ts";
@@ -61,7 +60,7 @@ export function createTestDirectory(
   extraModules: ModuleAuthorization[] = [],
 ): TestDirectory {
   const mail = failingMailer();
-  const { auth } = createTestAuth(database, { mailer: mail, extensions: [testKindsExtension], ...authOptions });
+  const { auth } = createTestAuth(database, { mailer: mail, ...authOptions });
   const authz = createCorePlatformAuthz(auth, { modules: [demoModule, paidModule, ...extraModules] });
   const directory = createCorePlatformDirectory(authz, { modules: [demoApp, paidApp], ...options });
   return { directory, authz, mail };

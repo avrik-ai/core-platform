@@ -6,15 +6,12 @@
  */
 import "server-only";
 
-import type { ZodType } from "zod";
-
 import type { CorePlatformDatabase } from "../../db/migrate";
 import type { Loader } from "../../platform/module/define-module";
 import type { AuthHook, AuthParts, OrgEntryInput } from "../auth/internals";
 import type { Access } from "../authz/access";
 import type { CorePlatformAuthz } from "../authz/create-authz";
 import type { ActionDeclaration } from "../authz/declarations";
-import type { DefinedResourceType } from "../authz/schema";
 import type { ModuleAdminPageProps, ModulePageProps } from "../console/types";
 import type { ProvisioningApi } from "../directory/provisioning";
 import type { SealedTableDefinition } from "../trust/registry";
@@ -81,51 +78,6 @@ export type SignInProvider = {
 };
 
 /** A field the permission builder shows for a condition, as data (research R7). */
-export type RuleKindField = {
-  name: string;
-  label: string;
-  /** "attribute": one of the type's declared attributes; "tagKey": a tag key; "values": a list; "none": no input. */
-  type: "attribute" | "tagKey" | "values" | "none";
-};
-
-/** A resource value that satisfies a condition: for escalation checks and effective permissions. */
-export type ResourceWitness = {
-  attributes?: Record<string, string>;
-  tags?: Record<string, string>;
-  /** The principal created it. */
-  createdByPrincipal?: boolean;
-};
-
-export type RuleCondition = { kind: string; [field: string]: unknown };
-
-/** A kind of condition on permission rules (FR-019, research R7). */
-export type RuleKind<C extends RuleCondition = RuleCondition> = {
-  /** `^[a-z][a-z0-9-]{0,62}$`, unique across extensions. */
-  kind: string;
-  label: string;
-  fields: RuleKindField[];
-  schema: ZodType<C>;
-  /** Problems with a condition on a resource type, such as an undeclared attribute. */
-  problems: (condition: C, type: DefinedResourceType) => string[];
-  /** A Cedar boolean expression. Core joins it into the rule's `when { … }` with `&&`. */
-  compile: (condition: C, context: { type: DefinedResourceType }) => string;
-  /** Plain words, such as "where Environment is Production". */
-  summary: (
-    condition: C,
-    labels: {
-      type: DefinedResourceType;
-      /** An attribute's label, such as "Environment". */
-      attribute: (name: string) => string;
-      /** A declared value's label, such as "Production", or the value itself. */
-      value: (attribute: string, value: string) => string;
-    },
-  ) => string;
-  /** Whether a Deny with `deny` applies wherever an Allow with `allow` does. */
-  covers: (deny: C, allow: C) => boolean;
-  /** Resource values that satisfy the condition. */
-  witnesses: (condition: C) => ResourceWitness[];
-};
-
 /** An Admin page in one of the platform's groups (research R8). */
 export type ExtensionAdminItem = {
   group: "general" | "organization" | "security";
@@ -235,7 +187,6 @@ export type ExtensionDeclaration = {
   authorization?: ExtensionAuthorization;
   signIn?: { providers: SignInProvider[] };
   provisioning?: ProvisioningContribution;
-  ruleKinds?: RuleKind[];
   admin?: ExtensionAdminItem[];
   dashboards?: ExtensionDashboard[];
   /** Routes under /api/core-platform/v1, described like platform routes. */
@@ -261,7 +212,6 @@ export type Extension = Readonly<
     authorization: ExtensionAuthorization;
     signIn: { providers: SignInProvider[] };
     provisioning: ProvisioningContribution | null;
-    ruleKinds: RuleKind[];
     admin: ExtensionAdminItem[];
     dashboards: ExtensionDashboard[];
     routes: AuthParts["apiRoutes"];

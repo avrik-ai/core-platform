@@ -211,11 +211,11 @@ which is in [LICENSING.md](../LICENSING.md).
 
 ## Editions and extension points
 
-core-platform is complete and secure on its own. A commercial enterprise edition adds enterprise single sign-on, SCIM
-provisioning and condition-based permission rules as a separate package, through public extension points: sign-in
-providers, directory provisioning, permission rule kinds, Admin screens and dashboards, and API routes. The security
-baseline is never enterprise-only: server-side authorization with explicit deny, the audit log, password sign-in,
-sessions, API keys and service accounts, the backend SDKs and every security fix. See [editions.md](editions.md).
+core-platform is complete and secure on its own. A commercial enterprise edition adds enterprise single sign-on and
+SCIM provisioning as a separate package, through public extension points: sign-in providers, directory provisioning,
+Admin screens and API routes. The security baseline is never enterprise-only: server-side authorization with explicit
+deny and conditions, the audit log, password sign-in, sessions, API keys and service accounts, the backend SDKs, tamper
+protection and every security fix. See [editions.md](editions.md).
 
 ## Deployment
 

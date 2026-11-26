@@ -1,0 +1,153 @@
+/**
+ * The built-in conditions through the platform: the definition lists the three kinds and their fields; each saves with
+ * no license and compiles to the Cedar stored before they were built in; a saved condition decides access; a stored
+ * condition the definition can't use fails closed (an Allow grants nothing, a Deny applies without it); an unknown
+ * kind is refused when saved; and an extension can't add kinds.
+ */
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { createRole, savePermissionSet } from "../../../src/server/authz/admin-sets.ts";
+import { compileRule } from "../../../src/server/authz/compiler.ts";
+import { createCorePlatformAuthz } from "../../../src/server/authz/create-authz.ts";
+import { defineModuleAuthorization } from "../../../src/server/authz/declarations.ts";
+import { definitionView } from "../../../src/server/authz/routes.ts";
+import { defineExtension } from "../../../src/server/extensions/define-extension.ts";
+import { demoModule } from "../../auth-app/lib/demo-module.ts";
+import { testCertificate } from "../../extensions/certificates.ts";
+import { createTestAuth } from "../auth/helpers.ts";
+import { migratedDatabase } from "../helpers.ts";
+import {
+  asUser,
+  builtInRole,
+  createTestAuthz,
+  demoRule,
+  internals,
+  project,
+  type TestAuthz,
+  worlds,
+} from "./helpers.ts";
+
+/** The demo module as a later version that stopped declaring Project's attributes and tags. */
+const demoWithoutAttributes = defineModuleAuthorization({
+  ...demoModule,
+  resourceTypes: {
+    ...demoModule.resourceTypes,
+    Project: { ...demoModule.resourceTypes.Project, attributes: {}, tags: false },
+  },
+});
+
+describe("built-in conditions", () => {
+  const database = migratedDatabase();
+  const { world, assign, make } = worlds(database);
+  let setup: TestAuthz;
+  beforeAll(async () => {
+    setup = createTestAuthz(database());
+    await setup.authz.syncBuiltIns();
+  });
+
+  async function owner() {
+    const base = await world();
+    await assign({ org: base.org.id, role: builtInRole("platform:org-owner"), user: base.user.id });
+    return { ...base, access: asUser(setup.authz, base.user, base.org.id) };
+  }
+
+  it("lists the three kinds and their fields in the definition", () => {
+    const kinds = definitionView(internals(setup.authz)).ruleKinds;
+    expect(kinds.map((kind) => kind.kind)).toEqual(["attribute", "tag", "createdByMe"]);
+    expect(kinds[0]?.fields).toEqual([
+      { name: "name", label: "Attribute", type: "attribute" },
+      { name: "values", label: "Values", type: "values" },
+    ]);
+  });
+
+  it("compile to the same Cedar as before they were built in", () => {
+    const definition = internals(setup.authz).definition;
+    const text = compileRule(
+      definition,
+      demoRule({
+        conditions: [
+          { kind: "attribute", name: "environment", values: ["sandbox"] },
+          { kind: "tag", key: "team", values: ["data", "ml"] },
+          { kind: "createdByMe" },
+        ],
+      }),
+      { kind: "role", setId: "0191a000-0000-7000-8000-000000000001" },
+    );
+    expect(text).toContain(
+      'when { (resource has environment && resource.environment == "sandbox") && (resource.hasTag("team") && ["data", "ml"].contains(resource.getTag("team"))) && (resource has createdBy && resource.createdBy == principal) }',
+    );
+  });
+
+  it("refuses a condition kind core-platform doesn't have", async () => {
+    const { access } = await owner();
+    await expect(
+      savePermissionSet(access, {
+        kind: "role",
+        name: "Spaceships",
+        rules: [demoRule({ conditions: [{ kind: "spaceship" }] })],
+        baseVersion: null,
+      }),
+    ).rejects.toMatchObject({
+      code: "invalid",
+      message: expect.stringContaining("spaceship isn't an available condition"),
+    });
+  });
+
+  it("decide by a saved condition with no license, and fail closed when the type no longer fits", async () => {
+    const { access, org, appA } = await owner();
+    const member = await make.user();
+    await make.orgMember(org.id, member.id);
+    const allow = await savePermissionSet(access, {
+      kind: "role",
+      name: "Read sandbox projects",
+      rules: [demoRule({ conditions: [{ kind: "attribute", name: "environment", values: ["sandbox"] }] })],
+      baseVersion: null,
+    });
+    const deny = await savePermissionSet(access, {
+      kind: "role",
+      name: "No team ml",
+      rules: [
+        demoRule({ actions: ["demo:project:read"] }),
+        demoRule({ effect: "deny", conditions: [{ kind: "tag", key: "team", values: ["ml"] }] }),
+      ],
+      baseVersion: null,
+    });
+    const reader = await createRole(access, { name: "Sandbox reader", scope: "app", permissionSetIds: [allow.id] });
+    await assign({ org: org.id, role: reader.id, user: member.id });
+    const asMember = asUser(setup.authz, member, org.id);
+    expect(await asMember.check("demo:project:read", project("p1", appA.id, { environment: "sandbox" }))).toBe(true);
+    expect(await asMember.check("demo:project:read", project("p2", appA.id, { environment: "production" }))).toBe(
+      false,
+    );
+
+    const other = await make.user();
+    await make.orgMember(org.id, other.id);
+    const limited = await createRole(access, { name: "Everything but ml", scope: "app", permissionSetIds: [deny.id] });
+    await assign({ org: org.id, role: limited.id, user: other.id });
+    const asOther = asUser(setup.authz, other, org.id);
+    expect(await asOther.check("demo:project:read", { ...project("p3", appA.id), tags: { team: "data" } })).toBe(true);
+    expect(await asOther.check("demo:project:read", { ...project("p4", appA.id), tags: { team: "ml" } })).toBe(false);
+
+    // The same database through a console whose demo module no longer declares the attribute or tags: the Allow with
+    // a condition grants nothing, and the Deny applies without its condition.
+    const later = createCorePlatformAuthz(createTestAuth(database()).auth, { modules: [demoWithoutAttributes] });
+    expect(await asUser(later, member, org.id).check("demo:project:read", project("p1", appA.id))).toBe(false);
+    expect(
+      await asUser(later, other, org.id).check("demo:project:read", {
+        ...project("p3", appA.id),
+        tags: { team: "data" },
+      }),
+    ).toBe(false);
+  });
+
+  it("can't be added by an extension", () => {
+    expect(() =>
+      defineExtension({
+        id: "acme",
+        version: "1.0.0",
+        certificate: testCertificate({ id: "acme" }),
+        ruleKinds: [{ kind: "region" }],
+      } as never),
+    ).toThrow(/condition kinds are built into core-platform/);
+  });
+});

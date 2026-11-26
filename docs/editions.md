@@ -21,7 +21,7 @@ This edition holds the security baseline, which is never enterprise-only:
 | Sign-in | Email and password, social sign-in (Google, GitHub, Microsoft), sessions and their limits, account recovery, email verification ([auth.md](auth.md)) |
 | Sign-in requirements | Requirements to sign in through a provider, enforced for their domains, and lifted by an operator with `core-platform signin requirements` ([auth.md](auth.md)) |
 | Directory | Orgs, single-org and multi-org installations, users, members, invitations, teams, Apps and modules in Apps ([directory.md](directory.md)) |
-| Authorization | Cedar on the server, built-in roles, custom roles with Allow and Deny rules by module, resource type, actions and scope, guardrails, the policy simulator and effective permissions ([authz.md](authz.md)) |
+| Authorization | Cedar on the server, built-in roles, custom roles with Allow and Deny rules by module, resource type, actions and scope, conditions on a resource's attributes, its tags or who created it, guardrails, the policy simulator and effective permissions ([authz.md](authz.md)) |
 | Credentials | API keys, service accounts, personal tokens and short-lived tokens ([keys.md](keys.md)) |
 | Audit | The audit log with search, filters and export, retention, and module events ([audit.md](audit.md)) |
 | Backends | The Go and Python token verifiers and authorizers ([authz.md](authz.md), [python.md](python.md)) |
@@ -35,22 +35,16 @@ This edition holds the security baseline, which is never enterprise-only:
 | --- | --- |
 | Enterprise SSO | OIDC and SAML connections, testing them, domain verification, and requiring single sign-on for a verified domain |
 | Directory provisioning | SCIM 2.0 provisioning of people and teams |
-| Conditions | Permission rules that test a resource's attributes, its tags or who created it |
-| Screens | Enhanced Admin screens |
-| Key custody | The installation key held in a cloud key service and unwrapped when the console or a backend starts |
 
 When an org's enterprise license ends, the security settings it already uses keep working, read-only: people keep
-signing in through single sign-on, the identity provider keeps provisioning, and conditions keep applying. Admins can
-view and remove those settings until the license is renewed. In the permission builder, they can remove conditions
-from a rule, but not add or change one.
+signing in through single sign-on, and the identity provider keeps provisioning. Admins can view and remove those
+settings until the license is renewed.
 
 If the enterprise edition is removed from an installation:
 
 - **Sign-in requirements stay in force**, so nobody in those domains can sign in with a password. An operator lists
   and lifts them with `core-platform signin requirements list` and `remove`, the only way once no extension provides
   their provider ([auth.md](auth.md)).
-- **Rules with conditions fail closed**: Allow rules with them grant nothing, and Deny rules apply without them
-  ([authz.md](authz.md)).
 
 ## Extension points
 
@@ -64,13 +58,11 @@ An extension can contribute:
 | --- | --- |
 | Sign-in providers | Ways to sign in, with their own sign-in options. Their hooks can only refuse; core's own sign-in requirement check always runs first |
 | Directory provisioning | People and teams kept in step with another system, marked as managed by it |
-| Rule kinds | Kinds of condition for permission rules, compiled to Cedar. They can only narrow a rule, and a rule whose kind isn't installed fails closed |
 | Admin items | Pages in the platform's Admin groups (General Settings, Organization, Security) |
 | API routes | Routes under `/api/core-platform/v1`, described like the platform's own ([api.md](api.md)) |
 | Platform actions | `platform:<noun>:<verb>` actions that join built-in roles, and audit actions it records as admin changes |
 | A licensed feature | One feature, such as `enterprise`, gated by the platform's license checks like a paid module |
 | Sealed tables | The extension's own records that grant or restrict access, sealed and counted in their org's statement like the platform's ([security.md](security.md)) |
-| Key providers | Where the installation key comes from, passed as `createConsole({ trust: { keys } })` |
 
 What an extension can and can't do:
 

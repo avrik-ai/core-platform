@@ -1077,7 +1077,6 @@ export type Extension = Readonly<Required<Pick<ExtensionDeclaration, "id" | "ver
         providers: SignInProvider[];
     };
     provisioning: ProvisioningContribution | null;
-    ruleKinds: RuleKind[];
     admin: ExtensionAdminItem[];
     dashboards: ExtensionDashboard[];
     routes: AuthParts["apiRoutes"];
@@ -1145,7 +1144,6 @@ export type ExtensionDeclaration = {
         providers: SignInProvider[];
     };
     provisioning?: ProvisioningContribution;
-    ruleKinds?: RuleKind[];
     admin?: ExtensionAdminItem[];
     dashboards?: ExtensionDashboard[];
     routes?: AuthParts["apiRoutes"];
@@ -2201,13 +2199,6 @@ export type ResourceTypeDeclaration = {
 };
 
 // @public
-export type ResourceWitness = {
-    attributes?: Record<string, string>;
-    tags?: Record<string, string>;
-    createdByPrincipal?: boolean;
-};
-
-// @public
 export function restartCloudConnection(access: Access, input: {
     connectionId: string;
 }): Promise<CloudConnectionSetup>;
@@ -2291,38 +2282,6 @@ export type RouteApi = {
 //
 // @public (undocumented)
 export type RouteKind = Exclude<RouteMatch["kind"], "not-found">;
-
-// @public (undocumented)
-export type RuleCondition = {
-    kind: string;
-    [field: string]: unknown;
-};
-
-// @public
-export type RuleKind<C extends RuleCondition = RuleCondition> = {
-    kind: string;
-    label: string;
-    fields: RuleKindField[];
-    schema: ZodType<C>;
-    problems: (condition: C, type: DefinedResourceType) => string[];
-    compile: (condition: C, context: {
-        type: DefinedResourceType;
-    }) => string;
-    summary: (condition: C, labels: {
-        type: DefinedResourceType;
-        attribute: (name: string) => string;
-        value: (attribute: string, value: string) => string;
-    }) => string;
-    covers: (deny: C, allow: C) => boolean;
-    witnesses: (condition: C) => ResourceWitness[];
-};
-
-// @public
-export type RuleKindField = {
-    name: string;
-    label: string;
-    type: "attribute" | "tagKey" | "values" | "none";
-};
 
 // Warning: (ae-forgotten-export) The symbol "saveInput" needs to be exported by the entry point index.d.ts
 //
@@ -2690,7 +2649,7 @@ export function verifyLicense(key: string, options: {
 // types/server/console/create-console.d.ts:38:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:83:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
 // types/server/extensions/certificate.d.ts:20:5 - (ae-forgotten-export) The symbol "ExtensionNamespace" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:303:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:256:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)

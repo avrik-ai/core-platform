@@ -12,7 +12,6 @@ import { demoModule } from "../../auth-app/lib/demo-module.ts";
 import { buildEventFixtures, ledgerModule, vaultModule } from "../../authz/event-scenarios.ts";
 import { buildFixtures, decideWith, requestInput, scenarioBundle, scenarioIds } from "../../authz/fixtures.ts";
 import { COVERAGE, SCENARIOS } from "../../authz/scenarios.ts";
-import { testKindsExtension } from "../../extensions/test-extension.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +21,7 @@ const EVENTS_FILE = fileURLToPath(new URL("../../../go/authz/testdata/events.jso
 
 describe("shared authorization fixtures", () => {
   // Feature 012: the scenarios' conditions use the test extension's rule kinds.
-  const definition = buildDefinition([demoModule], [testKindsExtension]);
+  const definition = buildDefinition([demoModule]);
   beforeAll(async () => {
     await loadCedar();
   });

@@ -54,7 +54,7 @@ describe("simulator and effective permissions", () => {
         demoRule({
           effect: "deny",
           actions: ["demo:project:delete"],
-          conditions: [{ kind: "match", name: "environment", values: ["production"] }],
+          conditions: [{ kind: "attribute", name: "environment", values: ["production"] }],
         }),
       ],
       guardrail: { apps: "all", exemptRoleIds: [] },
@@ -112,7 +112,7 @@ describe("simulator and effective permissions", () => {
         demoRule({
           effect: "deny",
           actions: ["demo:project:delete"],
-          conditions: [{ kind: "match", name: "environment", values: ["production"] }],
+          conditions: [{ kind: "attribute", name: "environment", values: ["production"] }],
         }),
       ],
       guardrail: { apps: "all", exemptRoleIds: [] },
@@ -141,7 +141,7 @@ describe("simulator and effective permissions", () => {
       rules: [
         demoRule({
           actions: ["demo:project:update"],
-          conditions: [{ kind: "match", name: "environment", values: ["sandbox"] }],
+          conditions: [{ kind: "attribute", name: "environment", values: ["sandbox"] }],
         }),
       ],
       baseVersion: null,
@@ -245,7 +245,7 @@ describe("simulator and effective permissions", () => {
         demoRule({
           effect: "deny",
           actions: ["demo:project:delete"],
-          conditions: [{ kind: "match", name: "environment", values: ["production"] }],
+          conditions: [{ kind: "attribute", name: "environment", values: ["production"] }],
         }),
       ],
       guardrail: { apps: "all", exemptRoleIds: [] },

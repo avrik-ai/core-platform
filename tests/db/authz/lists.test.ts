@@ -63,7 +63,7 @@ describe("lists and capabilities", () => {
   it("fills pages without revealing how many items were hidden", async () => {
     const { org, user, appA } = await world();
     const allowed = await storeSet(database, setup.authz, org.id, {
-      rules: [demoRule({ conditions: [{ kind: "match", name: "environment", values: ["sandbox"] }] })],
+      rules: [demoRule({ conditions: [{ kind: "attribute", name: "environment", values: ["sandbox"] }] })],
     });
     await assign({ org: org.id, role: allowed.roleId as string, user: user.id });
     // 50 projects, of which every second one up to 40 is visible: 20 in all.

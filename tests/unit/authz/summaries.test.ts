@@ -16,9 +16,8 @@ import {
   warningsFor,
 } from "../../../src/server/authz/summaries.ts";
 import { demoModule } from "../../auth-app/lib/demo-module.ts";
-import { testExtension } from "../../extensions/test-extension.ts";
 
-const definition = buildDefinition([demoModule], [testExtension]);
+const definition = buildDefinition([demoModule]);
 const APP = "0191a000-0000-7000-8000-0000000000a1";
 const ROLE = "0191a000-0000-7000-8000-0000000000f1";
 const names = { apps: { [APP]: "Sales" }, roles: { [ROLE]: "Database Admin" } };
@@ -61,9 +60,9 @@ describe("summaries", () => {
       definition,
       rule({
         conditions: [
-          { kind: "match", name: "environment", values: ["sandbox", "production"] },
-          { kind: "label", key: "team", values: ["data"] },
-          { kind: "owner" },
+          { kind: "attribute", name: "environment", values: ["sandbox", "production"] },
+          { kind: "tag", key: "team", values: ["data"] },
+          { kind: "createdByMe" },
         ],
       }),
     );
@@ -77,7 +76,7 @@ describe("summaries", () => {
     const deny = rule({
       effect: "deny",
       actions: ["demo:project:delete"],
-      conditions: [{ kind: "match", name: "environment", values: ["production"] }],
+      conditions: [{ kind: "attribute", name: "environment", values: ["production"] }],
     });
     const lines = summarizeSet(
       definition,
@@ -123,10 +122,10 @@ describe("summaries", () => {
     expect(problems([rule({ actions: ["demo:document:read"] })])).toEqual([
       'Rule 1: "View documents" doesn\'t apply to projects.',
     ]);
-    expect(problems([rule({ conditions: [{ kind: "match", name: "colour", values: ["red"] }] })])).toEqual([
-      'Rule 1: there\'s no "colour" to test.',
+    expect(problems([rule({ conditions: [{ kind: "attribute", name: "colour", values: ["red"] }] })])).toEqual([
+      'Rule 1: projects have no "colour" to test.',
     ]);
-    // Feature 012: each condition's problems come from its rule kind, and an unregistered kind is one.
+    // Each condition's problems come from its rule kind, and an unknown kind is one.
     expect(problems([rule({ conditions: [{ kind: "spaceship" }] })])).toEqual([
       "Rule 1: spaceship isn't an available condition.",
     ]);

@@ -21,74 +21,13 @@ import { z } from "zod";
 
 import {
   authorizeRequest,
-  cedarString,
   defineExtension,
   type ExtensionServices,
   type ProvisioningApi,
-  type RuleKind,
   type SignInProvider,
   SignInRequirementError,
 } from "../../src/server/index.ts";
 import { testCertificate } from "./certificates.ts";
-
-const value = z.string().trim().min(1).max(200);
-const words = (values: string[]) =>
-  values.length <= 1 ? (values[0] ?? "") : `${values.slice(0, -1).join(", ")} or ${values.at(-1)}`;
-const oneOf = (values: string[], subject: string) =>
-  values.length === 1
-    ? `${subject} == ${cedarString(values[0] as string)}`
-    : `[${values.map(cedarString).join(", ")}].contains(${subject})`;
-
-type Match = { kind: "match"; name: string; values: string[] };
-export const matchKind: RuleKind<Match> = {
-  kind: "match",
-  label: "Attribute is",
-  fields: [
-    { name: "name", label: "Attribute", type: "attribute" },
-    { name: "values", label: "Values", type: "values" },
-  ],
-  schema: z.object({
-    kind: z.literal("match"),
-    name: z.string().min(1).max(63),
-    values: z.array(value).min(1).max(20),
-  }),
-  problems: (condition, type) => (condition.name in type.attributes ? [] : [`there's no "${condition.name}" to test`]),
-  compile: (condition) => `resource has ${condition.name} && ${oneOf(condition.values, `resource.${condition.name}`)}`,
-  summary: (condition, labels) =>
-    `${labels.attribute(condition.name)} is ${words(condition.values.map((item) => labels.value(condition.name, item)))}`,
-  covers: (deny, allow) => deny.name === allow.name && allow.values.every((item) => deny.values.includes(item)),
-  witnesses: (condition) => condition.values.map((item) => ({ attributes: { [condition.name]: item } })),
-};
-
-type Label = { kind: "label"; key: string; values: string[] };
-export const labelKind: RuleKind<Label> = {
-  kind: "label",
-  label: "Tag is",
-  fields: [
-    { name: "key", label: "Tag", type: "tagKey" },
-    { name: "values", label: "Values", type: "values" },
-  ],
-  schema: z.object({ kind: z.literal("label"), key: value, values: z.array(value).min(1).max(20) }),
-  problems: (_condition, type) => (type.tags ? [] : ["this resource type has no tags"]),
-  compile: (condition) =>
-    `resource.hasTag(${cedarString(condition.key)}) && ${oneOf(condition.values, `resource.getTag(${cedarString(condition.key)})`)}`,
-  summary: (condition) => `tag ${condition.key} is ${words(condition.values)}`,
-  covers: (deny, allow) => deny.key === allow.key && allow.values.every((item) => deny.values.includes(item)),
-  witnesses: (condition) => condition.values.map((item) => ({ tags: { [condition.key]: item } })),
-};
-
-type Owner = { kind: "owner" };
-export const ownerKind: RuleKind<Owner> = {
-  kind: "owner",
-  label: "Created by the person",
-  fields: [{ name: "owner", label: "Created by them", type: "none" }],
-  schema: z.object({ kind: z.literal("owner") }),
-  problems: (_condition, type) => (type.module === "platform" ? ["this resource type has no creator"] : []),
-  compile: () => "resource has createdBy && resource.createdBy == principal",
-  summary: () => "they created it",
-  covers: () => true,
-  witnesses: () => [{ createdByPrincipal: true }],
-};
 
 export const TEST_PROVIDER = "test-sso";
 export const TEST_SIGN_IN_PATH = "/sign-in/test-sso";
@@ -171,7 +110,6 @@ export const testExtension = defineExtension({
   id: "testext",
   version: "1.0.0",
   certificate: testCertificate({ id: "testext", features: ["test-enterprise"] }),
-  ruleKinds: [matchKind as unknown as RuleKind, labelKind as unknown as RuleKind, ownerKind as unknown as RuleKind],
   signIn: { providers: [testProvider] },
   authorization: {
     actions: {
@@ -285,15 +223,4 @@ export const testExtension = defineExtension({
       load: () => import("./test-admin-page.tsx"),
     },
   ],
-});
-
-/**
- * Only the test condition kinds, with no actions, feature, pages or provider: for tests that need conditions without
- * the rest of the test extension changing the definition, the registry or the authorization matrix.
- */
-export const testKindsExtension = defineExtension({
-  id: "testkinds",
-  version: "1.0.0",
-  certificate: testCertificate({ id: "testkinds" }),
-  ruleKinds: [matchKind as unknown as RuleKind, labelKind as unknown as RuleKind, ownerKind as unknown as RuleKind],
 });

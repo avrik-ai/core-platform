@@ -40,7 +40,7 @@ describe("permission sets and custom roles", () => {
     await make.orgMember(base.org.id, member.id);
     return { ...base, owner: asUser(setup.authz, base.user, base.org.id), member };
   }
-  const readSandbox = demoRule({ conditions: [{ kind: "match", name: "environment", values: ["sandbox"] }] });
+  const readSandbox = demoRule({ conditions: [{ kind: "attribute", name: "environment", values: ["sandbox"] }] });
 
   it("saves sets as versions with their own policies, and builds roles from them", async () => {
     const { owner, org, appA, member } = await ownerWorld();
