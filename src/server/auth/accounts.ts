@@ -29,6 +29,17 @@ export function verificationClaims(token: string): {
   }
 }
 
+/** The routes that sign in, sign up or reset with a password, refused when email isn't a sign-in method. */
+const PASSWORD_PATHS = new Set([
+  "/sign-in/email",
+  "/sign-up/email",
+  "/request-password-reset",
+  "/forget-password",
+  "/reset-password",
+  "/change-password",
+  "/set-password",
+]);
+
 export function accountParts(environment: AuthEnvironment, parts: AuthParts) {
   const { mailer, brand } = environment;
 
@@ -85,6 +96,15 @@ export function accountParts(environment: AuthEnvironment, parts: AuthParts) {
     // Reset tokens are stored as SHA-256 hashes, so the database holds no usable links.
     verification: { storeIdentifier: "hashed" },
   });
+
+  // With email off, every password route answers as if it didn't exist, whatever the address (docs/auth.md).
+  if (!environment.signInMethods.includes("email")) {
+    parts.before.push(async (ctx) => {
+      if (PASSWORD_PATHS.has(ctx.path)) {
+        throw new APIError("NOT_FOUND", { code: "NOT_FOUND", message: "Not found." });
+      }
+    });
+  }
 
   parts.before.push(async (ctx) => {
     if (ctx.path === "/sign-up/email" && !environment.selfSignUp) {

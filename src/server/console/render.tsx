@@ -51,7 +51,7 @@ import {
   TooltipProvider,
 } from "../../ui/index";
 import { requireSession, resolveSessionIdentity } from "../auth/identity";
-import { getEnabledProviders, getSignInOptions } from "../auth/social";
+import { getEnabledProviders, getSignInMethods, getSignInOptions } from "../auth/social";
 import { type Access, accessContext, bindAccess, snapshotFor } from "../authz/access";
 import { featureProblem } from "../authz/loader";
 import { accentForeground } from "../directory/accent";
@@ -368,14 +368,19 @@ function readOnly(
 }
 
 function identityScreen(internals: ConsoleInternals, resolution: Extract<Resolution, { outcome: "identity" }>) {
+  const passwordSignIn = getSignInMethods(internals.auth).includes("email");
+  const signIn = (
+    <SignInScreen
+      providers={getEnabledProviders(internals.auth)}
+      signInOptions={getSignInOptions(internals.auth)}
+      passwordSignIn={passwordSignIn}
+    />
+  );
+  // With email off, the password screens show the ways to sign in that are on.
+  if (!passwordSignIn && ["sign-up", "forgot-password", "reset-password"].includes(resolution.screen)) return signIn;
   switch (resolution.screen) {
     case "sign-in":
-      return (
-        <SignInScreen
-          providers={getEnabledProviders(internals.auth)}
-          signInOptions={getSignInOptions(internals.auth)}
-        />
-      );
+      return signIn;
     case "sign-up":
       return <SignUpScreen />;
     case "verify-email":

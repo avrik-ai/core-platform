@@ -5,7 +5,12 @@
 import "server-only";
 
 import { corePlatformPoolOptions, watchPool } from "@avrik-ai/core-platform/db";
-import { consoleMailer, createConsole, simulatedAwsProvider } from "@avrik-ai/core-platform/server";
+import {
+  consoleMailer,
+  createConsole,
+  signInFromEnvironment,
+  simulatedAwsProvider,
+} from "@avrik-ai/core-platform/server";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
@@ -34,6 +39,8 @@ export const cp = createConsole({
     // `docker compose` set. A real product passes sesMailer() (docs/directory.md).
     mailer: consoleMailer({ file: process.env.CORE_PLATFORM_MAIL_FILE }),
     selfSignUp: process.env.CORE_PLATFORM_SELF_SIGN_UP === "true",
+    // CORE_PLATFORM_SIGN_IN_METHODS and each provider's CORE_PLATFORM_<PROVIDER>_* settings (docs/auth.md).
+    ...signInFromEnvironment(),
     trustedOrigins: process.env.CORE_PLATFORM_TRUSTED_ORIGINS?.split(",").filter(Boolean) ?? [],
   },
   directory: { orgs: { allowCreation: process.env.ALLOW_ORG_CREATION === "1" } },

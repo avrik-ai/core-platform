@@ -94,6 +94,7 @@ the person can't enter either. For a credential, it's the credential's own org.
 | --- | --- | --- |
 | `selfSignUp` | `false` | Off, only invited or provisioned people get accounts, and social sign-in can't create new ones. Turn it on for hosted or trial installations |
 | `socialProviders` | none | `google`, `github` and `microsoft` (with `tenantId`, default `"common"`), each with `clientId` and `clientSecret` |
+| `signIn.methods` | email and every provider in `socialProviders` | The ways of signing in to offer, from `email`, `google`, `microsoft` and `github` ("Sign-in methods" below) |
 | `session` | `{ idleHours: 8, maxHours: 24 }` | A session ends after this long idle, and this long after sign-in however active |
 | `trustedOrigins` | the base URL | Other origins allowed to call the browser endpoints and to make changes with a session cookie |
 | `ipAddress` | trust `X-Forwarded-For` | Behind a proxy, name its header (`headers`) or the proxies to trust (`trustedProxies`), so per-source limits can't be bypassed with a forged header |
@@ -111,6 +112,30 @@ The examples in this repository read these variables. `createCorePlatformAuth` i
 | `CORE_PLATFORM_AUTH_SECRET` | The console. It signs cookies and encrypts signing keys, so keep it stable and secret |
 | `CORE_PLATFORM_MAIL_FILE` | `consoleMailer`, which also appends each email to this file as one JSON line |
 | `CORE_PLATFORM_ALLOW_CONSOLE_MAILER` | `consoleMailer` in a production build. It refuses to send there unless this is `1`, because it logs sign-in and reset links. Use it only for tests and local demos |
+
+### Sign-in methods
+
+Each installation chooses its ways of signing in: `email` (email and password), and the providers `google`,
+`microsoft` and `github`. In code, pass `signIn: { methods: [...] }` with each chosen provider's credentials in
+`socialProviders`. A console reads them from the environment with `signInFromEnvironment()`, as the reference console
+and its image do:
+
+| Variable | |
+| --- | --- |
+| `CORE_PLATFORM_SIGN_IN_METHODS` | The methods, separated by commas, such as `email,google,microsoft`. Unset, email and every provider with credentials are on |
+| `CORE_PLATFORM_GOOGLE_CLIENT_ID`, `CORE_PLATFORM_GOOGLE_CLIENT_SECRET` | Google |
+| `CORE_PLATFORM_MICROSOFT_CLIENT_ID`, `CORE_PLATFORM_MICROSOFT_CLIENT_SECRET`, `CORE_PLATFORM_MICROSOFT_TENANT_ID` | Microsoft. The tenant defaults to `common` |
+| `CORE_PLATFORM_GITHUB_CLIENT_ID`, `CORE_PLATFORM_GITHUB_CLIENT_SECRET` | GitHub |
+
+- **Refused at startup**, in one line naming what to set: no method at all, an unknown method, a chosen provider
+  missing a credential, or a provider with only some of its settings. Credentials for a provider that isn't chosen are
+  ignored, with a warning.
+- **The sign-in screen** shows only the methods that are on. A provider that isn't on answers as if it weren't
+  configured.
+- **With email off**, the password routes (sign-in, sign-up, password reset and change) answer "not found" for every
+  address, and the screens offer only the providers. Emails other than for passwords, such as invitations and
+  verification, are still sent.
+- **Changing the choice** changes no stored record. Sessions already made continue until they end.
 
 ### Social providers
 

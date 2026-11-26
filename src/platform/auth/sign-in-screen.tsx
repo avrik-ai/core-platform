@@ -17,6 +17,8 @@ import {
 import { ErrorAlert, SubmitButton, TextField, TextLink } from "./form-parts";
 
 export type SignInScreenProps = AuthScreenProps & {
+  /** Whether email and password sign-in is on: what getSignInMethods(auth) says. On by default. */
+  passwordSignIn?: boolean;
   /** The social providers to offer: what getEnabledProviders(auth) returns (FR-009). */
   providers?: SocialProvider[];
   /**
@@ -181,35 +183,43 @@ export function SignInScreen(props: SignInScreenProps) {
     );
   }
 
+  const withPassword = props.passwordSignIn ?? true;
   return (
-    <AuthLayout title="Sign in to your account" description="Enter your email and password to sign in.">
-      <form noValidate onSubmit={submit} className="flex flex-col gap-4" aria-label="Sign in">
+    <AuthLayout
+      title="Sign in to your account"
+      description={withPassword ? "Enter your email and password to sign in." : "Choose how to sign in."}
+    >
+      {withPassword ? (
+        <form noValidate onSubmit={submit} className="flex flex-col gap-4" aria-label="Sign in">
+          <ErrorAlert message={error} />
+          <FieldGroup className="gap-4">
+            <TextField
+              id="sign-in-email"
+              label="Email address"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+            <TextField
+              id="sign-in-password"
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </FieldGroup>
+          <SubmitButton pending={pending}>Sign in</SubmitButton>
+        </form>
+      ) : (
         <ErrorAlert message={error} />
-        <FieldGroup className="gap-4">
-          <TextField
-            id="sign-in-email"
-            label="Email address"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <TextField
-            id="sign-in-password"
-            label="Password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </FieldGroup>
-        <SubmitButton pending={pending}>Sign in</SubmitButton>
-      </form>
+      )}
       {props.providers && props.providers.length > 0 && (
         <div className="flex flex-col gap-3">
-          <FieldSeparator>Or continue with</FieldSeparator>
+          {withPassword ? <FieldSeparator>Or continue with</FieldSeparator> : null}
           {props.providers.map((provider) => (
             <Button
               key={provider}
@@ -235,12 +245,14 @@ export function SignInScreen(props: SignInScreenProps) {
         </Button>
       ))}
       {props.children}
-      <div className="text-muted-foreground flex flex-col gap-2 text-center text-sm">
-        <TextLink href={paths.forgotPassword}>Forgot your password?</TextLink>
-        <p>
-          New here? <TextLink href={paths.signUp}>Create an account</TextLink>
-        </p>
-      </div>
+      {withPassword ? (
+        <div className="text-muted-foreground flex flex-col gap-2 text-center text-sm">
+          <TextLink href={paths.forgotPassword}>Forgot your password?</TextLink>
+          <p>
+            New here? <TextLink href={paths.signUp}>Create an account</TextLink>
+          </p>
+        </div>
+      ) : null}
     </AuthLayout>
   );
 }

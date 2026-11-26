@@ -36,7 +36,15 @@ export type { AuthHook, AuthParts, OrgEntryInput } from "./auth/internals";
 export { consoleMailer, type Mailer, type MailMessage } from "./auth/mailer";
 export { type SwitchOrgResult, switchOrg } from "./auth/orgs";
 export { SignInRequirementError } from "./auth/requirements";
-export { getEnabledProviders, getSignInOptions, type SocialProviderId } from "./auth/social";
+export {
+  SIGN_IN_METHODS,
+  SignInConfigError,
+  type SignInMethod,
+  type SignInOptions,
+  type SocialProvidersOptions,
+  signInFromEnvironment,
+} from "./auth/sign-in-methods";
+export { getEnabledProviders, getSignInMethods, getSignInOptions, type SocialProviderId } from "./auth/social";
 export {
   type Access,
   type AuditRecorder,

@@ -8,13 +8,18 @@ import "server-only";
 import type { SignInOption } from "../extensions/types";
 import type { CorePlatformAuth } from "./create-auth";
 import { type AuthEnvironment, type AuthParts, authUser, internalsOf } from "./internals";
+import type { SignInMethod, SocialProviderId } from "./sign-in-methods";
 
-export type SocialProviderId = "google" | "github" | "microsoft";
+export type { SocialProviderId } from "./sign-in-methods";
 
-/** The providers this installation configured, in a stable order, for SignInScreen's buttons. */
+/** The providers this installation offers, in a stable order, for SignInScreen's buttons. */
 export function getEnabledProviders(auth: CorePlatformAuth): SocialProviderId[] {
-  const configured = internalsOf(auth).environment.socialProviders;
-  return (["google", "github", "microsoft"] as const).filter((id) => Boolean(configured[id]));
+  return internalsOf(auth).environment.signInMethods.filter((method): method is SocialProviderId => method !== "email");
+}
+
+/** Every sign-in method this installation offers, email included when it's on. */
+export function getSignInMethods(auth: CorePlatformAuth): SignInMethod[] {
+  return [...internalsOf(auth).environment.signInMethods];
 }
 
 /** Feature 012: the sign-in options the extensions' providers declare, for SignInScreen's `signInOptions`. */

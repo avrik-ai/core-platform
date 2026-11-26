@@ -29,6 +29,7 @@ import { orgParts } from "./orgs";
 import { passwordParts } from "./passwords";
 import { requirementParts } from "./requirement-parts";
 import { sessionExpired } from "./session-limits";
+import { resolveSignIn, type SignInOptions, type SocialProvidersOptions } from "./sign-in-methods";
 import { socialParts } from "./social";
 import { tokenParts } from "./tokens";
 import { trustParts } from "./trust-checks";
@@ -44,11 +45,13 @@ export type CorePlatformAuthOptions = {
   brand?: BrandEmailOptions;
   /** Off by default, so only invited or provisioned people get accounts (FR-004). */
   selfSignUp?: boolean;
-  socialProviders?: {
-    google?: { clientId: string; clientSecret: string };
-    github?: { clientId: string; clientSecret: string };
-    microsoft?: { clientId: string; clientSecret: string; tenantId?: string };
-  };
+  /** Each provider's credentials. A provider is offered only when `signIn.methods` includes it, or none are chosen. */
+  socialProviders?: SocialProvidersOptions;
+  /**
+   * Which ways of signing in to offer (docs/auth.md). Without `methods`, email and every provider in `socialProviders`.
+   * A chosen provider without credentials, or no method at all, throws SignInConfigError.
+   */
+  signIn?: SignInOptions;
   /** Defaults 8 and 24 hours (FR-006). */
   session?: { idleHours?: number; maxHours?: number };
   /** Origins allowed to call the browser endpoints, besides baseURL's own (FR-032). */
@@ -372,6 +375,7 @@ export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePl
       "[core-platform] auth: no `ipAddress` option, so per-source sign-in limits trust X-Forwarded-For. Behind a proxy, set `ipAddress.headers` or `ipAddress.trustedProxies` (docs/auth.md). Per-account limits apply either way.",
     );
   }
+  const signIn = resolveSignIn(options.signIn, options.socialProviders);
   const environment: AuthEnvironment = {
     // Everything the platform writes is sealed (src/server/trust). A console passes a database it already wrapped.
     db: trustedDatabase(options.db),
@@ -381,7 +385,8 @@ export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePl
     brand: options.brand,
     selfSignUp: options.selfSignUp ?? false,
     orgMode: "multi",
-    socialProviders: options.socialProviders ?? {},
+    socialProviders: signIn.socialProviders,
+    signInMethods: signIn.methods,
     trustedOrigins: options.trustedOrigins ?? [],
     ipAddress: options.ipAddress,
     limits: {
