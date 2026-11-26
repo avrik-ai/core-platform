@@ -11,6 +11,7 @@ import type { NextRequest } from 'next/server';
 import type { NextResponse } from 'next/server';
 import { NodePgClient } from 'drizzle-orm/node-postgres';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type pg from 'pg';
 import { PgColumn } from 'drizzle-orm/pg-core';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { PgTableWithColumns } from 'drizzle-orm/pg-core';
@@ -1430,7 +1431,7 @@ export type KeySummary = {
     lastRefusedHour: string | null;
 };
 
-// @public
+// @public (undocumented)
 export class KeyUnavailableError extends Error {
     // (undocumented)
     name: string;
@@ -2308,6 +2309,9 @@ export function scheduleOrgDeletion(access: Access, input: {
 }>;
 
 // @public (undocumented)
+export type SealedQuery = <Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values?: unknown[]) => Promise<Row[]>;
+
+// @public (undocumented)
 export type SearchParams = Record<string, string | string[] | undefined>;
 
 // @public
@@ -2629,6 +2633,11 @@ export function verifyLicense(key: string, options: {
     now?: Date | undefined;
     testKeys?: JsonWebKeySet | undefined;
 }): Promise<LicenseCheck>;
+
+// @public
+export function withSealedSql<T>(pool: pg.Pool, run: (query: SealedQuery) => Promise<T>, options?: {
+    keys?: KeyProvider;
+}): Promise<T>;
 
 // Warnings were encountered during analysis:
 //

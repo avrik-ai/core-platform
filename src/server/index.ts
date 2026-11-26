@@ -308,4 +308,5 @@ export {
   KeyUnavailableError,
 } from "./trust/keys";
 export type { TrustOptions } from "./trust/runtime";
+export { type SealedQuery, withSealedSql } from "./trust/sealed-sql";
 export { TrustNotReadyError } from "./trust/upgrade";

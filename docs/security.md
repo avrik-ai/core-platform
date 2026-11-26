@@ -186,6 +186,22 @@ configured, and `core-platform trust public` prints the root public value again.
 **Fixing data with SQL stops working.** A record changed with SQL no longer verifies. Use the operator commands
 (`core-platform org …`, `authz …`, `keys …` and the others), which seal what they change.
 
+### Writing with SQL
+
+Records that grant access are sealed, so SQL that writes them directly is refused. Test fixtures, and data fixes an
+operator who holds the installation key means to accept as written, can use `withSealedSql` from
+`@avrik-ai/core-platform/server`:
+
+```ts
+await withSealedSql(pool, async (query) => {
+  await query("insert into core_platform.org_members (id, org_id, user_id) values ($1, $2, $3)", [id, orgId, userId]);
+});
+```
+
+It runs everything in one transaction and seals what it wrote with the installation key, from the usual settings or
+`{ keys }`. The platform's checks on who may change what don't apply to it, so never call it with anything a request
+supplies.
+
 ## 4. When a check fails
 
 The platform checks a record's seal where it uses it: when it builds an org's authorization data, when someone signs
