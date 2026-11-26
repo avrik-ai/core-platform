@@ -7,18 +7,27 @@
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { verifyAuditLog } from "../../../src/server/audit/segments.ts";
+import { trustedDatabase } from "../../../src/server/trust/database.ts";
 import { awsKms } from "../../../src/server/trust/key-services/aws-kms.ts";
 import type { KeyService } from "../../../src/server/trust/key-services/common.ts";
 import { vaultTransit } from "../../../src/server/trust/key-services/vault-transit.ts";
-import { derive, environmentKeys, KeyUnavailableError, parseKeyring } from "../../../src/server/trust/keys.ts";
+import {
+  derive,
+  environmentKeys,
+  formatKey,
+  generateInstallationKey,
+  KeyUnavailableError,
+  parseKeyring,
+} from "../../../src/server/trust/keys.ts";
 import { createTrustRuntime } from "../../../src/server/trust/runtime.ts";
 import { bindings, formatWrapped, framePlaintext, parseWrapped } from "../../../src/server/trust/wrapped.ts";
 import { runTrustCommand } from "../../../src/tools/trust-cli.ts";
 import { TEST_MASTER_KEY } from "../../fixtures/trust/test-key.ts";
-import { migratedDatabase, testTrust } from "../helpers.ts";
+import { migratedDatabase, PLATFORM_TABLES, testTrust } from "../helpers.ts";
 import { GO_DIR, hasGo, hasUv, PYTHON_DIR } from "../python.ts";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -259,6 +268,78 @@ print(json.dumps({"public": b64(s.signing_key.public_key().public_bytes(Encoding
     },
     180_000,
   );
+
+  it("move an installation from a file key to a key service, to another, and back, changing no row", async () => {
+    const aws = providers.find((provider) => provider.id === "aws-kms") as Provider;
+    const vaultProvider = providers.find((provider) => provider.id === "vault-transit") as Provider;
+    const resolve = async (id: string) => (id === "aws-kms" ? aws.service() : vaultProvider.service());
+    // A backend, so its secrets are rewrapped too, and a keyring in the middle of a rotation, with two versions.
+    await wrappedBackend(aws, "moving backend");
+    const rotating = `${TEST_MASTER_KEY}\n${formatKey(generateInstallationKey(2))}`;
+    const snapshot = async () => {
+      const rows: Record<string, unknown[]> = {};
+      for (const table of PLATFORM_TABLES) {
+        rows[table] = await database().query(`select * from core_platform.${table} order by 1`);
+      }
+      return rows;
+    };
+    const before = await snapshot();
+    const dir = mkdtempSync(join(tmpdir(), "cp-move-"));
+    const runtimeOf = (env: Record<string, string>) => createTrustRuntime({ keys: environmentKeys(env, { resolve }) });
+    const check = async (runtime: ReturnType<typeof createTrustRuntime>, source: RegExp) => {
+      const status = { ...capture(), runtime, db: database().db as never };
+      expect(
+        await runTrustCommand({ command: "status", databaseUrl: database().url }, status),
+        status.errors.join(),
+      ).toBe(0);
+      expect(status.lines.find((line) => line.startsWith("Key source:"))).toMatch(source);
+      const verify = { ...capture(), runtime, db: database().db as never };
+      expect(
+        await runTrustCommand({ command: "verify", databaseUrl: database().url }, verify),
+        verify.errors.join(),
+      ).toBe(0);
+      const db = trustedDatabase(database().db as never, runtime);
+      expect((await verifyAuditLog(db, await runtime.keys())).problems).toEqual([]);
+      expect((await runtime.keys()).keyring.map((key) => key.version)).toEqual([1, 2]);
+    };
+    const wrapTo = async (runtime: ReturnType<typeof createTrustRuntime>, provider: Provider, out: string) => {
+      const context = { ...capture(), runtime, db: database().db as never, keyServices: resolve };
+      const code = await runTrustCommand(
+        {
+          command: "wrap",
+          out,
+          keyService: { provider: provider.id, keyRef: provider.keyRef },
+          databaseUrl: database().url,
+        },
+        context,
+      );
+      expect(code, context.errors.join()).toBe(0);
+      // Every registered backend's bundle keys come out rewrapped, with the command for its signing key.
+      expect(context.lines.join("\n")).toMatch(
+        new RegExp(`moving backend:\\nCORE_PLATFORM_BUNDLE_KEY=cpw1\\.${provider.id}\\.2\\.`),
+      );
+      expect(context.lines.join("\n")).toMatch(/trust backend secrets "moving backend" .*--backend-key -/);
+    };
+
+    const plain = runtimeOf({ CORE_PLATFORM_MASTER_KEY: rotating });
+    await wrapTo(plain, aws, join(dir, "aws"));
+    const onAws = runtimeOf({ CORE_PLATFORM_MASTER_KEY_FILE: join(dir, "aws") });
+    await check(onAws, /^Key source: aws-kms arn:aws:kms:/);
+
+    await wrapTo(onAws, vaultProvider, join(dir, "vault"));
+    const onVault = runtimeOf({ CORE_PLATFORM_MASTER_KEY_FILE: join(dir, "vault") });
+    await check(onVault, /^Key source: vault-transit transit\/core-platform$/);
+
+    const unwrap = { ...capture(), runtime: onVault };
+    expect(await runTrustCommand({ command: "unwrap", out: join(dir, "plain") }, unwrap), unwrap.errors.join()).toBe(0);
+    expect(statSync(join(dir, "plain")).mode & 0o777).toBe(0o600);
+    expect(readFileSync(join(dir, "plain"), "utf8").trim().split("\n")).toEqual(rotating.split("\n"));
+    const again = { ...capture(), runtime: onVault };
+    expect(await runTrustCommand({ command: "unwrap", out: join(dir, "plain") }, again)).toBe(6);
+    await check(runtimeOf({ CORE_PLATFORM_MASTER_KEY_FILE: join(dir, "plain") }), /^Key source: file /);
+
+    expect(await snapshot()).toEqual(before);
+  }, 120_000);
 
   it("refuse to start when the key service refuses, or can't be reached within the retry window", async () => {
     const vaultProvider = providers.find((provider) => provider.id === "vault-transit") as Provider;
