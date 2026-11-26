@@ -57,13 +57,16 @@ Mount the screens at these routes, or pass `paths` to each screen and `pages` to
 
 | Route | Screen |
 | --- | --- |
-| `/sign-in` | `<SignInScreen providers={getEnabledProviders(auth)} />` |
+| `/sign-in` | `<SignInScreen providers={getEnabledProviders(auth)} passwordSignIn={getSignInMethods(auth).includes("email")} />` |
 | `/sign-up` | `<SignUpScreen />` |
 | `/verify-email` | `<VerifyEmailScreen />` |
 | `/forgot-password` | `<ForgotPasswordScreen />` |
 | `/reset-password` | `<ResetPasswordScreen />` |
 | `/choose-org` | `<ChooseOrgScreen />` |
 | `/no-org` | `<NoOrgScreen />` |
+
+With email off, don't mount `/sign-up`, `/forgot-password` or `/reset-password`. Pass the same `passwordSignIn` to
+`InvitationScreen` and `AccountSecurityScreen`, so they don't offer creating or changing a password.
 
 Every screen also takes `authBasePath` (where you mount `auth.handler`, default `/api/auth`) and `afterSignInPath`
 (default `/`). `SignInScreen` takes `signInOptions={getSignInOptions(auth)}` for ways to sign in that extensions add
@@ -92,7 +95,7 @@ the person can't enter either. For a credential, it's the credential's own org.
 
 | Option | Default | Notes |
 | --- | --- | --- |
-| `selfSignUp` | `false` | Off, only invited or provisioned people get accounts, and social sign-in can't create new ones. Turn it on for hosted or trial installations |
+| `selfSignUp` | `false` | Off, only invited or provisioned people get accounts. A social provider creates one only for an email it verified that has a pending invitation. Turn it on for hosted or trial installations |
 | `socialProviders` | none | `google`, `github` and `microsoft` (with `tenantId`, default `"common"`), each with `clientId` and `clientSecret` |
 | `signIn.methods` | email and every provider in `socialProviders` | The ways of signing in to offer, from `email`, `google`, `microsoft` and `github` ("Sign-in methods" below) |
 | `session` | `{ idleHours: 8, maxHours: 24 }` | A session ends after this long idle, and this long after sign-in however active |
@@ -135,6 +138,10 @@ and its image do:
 - **With email off**, the password routes (sign-in, sign-up, password reset and change) answer "not found" for every
   address, and the screens offer only the providers. Emails other than for passwords, such as invitations and
   verification, are still sent.
+  - People who have a password sign in through a provider that verifies the same email, which links to their account.
+  - Invited people open the invitation link and sign in with a provider that verifies the invited address. That
+    creates their account, even with self sign-up off, and they accept the invitation as usual.
+- **`CORE_PLATFORM_SIGN_IN_METHODS` set but empty** is refused like an empty list. Leave it unset for the default.
 - **Changing the choice** changes no stored record. Sessions already made continue until they end.
 
 ### Social providers

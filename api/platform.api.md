@@ -20,7 +20,9 @@ export function AccessProvider(props: {
 // Warning: (ae-forgotten-export) The symbol "SettingsProps" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
-export function AccountSecurityScreen(props?: SettingsProps): JSX.Element;
+export function AccountSecurityScreen(props?: SettingsProps & {
+    passwordSignIn?: boolean;
+}): JSX.Element;
 
 // @public (undocumented)
 export function AppSettingsScreen(props: AppSettingsScreenProps): JSX.Element;
@@ -318,6 +320,7 @@ export function InvitationScreen(props: InvitationScreenProps): JSX.Element;
 export type InvitationScreenProps = DirectoryScreenProps & {
     token: string;
     authBasePath?: string;
+    passwordSignIn?: boolean;
 };
 
 // @public (undocumented)

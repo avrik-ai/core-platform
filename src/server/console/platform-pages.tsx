@@ -36,14 +36,14 @@ import type { ConsoleInternals } from "./internals";
 type OrgRef = { slug: string; base: string };
 
 /** The person's own Settings screens: no Cedar check (constitution Principle II, a person's own records). */
-export function settingsScreen(path: string): ReactNode {
+export function settingsScreen(path: string, options: { passwordSignIn?: boolean } = {}): ReactNode {
   switch (path) {
     case "profile":
       return <ProfileScreen />;
     case "preferences":
       return <PreferencesScreen />;
     case "security":
-      return <AccountSecurityScreen />;
+      return <AccountSecurityScreen passwordSignIn={options.passwordSignIn ?? true} />;
     case "tokens":
       return <PersonalTokensScreen />;
     case "access":

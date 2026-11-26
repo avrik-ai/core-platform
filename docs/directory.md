@@ -158,7 +158,7 @@ console runs in, which `core-platform org status` shows, and logs it.
 | Links | Single-use, valid for 7 days, only for the invited verified address, and through the required provider when the org has a sign-in requirement. Only a fingerprint of the link is stored, so a lost email means resending, which makes a new link |
 | Roles | Limited exactly as direct assignments, and checked again when the invitation is accepted against what the inviter may grant then. Roles that can't be given any more are skipped and shown on the invitation |
 | Limits | 1,000 pending invitations per org; 100 sent per person per hour |
-| Sign-up | When self sign-up is off, the invitation link still lets the invited address create its account |
+| Sign-up | When self sign-up is off, the invitation link still lets the invited address create its account, with a password or through a social provider that verifies the address |
 | From an App | People who manage an App's members, such as its App Admins, can invite new people with roles in their Apps only |
 | Suspend | Access to the org ends on the next request; roles and teams are kept for reactivating |
 | Remove | Access ends; the membership, team memberships, roles and personal tokens in the org go; the account and its history stay |

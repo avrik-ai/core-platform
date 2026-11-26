@@ -31,8 +31,9 @@ export function getSignInOptions(auth: CorePlatformAuth): SignInOption[] {
 
 export function socialParts(environment: AuthEnvironment, parts: AuthParts) {
   const { google, github, microsoft } = environment.socialProviders;
-  // Without self sign-up, only people who already have an account can sign in with a provider (FR-004).
-  const disableImplicitSignUp = !environment.selfSignUp;
+  // Without self sign-up, only people who already have an account, or an invitation, can sign in with a provider. The
+  // gate below decides, so Better Auth is always allowed to try.
+  const disableImplicitSignUp = false;
   parts.options.push({
     socialProviders: {
       ...(google ? { google: { ...google, disableImplicitSignUp } } : {}),
@@ -42,6 +43,19 @@ export function socialParts(environment: AuthEnvironment, parts: AuthParts) {
         : {}),
     },
     account: { accountLinking: { enabled: true } },
+  });
+
+  // A new person through a social provider: allowed with self sign-up on, or, with it off, when the provider verified
+  // the email and a check (a pending invitation for it) allows it. Better Auth's own setting can be overridden by a
+  // client asking to sign up (`requestSignUp`), so this is what enforces self sign-up for providers.
+  parts.databaseHooks.userCreateBefore.push(async (user, context) => {
+    const path = (context as { path?: string } | null)?.path ?? "";
+    if (!socialPath(path) || environment.selfSignUp) return user;
+    const email = typeof user.email === "string" ? user.email : "";
+    if (user.emailVerified === true && email) {
+      for (const check of parts.providerSignUpChecks) if (await check({ email })) return user;
+    }
+    return false;
   });
 
   // Nobody gets a session before their email is verified (FR-001, FR-010). Password sign-in already refuses them;
@@ -57,4 +71,9 @@ export function socialParts(environment: AuthEnvironment, parts: AuthParts) {
     }
     return false;
   });
+}
+
+/** Whether a route signs in through a social provider: a provider's callback, or the ID-token sign-in. */
+function socialPath(path: string): boolean {
+  return path === "/sign-in/social" || path.startsWith("/callback/");
 }

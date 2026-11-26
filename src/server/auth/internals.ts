@@ -99,6 +99,11 @@ export type AuthParts = {
    * pending invitation for the same address (feature 005, FR-004).
    */
   signUpChecks: ((input: { email: string; headers: Headers | undefined }) => Promise<boolean>)[];
+  /**
+   * Whether a new person may get an account through a social provider while self sign-up is off: given the email the
+   * provider verified, such as one with a pending invitation (directory). Any check saying yes allows it.
+   */
+  providerSignUpChecks: ((input: { email: string }) => Promise<boolean>)[];
   /** Conditions for entering an org beyond an active membership, such as an SSO session (US6). */
   orgEntryChecks: ((input: OrgEntryInput) => Promise<"ok" | "sso-required">)[];
   /** Where an org's SSO sign-in starts, for SSO_REQUIRED responses (US6). */

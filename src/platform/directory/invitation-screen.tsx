@@ -21,6 +21,11 @@ export type InvitationScreenProps = DirectoryScreenProps & {
   token: string;
   /** Where the product mounts auth.handler. Defaults to "/api/auth". */
   authBasePath?: string;
+  /**
+   * Whether email and password sign-in is on: what getSignInMethods(auth) says. Off, there's no "Create an account":
+   * signing in with a provider that verifies the invited address creates it.
+   */
+  passwordSignIn?: boolean;
 };
 
 export function InvitationScreen(props: InvitationScreenProps) {
@@ -96,7 +101,7 @@ export function InvitationScreen(props: InvitationScreenProps) {
             <Button asChild>
               <a href={`${props.paths?.signIn ?? "/sign-in"}?${params({})}`}>Sign in</a>
             </Button>
-            {data.requiresSso ? null : (
+            {data.requiresSso || props.passwordSignIn === false ? null : (
               <Button asChild variant="outline">
                 <a href={`${props.paths?.signUp ?? "/sign-up"}?${params({ invitation: props.token })}`}>
                   Create an account

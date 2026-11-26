@@ -353,6 +353,9 @@ export type AuthParts = {
         email: string;
         headers: Headers | undefined;
     }) => Promise<boolean>)[];
+    providerSignUpChecks: ((input: {
+        email: string;
+    }) => Promise<boolean>)[];
     orgEntryChecks: ((input: OrgEntryInput) => Promise<"ok" | "sso-required">)[];
     ssoUrlFor: (orgId: string) => Promise<string | null>;
     credentialResolvers: ((request: Request) => Promise<RequestIdentity | null | undefined>)[];

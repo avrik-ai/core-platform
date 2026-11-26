@@ -114,6 +114,15 @@ function validate(options: CorePlatformAuthOptions) {
 }
 
 /** The parts every installation has. Later features and stories add theirs in buildParts. */
+/** The routes that sign in, sign up or reset with a password, refused when email isn't a sign-in method. */
+const PASSWORD_PATHS = new Set([
+  "/sign-in/email",
+  "/sign-up/email",
+  "/request-password-reset",
+  "/reset-password",
+  "/change-password",
+]);
+
 function buildParts(environment: AuthEnvironment): AuthParts {
   const parts: AuthParts = {
     before: [],
@@ -129,10 +138,21 @@ function buildParts(environment: AuthEnvironment): AuthParts {
     },
     apiRoutes: [],
     signUpChecks: [],
+    providerSignUpChecks: [],
     orgEntryChecks: [],
     ssoUrlFor: async () => null,
     credentialResolvers: [],
   };
+
+  // With email off, every password route answers as if it didn't exist, for every address. First, so no other hook,
+  // such as the one for removed people, answers differently for some addresses (docs/auth.md).
+  if (!environment.signInMethods.includes("email")) {
+    parts.before.push(async (ctx) => {
+      if (PASSWORD_PATHS.has(ctx.path)) {
+        throw new APIError("NOT_FOUND", { code: "NOT_FOUND", message: "Not found." });
+      }
+    });
+  }
 
   // Session limits run before every endpoint, so an expired session is gone before Better Auth refreshes it.
   parts.before.push(async (ctx) => {

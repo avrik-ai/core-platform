@@ -394,7 +394,11 @@ function identityScreen(internals: ConsoleInternals, resolution: Extract<Resolut
     case "invite":
       return (
         <main className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-4 p-6">
-          <InvitationScreen token={resolution.params.token ?? ""} paths={{ home: "/" }} />
+          <InvitationScreen
+            token={resolution.params.token ?? ""}
+            paths={{ home: "/" }}
+            passwordSignIn={getSignInMethods(internals.auth).includes("email")}
+          />
         </main>
       );
     default:
@@ -479,7 +483,9 @@ async function renderAllowed(
   const appBase = app ? `${org.base}/${app.slug}` : "";
   switch (route.kind) {
     case "settings":
-      return settingsScreen(route.item.path);
+      return settingsScreen(route.item.path, {
+        passwordSignIn: getSignInMethods(internals.auth).includes("email"),
+      });
     case "admin":
       if (route.item.extension) return extensionAdminScreen(internals, access, org, route.item, searchParams, shell);
       return adminScreen(internals, access, org, route.item.path);
