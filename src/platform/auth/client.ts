@@ -5,12 +5,14 @@ import { createAuthClient } from "better-auth/react";
 import { sameOriginPath } from "./safe-path";
 
 /** The social providers SignInScreen can offer. Pass what getEnabledProviders(auth) returns. */
-export type SocialProvider = "google" | "github" | "microsoft";
+export type SocialProvider = "google" | "apple" | "microsoft" | "linkedin" | "github";
 
 export const PROVIDER_LABELS: Record<SocialProvider, string> = {
   google: "Google",
-  github: "GitHub",
+  apple: "Apple",
   microsoft: "Microsoft",
+  linkedin: "LinkedIn",
+  github: "GitHub",
 };
 
 /** Where a product mounts each screen, and the authentication handler (contracts/screens-cli-go.md). */

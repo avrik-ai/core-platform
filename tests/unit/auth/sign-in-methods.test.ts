@@ -72,6 +72,39 @@ describe("sign-in settings from the environment", () => {
     ).toEqual({ signIn: {}, socialProviders: { github } });
   });
 
+  it("reads Apple's and LinkedIn's settings, with Apple's key inline or as a file", () => {
+    expect(
+      signInFromEnvironment({
+        CORE_PLATFORM_SIGN_IN_METHODS: "apple,linkedin",
+        CORE_PLATFORM_APPLE_CLIENT_ID: "com.example.console",
+        CORE_PLATFORM_APPLE_TEAM_ID: "ABCDE12345",
+        CORE_PLATFORM_APPLE_KEY_ID: "KEY1234567",
+        CORE_PLATFORM_APPLE_PRIVATE_KEY_FILE: "/run/secrets/AuthKey.p8",
+        CORE_PLATFORM_LINKEDIN_CLIENT_ID: "l",
+        CORE_PLATFORM_LINKEDIN_CLIENT_SECRET: "ls",
+      }),
+    ).toEqual({
+      signIn: { methods: ["apple", "linkedin"] },
+      socialProviders: {
+        apple: {
+          clientId: "com.example.console",
+          teamId: "ABCDE12345",
+          keyId: "KEY1234567",
+          privateKeyFile: "/run/secrets/AuthKey.p8",
+        },
+        linkedin: { clientId: "l", clientSecret: "ls" },
+      },
+    });
+    expect(() =>
+      signInFromEnvironment({
+        CORE_PLATFORM_SIGN_IN_METHODS: "apple",
+        CORE_PLATFORM_APPLE_CLIENT_ID: "com.example.console",
+        CORE_PLATFORM_APPLE_TEAM_ID: "ABCDE12345",
+        CORE_PLATFORM_APPLE_KEY_ID: "KEY1234567",
+      }),
+    ).toThrow("Sign-in with apple needs CORE_PLATFORM_APPLE_PRIVATE_KEY or CORE_PLATFORM_APPLE_PRIVATE_KEY_FILE.");
+  });
+
   it("names the missing setting of a chosen provider, or of one that's half set", () => {
     expect(() =>
       signInFromEnvironment({ CORE_PLATFORM_SIGN_IN_METHODS: "google", CORE_PLATFORM_GOOGLE_CLIENT_ID: "g" }),
