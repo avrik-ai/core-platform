@@ -49,3 +49,6 @@ specs/
 .claude/
 .agents/
 CLAUDE.md
+
+# The development installation key and seen counters core-platform creates outside production. Never commit them.
+.core-platform/
