@@ -94,7 +94,8 @@ function appleProvider(options: AppleOptions, disableImplicitSignUp: boolean) {
   const secret = appleSecretSource(options);
   return {
     clientId: options.clientId,
-    ...(options.appBundleId ? { appBundleIdentifier: options.appBundleId } : {}),
+    // An iOS app's ID tokens name its bundle ID; the web's name the Services ID. Both are accepted.
+    ...(options.appBundleId ? { audience: [options.clientId, options.appBundleId] } : {}),
     disableImplicitSignUp,
     get clientSecret() {
       return secret();

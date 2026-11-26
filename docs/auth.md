@@ -96,7 +96,7 @@ the person can't enter either. For a credential, it's the credential's own org.
 | Option | Default | Notes |
 | --- | --- | --- |
 | `selfSignUp` | `false` | Off, only invited or provisioned people get accounts. A social provider creates one only for an email it verified that has a pending invitation. Turn it on for hosted or trial installations |
-| `socialProviders` | none | `google`, `linkedin` and `github` with `clientId` and `clientSecret`; `microsoft` with those and `tenantId` (default `"common"`); `apple` with `clientId` (the Services ID), `teamId`, `keyId` and `privateKey` or `privateKeyFile` |
+| `socialProviders` | none | `google`, `linkedin` and `github` with `clientId` and `clientSecret`; `microsoft` with those and `tenantId` (default `"common"`); `apple` with `clientId` (the Services ID), `teamId`, `keyId`, `privateKey` or `privateKeyFile`, and optionally `appBundleId` |
 | `signIn.methods` | email and every provider in `socialProviders` | The ways of signing in to offer, from `email`, `google`, `apple`, `microsoft`, `linkedin` and `github` ("Sign-in methods" below) |
 | `session` | `{ idleHours: 8, maxHours: 24 }` | A session ends after this long idle, and this long after sign-in however active |
 | `trustedOrigins` | the base URL | Other origins allowed to call the browser endpoints and to make changes with a session cookie |
@@ -160,9 +160,14 @@ Each installation registers its own application with each provider. The callback
 
   core-platform makes the short-lived client secret Apple requires from them, and makes a new one well before it
   expires. Apple returns with a form post from `https://appleid.apple.com`, which is trusted on Apple's callback only.
-  Apple sends a person's name on their first sign-in only. It's kept, and later sign-ins leave it as it is. A person
-  who hides their email gets an `@privaterelay.appleid.com` address, which is a new account, not a link to one with
-  their real address.
+  Apple sends a person's name the first time they agree to sign in. It's kept if that sign-in creates their account,
+  and later sign-ins leave it as it is. If that first sign-in doesn't create the account, for example because it
+  isn't invited yet, the name is lost and their email's first part is used. They can rename themselves in Settings, or
+  remove the console from their Apple ID's apps and sign in again.
+
+  A person who hides their email gets an `@privaterelay.appleid.com` address. That's a new account, not a link to one
+  with their real address, and only with self sign-up on: invitations are for real addresses. With self sign-up off,
+  such a person shares their email instead, or removes the console from their Apple ID's apps and tries again.
 - **Microsoft**: Entra ID, App registrations. `tenantId: "common"` accepts work and personal accounts.
 - **LinkedIn**: LinkedIn Developers. Create an app and add the "Sign In with LinkedIn using OpenID Connect" product.
 

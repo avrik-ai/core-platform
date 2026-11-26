@@ -62,6 +62,16 @@ export function addLicenseKey(access: Access, input: {
 // @public (undocumented)
 export function addTeamMembers(access: Access, input: z.input<typeof membersInput>): Promise<TeamDetail>;
 
+// @public (undocumented)
+export type AppleOptions = {
+    clientId: string;
+    teamId: string;
+    keyId: string;
+    privateKey?: string;
+    privateKeyFile?: string;
+    appBundleId?: string;
+};
+
 // @public
 export function applyAuditRetention(audit: CorePlatformAudit, options?: {
     limit?: number | undefined;
@@ -2688,7 +2698,6 @@ export function withSealedSql<T>(pool: pg.Pool, run: (query: SealedQuery) => Pro
 // types/server/audit/retention.d.ts:15:5 - (ae-forgotten-export) The symbol "AUDIT_RETENTION_DAYS" needs to be exported by the entry point index.d.ts
 // types/server/auth/create-auth.d.ts:62:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
 // types/server/auth/internals.d.ts:1101:9 - (ae-forgotten-export) The symbol "RouteHandler" needs to be exported by the entry point index.d.ts
-// types/server/auth/sign-in-methods.d.ts:18:5 - (ae-forgotten-export) The symbol "AppleOptions" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:64:5 - (ae-forgotten-export) The symbol "Change" needs to be exported by the entry point index.d.ts
 // types/server/authz/create-authz.d.ts:21:5 - (ae-forgotten-export) The symbol "AuthzDefinition" needs to be exported by the entry point index.d.ts
