@@ -26,7 +26,7 @@ This edition holds the security baseline, which is never enterprise-only:
 | Audit | The audit log with search, filters and export, retention, and module events ([audit.md](audit.md)) |
 | Backends | The Go and Python token verifiers and authorizers ([authz.md](authz.md), [python.md](python.md)) |
 | Console | The console shell, Admin screens, cloud accounts, licensing and paid modules ([console.md](console.md), [cloud.md](cloud.md), [licensing.md](licensing.md)) |
-| Tamper protection | Sealed records, encrypted policies, keyed password storage, the audit log's chain, and the installation key from a file or the environment ([security.md](security.md)) |
+| Tamper protection | Sealed records, encrypted policies, keyed password storage, the audit log's chain, and the installation key from a file, the environment, or wrapped by AWS KMS, Google Cloud KMS, Azure Key Vault or HashiCorp Vault Transit ([security.md](security.md)) |
 | Security fixes | Every security fix and vulnerability mitigation |
 
 ## core-platform-ee

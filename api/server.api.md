@@ -11,6 +11,7 @@ import type { NextRequest } from 'next/server';
 import type { NextResponse } from 'next/server';
 import { NodePgClient } from 'drizzle-orm/node-postgres';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type pg from 'pg';
 import { PgColumn } from 'drizzle-orm/pg-core';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { PgTableWithColumns } from 'drizzle-orm/pg-core';
@@ -1029,7 +1030,11 @@ export function effectivePermissions(access: Access, input: {
 }): Promise<EffectivePermissions>;
 
 // @public
-export function environmentKeys(env?: Record<string, string | undefined>): KeyProvider;
+export function environmentKeys(env?: Record<string, string | undefined>, options?: {
+    resolve?: KeyServiceResolver;
+    retryWindowMs?: number;
+    allowDevelopment?: boolean;
+}): KeyProvider;
 
 // Warning: (ae-forgotten-export) The symbol "ERROR_STATUS" needs to be exported by the entry point index.d.ts
 //
@@ -1401,6 +1406,7 @@ export type JsonWebKeySet = {
 export type KeyProvider = {
     id: string;
     load(): Promise<Keyring>;
+    source?(): string | undefined;
 };
 
 // @public
@@ -2304,6 +2310,9 @@ export function scheduleOrgDeletion(access: Access, input: {
 }>;
 
 // @public (undocumented)
+export type SealedQuery = <Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values?: unknown[]) => Promise<Row[]>;
+
+// @public (undocumented)
 export type SearchParams = Record<string, string | string[] | undefined>;
 
 // @public
@@ -2626,6 +2635,11 @@ export function verifyLicense(key: string, options: {
     testKeys?: JsonWebKeySet | undefined;
 }): Promise<LicenseCheck>;
 
+// @public
+export function withSealedSql<T>(pool: pg.Pool, run: (query: SealedQuery) => Promise<T>, options?: {
+    keys?: KeyProvider;
+}): Promise<T>;
+
 // Warnings were encountered during analysis:
 //
 // types/server/api/describe.d.ts:28:5 - (ae-forgotten-export) The symbol "RouteAuth" needs to be exported by the entry point index.d.ts
@@ -2651,6 +2665,7 @@ export function verifyLicense(key: string, options: {
 // types/server/extensions/certificate.d.ts:20:5 - (ae-forgotten-export) The symbol "ExtensionNamespace" needs to be exported by the entry point index.d.ts
 // types/server/extensions/types.d.ts:256:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
+// types/server/trust/keys.d.ts:56:5 - (ae-forgotten-export) The symbol "KeyServiceResolver" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

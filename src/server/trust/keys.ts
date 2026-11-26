@@ -3,12 +3,16 @@
  * A keyring holds one or more versions; the highest is current, and older ones keep verifying what they produced
  * until a rotation has moved everything to the new one.
  *
- * Keys are written `cpk1.<version>.<base64url>`. The default provider reads them from `CORE_PLATFORM_MASTER_KEY`
- * (comma-separated) or from the file `CORE_PLATFORM_MASTER_KEY_FILE` names (one per line). Outside production, with
+ * Keys are written `cpk1.<version>.<base64url>`, or wrapped by a cloud key service as `cpw1.…` (./wrapped.ts). The
+ * default provider reads them from `CORE_PLATFORM_MASTER_KEY` (comma-separated) or from the file
+ * `CORE_PLATFORM_MASTER_KEY_FILE` names (one per line), unwrapping wrapped ones once. Outside production, with
  * neither set, it creates `./.core-platform/master.key` so development needs no setup.
  */
 import "server-only";
 
+import { KeyUnavailableError } from "./key-error";
+import type { KeyServiceResolver } from "./key-services";
+import { bindings, isWrapped, parseWrapped, type UnwrapOptions, unwrapAll } from "./wrapped";
 import {
   createHash,
   createHmac,
@@ -30,11 +34,11 @@ export type KeyProvider = {
   id: string;
   /** Called once per process. Throws KeyUnavailableError with a plain-language reason. */
   load(): Promise<Keyring>;
+  /** Where the last load found the key, for `trust status`, such as "aws-kms arn:aws:kms:…". */
+  source?(): string | undefined;
 };
 
-export class KeyUnavailableError extends Error {
-  override name = "KeyUnavailableError";
-}
+export { KeyUnavailableError } from "./key-error";
 
 export const KEY_PURPOSES = ["password", "seal", "policy", "audit", "bundle-read", "publish", "local"] as const;
 export type KeyPurpose = (typeof KEY_PURPOSES)[number];
@@ -52,14 +56,19 @@ export function generateInstallationKey(version = 1): InstallationKey {
   return { version, key: new Uint8Array(randomBytes(32)) };
 }
 
-/** Parses keys separated by commas or new lines. Never includes key material in an error. */
-export function parseKeyring(text: string, source: string): Keyring {
-  const entries = text
+/** The entries in a keyring's text: separated by commas or new lines, with `#` comments. */
+function keyringEntries(text: string): string[] {
+  return text
     .split("\n")
     .map((line) => line.replace(/#.*$/, ""))
     .flatMap((line) => line.split(/[\s,]+/))
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
+}
+
+/** Parses keys separated by commas or new lines. Never includes key material in an error. */
+export function parseKeyring(text: string, source: string): Keyring {
+  const entries = keyringEntries(text);
   if (entries.length === 0) throw new KeyUnavailableError(`${source} holds no key.`);
   const keyring: Keyring = [];
   for (const [index, entry] of entries.entries()) {
@@ -87,16 +96,77 @@ export function currentKey(keyring: Keyring): InstallationKey {
   return key;
 }
 
+/** Whether a keyring's text holds wrapped keys. Throws when it mixes wrapped and plain ones. */
+export function keyringIsWrapped(text: string, source: string): boolean {
+  const entries = keyringEntries(text);
+  const wrapped = entries.filter(isWrapped).length;
+  if (wrapped > 0 && wrapped < entries.length) {
+    throw new KeyUnavailableError(
+      `${source} mixes wrapped and plain keys. Wrap every version with \`core-platform trust wrap\`, or none.`,
+    );
+  }
+  return wrapped > 0;
+}
+
+/**
+ * Reads a keyring's text, unwrapping wrapped keys with the key service each one names. Each wrapped key must be bound
+ * to the installation key of its version.
+ */
+export async function readKeyring(
+  text: string,
+  source: string,
+  options: UnwrapOptions = {},
+): Promise<{ keyring: Keyring; wrappedBy?: string }> {
+  if (!keyringIsWrapped(text, source)) return { keyring: parseKeyring(text, source) };
+  const entries = keyringEntries(text);
+  const values = entries.map((entry, index) => parseWrapped(entry, `Key ${index + 1} in ${source}`));
+  const versions = new Set<number>();
+  for (const value of values) {
+    if (value.version < 1) throw new KeyUnavailableError(`${source} has a wrapped key with version 0.`);
+    if (versions.has(value.version))
+      throw new KeyUnavailableError(`${source} has two keys with version ${value.version}.`);
+    versions.add(value.version);
+  }
+  const secrets = await unwrapAll(
+    values.map((value, index) => ({
+      value,
+      binding: bindings.installation(value.version),
+      label: `Key ${index + 1} in ${source}`,
+    })),
+    options,
+  );
+  const keyring = values
+    .map((value, index) => ({ version: value.version, key: secrets[index] as Uint8Array }))
+    .sort((a, b) => a.version - b.version);
+  const services = [...new Set(values.map((value) => `${value.provider} ${value.keyRef}`))];
+  return { keyring, wrappedBy: services.join(", ") };
+}
+
 /**
  * The default provider: `CORE_PLATFORM_MASTER_KEY`, then `CORE_PLATFORM_MASTER_KEY_FILE`, then (outside production
- * only) a development key file it creates.
+ * only) a development key file it creates. Wrapped keys are unwrapped with their key service, once.
  */
-export function environmentKeys(env: Record<string, string | undefined> = process.env): KeyProvider {
+export function environmentKeys(
+  env: Record<string, string | undefined> = process.env,
+  options: {
+    resolve?: KeyServiceResolver;
+    retryWindowMs?: number;
+    /** False for commands that must act on the real key, never one made up for development. */
+    allowDevelopment?: boolean;
+  } = {},
+): KeyProvider {
+  let source: string | undefined;
+  const read = async (text: string, name: string, plain: string) => {
+    const result = await readKeyring(text, name, options);
+    source = result.wrappedBy ?? plain;
+    return result.keyring;
+  };
   return {
     id: "environment",
+    source: () => source,
     async load() {
       const inline = env.CORE_PLATFORM_MASTER_KEY?.trim();
-      if (inline) return parseKeyring(inline, "CORE_PLATFORM_MASTER_KEY");
+      if (inline) return read(inline, "CORE_PLATFORM_MASTER_KEY", "CORE_PLATFORM_MASTER_KEY");
       const file = env.CORE_PLATFORM_MASTER_KEY_FILE?.trim();
       if (file) {
         let text: string;
@@ -108,14 +178,16 @@ export function environmentKeys(env: Record<string, string | undefined> = proces
             `CORE_PLATFORM_MASTER_KEY_FILE names ${file}, which can't be read${code ? ` (${code})` : ""}.`,
           );
         }
-        return parseKeyring(text, file);
+        return read(text, file, `file ${file}`);
       }
-      if (env.NODE_ENV === "production") {
+      if (env.NODE_ENV === "production" || options.allowDevelopment === false) {
         throw new KeyUnavailableError(
           "No installation key. Set CORE_PLATFORM_MASTER_KEY or CORE_PLATFORM_MASTER_KEY_FILE; create a key with `core-platform trust init`.",
         );
       }
-      return developmentKeyring(resolve(DEVELOPMENT_KEY_PATH));
+      const path = resolve(DEVELOPMENT_KEY_PATH);
+      source = `development file ${path}`;
+      return developmentKeyring(path);
     },
   };
 }
