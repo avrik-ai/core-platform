@@ -39,7 +39,7 @@ test("offers no enterprise sign-in or screens, and offers conditions, with no ex
   );
   await sheet.getByLabel("Attribute is: Values", { exact: true }).fill("secret");
   await sheet.getByRole("button", { name: "Review changes" }).click();
-  await expect(sheet.getByText(`"secret" isn't a possible visibility`)).toBeVisible();
+  await expect(sheet.getByText(`"secret" isn't a possible visibility`).first()).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
 
   for (const path of ["/api/core-platform/v1/org/sso/providers", "/api/core-platform/v1/org/domains"]) {
