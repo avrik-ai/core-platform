@@ -5,6 +5,8 @@
  */
 import "server-only";
 
+import { APIError } from "better-auth/api";
+
 import type { SignInOption } from "../extensions/types";
 import type { CorePlatformAuth } from "./create-auth";
 import { type AuthEnvironment, type AuthParts, authUser, internalsOf } from "./internals";
@@ -55,7 +57,9 @@ export function socialParts(environment: AuthEnvironment, parts: AuthParts) {
     if (user.emailVerified === true && email) {
       for (const check of parts.providerSignUpChecks) if (await check({ email })) return user;
     }
-    return false;
+    // The sign-in screen shows this as "Sign-up needs an invitation". Only the address's owner gets this far, since the
+    // provider verified it, so it reveals nothing.
+    throw new APIError("FORBIDDEN", { code: "signup_disabled", message: "Sign-up needs an invitation." });
   });
 
   // Nobody gets a session before their email is verified (FR-001, FR-010). Password sign-in already refuses them;

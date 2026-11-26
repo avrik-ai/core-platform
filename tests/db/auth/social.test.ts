@@ -228,7 +228,7 @@ describe("social sign-in", () => {
 
     profile = { id: "9999", email: "stranger@example.com", name: "Stranger", emailVerified: true };
     const stranger = await socialSignIn(closed, "github");
-    expect(stranger.location).toContain("error=");
+    expect(stranger.location).toContain("error=signup_disabled");
     expect(await database().query("select 1 from core_platform.users where email = 'stranger@example.com'")).toEqual(
       [],
     );

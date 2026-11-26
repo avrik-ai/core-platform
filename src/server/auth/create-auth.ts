@@ -113,7 +113,6 @@ function validate(options: CorePlatformAuthOptions) {
   }
 }
 
-/** The parts every installation has. Later features and stories add theirs in buildParts. */
 /** The routes that sign in, sign up or reset with a password, refused when email isn't a sign-in method. */
 const PASSWORD_PATHS = new Set([
   "/sign-in/email",
@@ -123,6 +122,7 @@ const PASSWORD_PATHS = new Set([
   "/change-password",
 ]);
 
+/** The parts every installation has. Later features and stories add theirs in buildParts. */
 function buildParts(environment: AuthEnvironment): AuthParts {
   const parts: AuthParts = {
     before: [],
