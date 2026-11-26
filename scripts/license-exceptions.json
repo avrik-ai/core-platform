@@ -24,6 +24,11 @@
       "name": "cedarpy",
       "license": "UNKNOWN",
       "reason": "Cedar's Python bindings publish no license metadata; the project (github.com/k9securityio/cedar-py) is Apache-2.0"
+    },
+    {
+      "name": "python-dateutil",
+      "license": "Dual License",
+      "reason": "Its metadata says only \"Dual License\"; the project (github.com/dateutil/dateutil) is Apache-2.0 and BSD-3-Clause. Installed only for tests, through boto3, the AWS KMS round trip's SDK"
     }
   ]
 }
