@@ -44,7 +44,8 @@ import { existsSync, writeFileSync } from "node:fs";
 
 export type TrustCommand =
   | { command: "init"; out?: string; version?: number; keyService?: KeyServiceTarget }
-  | { command: "wrap"; out?: string; keyService: KeyServiceTarget }
+  | { command: "wrap"; out?: string; keyService: KeyServiceTarget; databaseUrl?: string }
+  | { command: "unwrap"; out: string }
   | { command: "status" | "public" | "rotate"; databaseUrl: string }
   | { command: "upgrade"; databaseUrl: string; acceptChanges: boolean }
   | { command: "verify"; databaseUrl: string; key?: string }
@@ -97,8 +98,15 @@ export function parseTrustArgs(
     options[arg.slice(2)] = value;
     index++;
   }
+  if (sub === "unwrap") {
+    const unknown = Object.keys(options).find((option) => option !== "out");
+    if (unknown) return { error: `Unknown option: --${unknown}` };
+    if (!options.out) return { error: "trust unwrap needs --out <file>, a new file the plain key is written to" };
+    return { command: "unwrap", out: options.out };
+  }
   if (sub === "init" || sub === "wrap") {
-    const allowed = sub === "init" ? ["out", "key-service", "key", "version"] : ["out", "key-service", "key"];
+    const allowed =
+      sub === "init" ? ["out", "key-service", "key", "version"] : ["out", "key-service", "key", "database-url"];
     const unknown = Object.keys(options).find((option) => !allowed.includes(option));
     if (unknown) return { error: `Unknown option: --${unknown}` };
     const target = keyServiceTarget(options);
@@ -106,7 +114,8 @@ export function parseTrustArgs(
     const out = options.out ? { out: options.out } : {};
     if (sub === "wrap") {
       if (!target.keyService) return { error: "trust wrap needs --key-service <service> and --key <key>" };
-      return { command: "wrap", keyService: target.keyService, ...out };
+      const databaseUrl = options["database-url"];
+      return { command: "wrap", keyService: target.keyService, ...out, ...(databaseUrl ? { databaseUrl } : {}) };
     }
     const version = options.version === undefined ? undefined : Number(options.version);
     if (version !== undefined && !(Number.isInteger(version) && version >= 1 && version <= 999_999)) {
@@ -347,8 +356,53 @@ async function wrap(
   runtime: TrustRuntime,
   context: TrustCliContext,
 ): Promise<number> {
+  if (command.out && existsSync(command.out)) {
+    context.error(`${command.out} already exists. Choose another file; an existing key is never replaced.`);
+    return EXIT_CODES.refused;
+  }
   const keys = await runtime.keys();
   const wrapped = await wrapKeyring(keys.keyring, command.keyService, context);
+  // With the database, every backend's bundle keys too, worked out before anything is written, so a refusal leaves
+  // nothing half done.
+  const backendLines: string[] = [];
+  const skipped: string[] = [];
+  if (command.databaseUrl || context.db) {
+    const pool = context.db ? undefined : new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
+    const db = trustedDatabase(context.db ?? (drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase), runtime);
+    try {
+      // The configured key must be this installation's, or nothing would verify and the wrong key would be wrapped.
+      const mismatch = keyMismatch(keys, await readTrustState(db));
+      if (mismatch) {
+        context.error(mismatch);
+        return EXIT_CODES.refused;
+      }
+      for (const row of await listBackends(db)) {
+        if (row.revokedAt) continue;
+        if (!row.verifies) {
+          skipped.push(row.name);
+          continue;
+        }
+        const settings = await backendSettings(db, keys, {
+          name: row.name,
+          wrapWith: { ...command.keyService, ...(context.keyServices ? { resolve: context.keyServices } : {}) },
+        });
+        backendLines.push("", `${row.name}:`);
+        for (const line of settings.environment)
+          if (line.startsWith("CORE_PLATFORM_BUNDLE_KEY=")) backendLines.push(line);
+        backendLines.push(
+          `  and its signing key: core-platform trust backend secrets ${JSON.stringify(row.name)} --key-service ${command.keyService.provider} --key ${command.keyService.keyRef} --backend-key -`,
+        );
+      }
+    } catch (error) {
+      if (error instanceof BackendIdentityError) {
+        context.error(`${error.message} Nothing was written.`);
+        return EXIT_CODES.refused;
+      }
+      throw error;
+    } finally {
+      await pool?.end();
+    }
+  }
   if (!deliver(wrapped, command.out, `the installation key, wrapped by ${command.keyService.provider}`, context)) {
     return EXIT_CODES.refused;
   }
@@ -356,6 +410,31 @@ async function wrap(
     `Wrapped key version${keys.keyring.length === 1 ? "" : "s"} ${keys.keyring.map((key) => key.version).join(", ")}. Nothing in the database changes.`,
   );
   context.log("Deploy it to every console instance and the CLI, then restart them; each unwraps it once at startup.");
+  if (backendLines.length > 0) {
+    context.log("");
+    context.log(`Each backend's bundle keys, wrapped by ${command.keyService.provider}:`);
+    for (const line of backendLines) context.log(line);
+  }
+  for (const name of skipped) {
+    context.error(`Skipped ${name}: its record doesn't verify. Check it with \`core-platform trust verify\`.`);
+  }
+  return skipped.length > 0 ? EXIT_CODES.failed : EXIT_CODES.ok;
+}
+
+/** `trust unwrap`: the configured keyring, plain or wrapped, written plain to a new file, to leave a key service. */
+async function unwrap(
+  command: Extract<TrustCommand, { command: "unwrap" }>,
+  runtime: TrustRuntime,
+  context: TrustCliContext,
+): Promise<number> {
+  const keys = await runtime.keys();
+  if (existsSync(command.out)) {
+    context.error(`${command.out} already exists. Choose another file; an existing key is never replaced.`);
+    return EXIT_CODES.refused;
+  }
+  writeFileSync(command.out, `${keys.keyring.map(formatKey).join("\n")}\n`, { mode: 0o600, flag: "wx" });
+  context.log(`Wrote the installation key, plain, to ${command.out} (readable by its owner only).`);
+  context.log("Point CORE_PLATFORM_MASTER_KEY_FILE at it and restart. Nothing in the database changes.");
   return EXIT_CODES.ok;
 }
 
@@ -428,10 +507,11 @@ async function backend(
 export async function runTrustCommand(command: TrustCommand, context: TrustCliContext): Promise<number> {
   try {
     if (command.command === "init") return await init(command, context);
-    // Wrapping acts on the installation's real key: it never makes up a development key to wrap.
+    // Wrapping and unwrapping act on the installation's real key: never one made up for development.
     const configured = () =>
       context.runtime ?? createTrustRuntime({ keys: environmentKeys(process.env, { allowDevelopment: false }) });
     if (command.command === "wrap") return await wrap(command, configured(), context);
+    if (command.command === "unwrap") return await unwrap(command, configured(), context);
   } catch (error) {
     if (error instanceof KeyUnavailableError) {
       context.error(error.message);

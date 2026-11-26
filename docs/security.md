@@ -131,7 +131,7 @@ core-platform trust wrap --key-service vault-transit --key transit/core-platform
 Either way, the file holds one wrapped value per key version, `cpw1.<key service>.<version>.<…>`, and goes where the
 key went: `CORE_PLATFORM_MASTER_KEY_FILE`, or `CORE_PLATFORM_MASTER_KEY` without `--out`. Each wrapped value names its key
 service and key, so nothing else needs setting. Nothing in the database changes: the key inside is the same key. To
-leave a key service, the recovery copy is the plain key; to move to another, run `trust wrap` again with the new one.
+leave a key service, run `trust unwrap` (section 7); to move to another, run `trust wrap` again with the new one.
 
 - **Unwrapped once.** The console, the CLI and the seeds unwrap the key at startup and keep it in memory, so no
   request calls the key service. If the key service can't be reached at startup, they try for about 30 seconds, each
@@ -296,3 +296,17 @@ installation key version that segments were made with in the keyring: without it
 - **Upgrading core-platform**: a console only seals in a database whose last platform migration is one it knows. Once
   a newer version's migrations have run, consoles still on the older version refuse changes until they're replaced,
   sign-ins included, so replace them promptly after migrating. Reads keep working throughout.
+- **Moving between a key file and a key service** changes nothing in the database, so it needs only new settings and a
+  restart:
+  1. **To a key service, or to another key or key service:** run
+     `core-platform trust wrap --key-service <service> --key <key> --out <file> --database-url <url>` with the current
+     settings in place. It writes the installation key wrapped for the new key, every version together.
+  2. **Backends:** with `--database-url`, it also prints each registered backend's bundle keys wrapped for the new
+     key, and the `core-platform trust backend secrets` command that rewraps the backend's signing key.
+  3. **Deploy and restart:** put the new values in place of the old ones, then restart the consoles, the CLI's
+     environment and the backends.
+  4. **Retire the old key:** once every process runs on the new values, the old key in the key service can be retired.
+  5. **Back to a key file:** `core-platform trust unwrap --out <file>` writes the plain key, every version, to a new
+     file only its owner can read. Point `CORE_PLATFORM_MASTER_KEY_FILE` at it. For each backend, run
+     `core-platform trust backend secrets <name> --backend-key -` without `--key-service`, which prints its settings
+     plain, and deploy them before retiring the key service's key.

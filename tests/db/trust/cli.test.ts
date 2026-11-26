@@ -8,7 +8,7 @@ import { environmentKeys, formatKey, parseKeyring } from "../../../src/server/tr
 import { createTrustRuntime } from "../../../src/server/trust/runtime.ts";
 import { parseTrustArgs, runTrustCommand } from "../../../src/tools/trust-cli.ts";
 import { migratedDatabase, testTrust } from "../helpers.ts";
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -103,6 +103,11 @@ describe("core-platform trust", () => {
       const nothing = { ...capture(), keyServices: async () => fakeKeyService("vault-transit") };
       expect(await runTrustCommand({ command: "wrap", keyService: target }, nothing)).toBe(6);
       expect(nothing.errors.join("\n")).toMatch(/No installation key/);
+      const out = join(mkdtempSync(join(tmpdir(), "cp-unwrap-")), "plain.key");
+      const none = capture();
+      expect(await runTrustCommand({ command: "unwrap", out }, none)).toBe(6);
+      expect(none.errors.join("\n")).toMatch(/No installation key/);
+      expect(existsSync(out)).toBe(false);
     } finally {
       if (previous.key !== undefined) process.env.CORE_PLATFORM_MASTER_KEY = previous.key;
       if (previous.file !== undefined) process.env.CORE_PLATFORM_MASTER_KEY_FILE = previous.file;
@@ -134,6 +139,28 @@ describe("core-platform trust", () => {
       keyServices: async () => fakeKeyService("aws-kms"),
     };
     expect(await runTrustCommand(add, working), working.errors.join()).toBe(0);
+  });
+
+  it("won't wrap, with the database, a key that isn't this installation's, and writes nothing", async () => {
+    const other = createTrustRuntime({
+      keys: { id: "other", load: async () => parseKeyring("cpk1.1.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "x") },
+    });
+    const out = join(mkdtempSync(join(tmpdir(), "cp-wrap-")), "wrapped.key");
+    const context = {
+      ...capture(),
+      runtime: other,
+      db: database().db as never,
+      keyServices: async () => fakeKeyService("aws-kms"),
+    };
+    const command = {
+      command: "wrap" as const,
+      out,
+      databaseUrl: database().url,
+      keyService: { provider: "aws-kms", keyRef: "alias/k" },
+    };
+    expect(await runTrustCommand(command, context)).toBe(6);
+    expect(context.errors.join("\n")).toMatch(/doesn't match this installation/);
+    expect(existsSync(out)).toBe(false);
   });
 
   it("reports the installation's protection, and refuses a key that isn't its own", async () => {
