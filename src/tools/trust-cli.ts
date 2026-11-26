@@ -13,7 +13,13 @@ import pg from "pg";
 
 import type { CorePlatformDatabase } from "../db/migrate";
 import { legacyPasswordCount } from "../server/auth/password-format";
-import { addBackend, BackendIdentityError, listBackends, revokeBackend } from "../server/trust/backends";
+import {
+  addBackend,
+  BackendIdentityError,
+  backendSettings,
+  listBackends,
+  revokeBackend,
+} from "../server/trust/backends";
 import { trustedDatabase } from "../server/trust/database";
 import type { KeyServiceResolver } from "../server/trust/key-services";
 import { KEY_SERVICE_IDS } from "../server/trust/key-services";
@@ -44,7 +50,17 @@ export type TrustCommand =
   | { command: "verify"; databaseUrl: string; key?: string }
   | { command: "repair"; databaseUrl: string; key: string; by: string; mode: "accept" | "remove"; yes: boolean }
   | { command: "accept-restore"; databaseUrl: string; by: string; yes: boolean }
-  | { command: "backend"; action: "add" | "revoke"; databaseUrl: string; name: string; by: string }
+  | { command: "backend"; action: "add"; databaseUrl: string; name: string; by: string; keyService?: KeyServiceTarget }
+  | { command: "backend"; action: "revoke"; databaseUrl: string; name: string; by: string }
+  | {
+      command: "backend";
+      action: "secrets";
+      databaseUrl: string;
+      name: string;
+      keyService?: KeyServiceTarget;
+      /** The backend's signing key, plain or wrapped, or "-" to read it from standard input. */
+      backendKey?: string;
+    }
   | { command: "backend"; action: "list"; databaseUrl: string };
 
 export type KeyServiceTarget = { provider: string; keyRef: string };
@@ -57,6 +73,8 @@ export type TrustCliContext = {
   db?: CorePlatformDatabase;
   /** For tests: the key services to wrap with, instead of the configured ones. */
   keyServices?: KeyServiceResolver;
+  /** For tests: what `--backend-key -` reads instead of standard input. */
+  stdin?: () => Promise<string>;
 };
 
 export function parseTrustArgs(
@@ -165,29 +183,45 @@ function parseRepair(
 /** `trust backend add <name> --by <name>`, `trust backend list`, `trust backend revoke <name> --by <name>` */
 function parseBackend(rest: string[], env: Record<string, string | undefined>): TrustCommand | { error: string } {
   const [action, ...more] = rest;
-  if (action !== "add" && action !== "list" && action !== "revoke") {
-    return { error: "trust backend takes add <name>, list or revoke <name>" };
+  if (action !== "add" && action !== "list" && action !== "revoke" && action !== "secrets") {
+    return { error: "trust backend takes add <name>, list, secrets <name> or revoke <name>" };
   }
+  const allowed: Record<string, string[]> = {
+    add: ["--database-url", "--by", "--key-service", "--key"],
+    revoke: ["--database-url", "--by"],
+    list: ["--database-url"],
+    secrets: ["--database-url", "--key-service", "--key", "--backend-key"],
+  };
   let databaseUrl = env.DATABASE_URL;
-  let by: string | undefined;
+  const options: Record<string, string> = {};
   let name: string | undefined;
   for (let index = 0; index < more.length; index++) {
     const arg = more[index] ?? "";
-    if (arg === "--database-url" || arg === "--by") {
+    if (arg.startsWith("--")) {
+      if (!allowed[action]?.includes(arg)) return { error: `Unknown option: ${arg}` };
       const value = more[index + 1];
-      if (!value || value.startsWith("--")) return { error: `${arg} needs a value` };
-      if (arg === "--by") by = value;
-      else databaseUrl = value;
+      // `--backend-key -` reads the key from standard input, so it never appears in the command line.
+      if (!value || (value.startsWith("--") && value !== "-")) return { error: `${arg} needs a value` };
+      if (arg === "--database-url") databaseUrl = value;
+      else options[arg.slice(2)] = value;
       index++;
-    } else if (arg.startsWith("--")) return { error: `Unknown option: ${arg}` };
-    else if (action !== "list" && !name) name = arg;
+    } else if (action !== "list" && !name) name = arg;
     else return { error: `Unexpected argument: ${arg}` };
   }
   if (!databaseUrl) return { error: "Set DATABASE_URL or pass --database-url" };
   if (action === "list") return { command: "backend", action, databaseUrl };
   if (!name) return { error: `trust backend ${action} needs the backend's name` };
+  const target = keyServiceTarget(options);
+  if ("error" in target) return target;
+  const wrapped = target.keyService ? { keyService: target.keyService } : {};
+  if (action === "secrets") {
+    const backendKey = options["backend-key"];
+    return { command: "backend", action, databaseUrl, name, ...wrapped, ...(backendKey ? { backendKey } : {}) };
+  }
+  const by = options.by;
   if (!by) return { error: `trust backend ${action} needs --by <your name>, recorded in the audit log` };
-  return { command: "backend", action, databaseUrl, name, by };
+  if (action === "revoke") return { command: "backend", action, databaseUrl, name, by };
+  return { command: "backend", action, databaseUrl, name, by, ...wrapped };
 }
 
 /** `trust verify [<state key>] [--database-url <url>]` */
@@ -349,8 +383,33 @@ async function backend(
       context.log(`Revoked ${command.name}: what it reports from now on is refused. Recorded in the audit log.`);
       return EXIT_CODES.ok;
     }
-    const added = await addBackend(db, keys, { name: command.name, by: command.by });
-    context.log(`Registered ${added.name}. Give it these settings; the key is shown only now:`);
+    const wrapWith = (target: KeyServiceTarget | undefined) =>
+      target ? { wrapWith: { ...target, ...(context.keyServices ? { resolve: context.keyServices } : {}) } } : {};
+    if (command.action === "secrets") {
+      const given = command.backendKey === "-" ? await (context.stdin ?? readStdin)() : command.backendKey;
+      const settings = await backendSettings(db, keys, {
+        name: command.name,
+        ...(given ? { backendKey: given } : {}),
+        ...wrapWith(command.keyService),
+        ...(context.keyServices ? { resolve: context.keyServices } : {}),
+      });
+      context.log(
+        `Settings for ${command.name}${command.keyService ? `, wrapped by ${command.keyService.provider}` : ""}:`,
+      );
+      context.log("");
+      for (const line of settings.environment) context.log(line);
+      if (!given) {
+        context.log("");
+        context.log(
+          "Its CORE_PLATFORM_BACKEND_KEY stays as it is. To wrap or rewrap it too, pass it with --backend-key -.",
+        );
+      }
+      return EXIT_CODES.ok;
+    }
+    const added = await addBackend(db, keys, { name: command.name, by: command.by, ...wrapWith(command.keyService) });
+    context.log(
+      `Registered ${added.name}. Give it these settings${command.keyService ? `, wrapped by ${command.keyService.provider}` : ""}; the key is shown only now:`,
+    );
     context.log("");
     for (const line of added.environment) context.log(line);
     context.log("");
@@ -358,7 +417,7 @@ async function backend(
     context.log("(docs/database.md, section 4).");
     return EXIT_CODES.ok;
   } catch (error) {
-    if (error instanceof BackendIdentityError) {
+    if (error instanceof BackendIdentityError || error instanceof KeyUnavailableError) {
       context.error(error.message);
       return EXIT_CODES.refused;
     }
@@ -499,4 +558,11 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
 function keySource(runtime: TrustRuntime): string {
   if (runtime.provider.id !== "environment") return `custom (${runtime.provider.id})`;
   return runtime.provider.source?.() ?? "environment";
+}
+
+/** Standard input, for `--backend-key -`. */
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString("utf8").trim();
 }

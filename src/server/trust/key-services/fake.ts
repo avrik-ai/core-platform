@@ -13,8 +13,16 @@ export type FakeKeyService = KeyService & {
   failNext(count: number, transient: boolean): void;
 };
 
-/** A fake whose key comes from `seed`, so two fakes with the same seed and id read each other's values. */
-export function fakeKeyService(id: string, seed = "core-platform test key service"): FakeKeyService {
+/**
+ * A fake whose key is SHA-256 of `seed`, so two fakes with the same seed and id read each other's values. Its
+ * ciphertext is the 12-byte nonce, the AES-256-GCM output and the 16-byte tag, with `<keyRef>\n<binding>` as associated
+ * data; the Go and Python tests implement the same, for the shared fixtures. `nonce` fixes the nonces, for fixtures.
+ */
+export function fakeKeyService(
+  id: string,
+  seed = "core-platform test key service",
+  options: { nonce?: () => Buffer } = {},
+): FakeKeyService {
   const key = createHash("sha256").update(seed).digest();
   let failures: { count: number; transient: boolean } = { count: 0, transient: false };
   const calls = { encrypt: 0, decrypt: 0 };
@@ -36,7 +44,7 @@ export function fakeKeyService(id: string, seed = "core-platform test key servic
     async encrypt(keyRef, plaintext, binding) {
       calls.encrypt++;
       maybeFail();
-      const iv = randomBytes(12);
+      const iv = options.nonce?.() ?? randomBytes(12);
       const cipher = createCipheriv("aes-256-gcm", key, iv);
       cipher.setAAD(Buffer.from(`${keyRef}\n${binding}`));
       const body = Buffer.concat([cipher.update(plaintext), cipher.final()]);

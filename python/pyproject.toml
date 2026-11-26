@@ -25,6 +25,10 @@ dependencies = [
 fastapi = ["fastapi>=0.115,<1"]
 grpc = ["grpcio>=1.70,<2"]
 otel = ["opentelemetry-api>=1.30,<2"]
+# Key services that hold a backend's secrets wrapped (docs/python.md). Vault Transit needs none.
+aws = ["boto3>=1.35,<2"]
+gcp = ["google-cloud-kms>=3,<4"]
+azure = ["azure-keyvault-keys>=4.9,<5", "azure-identity>=1.19,<2"]
 
 [project.urls]
 Homepage = "https://github.com/avrik-ai/core-platform"
@@ -43,6 +47,8 @@ dev = [
   "grpcio>=1.70,<2",
   "grpcio-tools>=1.70,<2",
   "uvicorn>=0.30",
+  # For the AWS KMS round trip against a local KMS server (tests/db/trust/key-services.test.ts).
+  "boto3>=1.35,<2",
 ]
 
 [build-system]

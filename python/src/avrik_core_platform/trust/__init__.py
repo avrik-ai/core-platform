@@ -14,6 +14,7 @@ import json
 import os
 import re
 import struct
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -21,11 +22,15 @@ from cryptography.exceptions import InvalidSignature, InvalidTag
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from avrik_core_platform.keyservice import KeyService
+from avrik_core_platform.trust._wrapped import KeyUnavailableError, Unwrapper, is_wrapped, parse_wrapped
+
 __all__ = [
     "CLOCK_SKEW",
     "FIRST_PREVIOUS",
     "Batch",
     "BundleRow",
+    "KeyUnavailableError",
     "KeysRow",
     "Manifest",
     "ManifestRow",
@@ -91,14 +96,17 @@ class Secrets:
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
-def env_secrets() -> Secrets:
+def env_secrets(services: list[KeyService] | None = None) -> Secrets:
     """Reads CORE_PLATFORM_BACKEND_ID, CORE_PLATFORM_BACKEND_KEY, CORE_PLATFORM_BUNDLE_KEY and
-    CORE_PLATFORM_ROOT_PUBLIC_KEY. The last two may list several versions, separated by commas."""
+    CORE_PLATFORM_ROOT_PUBLIC_KEY. The last two may list several versions, separated by commas. Values wrapped by a
+    key service are unwrapped once, with the key service each one names (``services``, or loaded from the
+    environment); a failure is a KeyUnavailableError."""
     return parse_secrets(
         os.environ.get("CORE_PLATFORM_BACKEND_ID", ""),
         os.environ.get("CORE_PLATFORM_BACKEND_KEY", ""),
         os.environ.get("CORE_PLATFORM_BUNDLE_KEY", ""),
         os.environ.get("CORE_PLATFORM_ROOT_PUBLIC_KEY", ""),
+        services=services,
     )
 
 
@@ -123,21 +131,56 @@ def _versioned(text: str, prefix: str, name: str, size: int) -> dict[int, bytes]
     return out
 
 
-def parse_secrets(backend_id: str, backend_key: str, bundle_keys: str, root_keys: str) -> Secrets:
-    """Checks and decodes a backend's settings."""
+def _wrapped_bundle_keys(text: str, backend_id: str, unwrapper: Unwrapper) -> dict[int, bytes]:
+    items = [part.strip() for part in text.split(",") if part.strip()]
+    if not all(is_wrapped(item) for item in items):
+        raise KeyUnavailableError("CORE_PLATFORM_BUNDLE_KEY mixes wrapped and plain keys")
+    out: dict[int, bytes] = {}
+    for index, item in enumerate(items, start=1):
+        label = f"Bundle key {index} in CORE_PLATFORM_BUNDLE_KEY"
+        value = parse_wrapped(item, label)
+        if value.version < 1:
+            raise KeyUnavailableError(f"{label} has version 0")
+        if value.version in out:
+            raise KeyUnavailableError(f"CORE_PLATFORM_BUNDLE_KEY has two keys with version {value.version}")
+        out[value.version] = unwrapper.unwrap(value, f"backend:{backend_id}:bundle:{value.version}", label)
+    return out
+
+
+def parse_secrets(
+    backend_id: str,
+    backend_key: str,
+    bundle_keys: str,
+    root_keys: str,
+    *,
+    services: list[KeyService] | None = None,
+    env: Mapping[str, str] | None = None,
+    unwrapper: Unwrapper | None = None,
+) -> Secrets:
+    """Checks and decodes a backend's settings, unwrapping wrapped values once."""
     if not _UUID.match(backend_id):
         raise ValueError("CORE_PLATFORM_BACKEND_ID must be the id `core-platform trust backend add` printed")
     key = backend_key.strip()
-    try:
-        if not key.startswith("cbs1."):
-            raise ValueError
-        seed = _b64decode(key[5:])
-        if len(seed) != 32:
-            raise ValueError
-    except ValueError:
-        raise ValueError(
-            "CORE_PLATFORM_BACKEND_KEY must be the cbs1.… key `core-platform trust backend add` printed"
-        ) from None
+    wrapped_bundles = "cpw1." in bundle_keys
+    if unwrapper is None and (is_wrapped(key) or wrapped_bundles):
+        unwrapper = Unwrapper(services, os.environ if env is None else env)
+    if is_wrapped(key):
+        value = parse_wrapped(key, "CORE_PLATFORM_BACKEND_KEY")
+        if value.version != 0:
+            raise KeyUnavailableError("CORE_PLATFORM_BACKEND_KEY must be a signing key's wrapped value, version 0")
+        assert unwrapper is not None
+        seed = unwrapper.unwrap(value, f"backend:{backend_id}:signing", "CORE_PLATFORM_BACKEND_KEY")
+    else:
+        try:
+            if not key.startswith("cbs1."):
+                raise ValueError
+            seed = _b64decode(key[5:])
+            if len(seed) != 32:
+                raise ValueError
+        except ValueError:
+            raise ValueError(
+                "CORE_PLATFORM_BACKEND_KEY must be the cbs1.… key `core-platform trust backend add` printed"
+            ) from None
     roots = {
         version: Ed25519PublicKey.from_public_bytes(raw)
         for version, raw in _versioned(root_keys, "cpp1", "CORE_PLATFORM_ROOT_PUBLIC_KEY", 32).items()
@@ -145,7 +188,11 @@ def parse_secrets(backend_id: str, backend_key: str, bundle_keys: str, root_keys
     return Secrets(
         backend_id=backend_id,
         signing_key=Ed25519PrivateKey.from_private_bytes(seed),
-        bundle_keys=_versioned(bundle_keys, "cbk1", "CORE_PLATFORM_BUNDLE_KEY", 32),
+        bundle_keys=(
+            _wrapped_bundle_keys(bundle_keys, backend_id, unwrapper)
+            if wrapped_bundles and unwrapper is not None
+            else _versioned(bundle_keys, "cbk1", "CORE_PLATFORM_BUNDLE_KEY", 32)
+        ),
         root_keys=roots,
     )
 

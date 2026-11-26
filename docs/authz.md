@@ -403,9 +403,41 @@ only the published tables and add to the inbox.
   one's last report.
 - **Rotating the installation key** ([security.md](security.md)): give backends the new bundle key and root public
   value alongside the old ones (both settings take several values, separated by commas) before running
-  `core-platform trust rotate`.
+  `core-platform trust rotate`. `core-platform trust backend secrets notes-api` prints them again.
 - **Changes reach backends** within about 20 seconds: the console publishes every 5 seconds, and backends read the
   manifest every 15.
+
+#### Wrapped secrets
+
+A backend's secrets can be held wrapped by a cloud key service, the way the installation key can
+([security.md](security.md), "Keys in a cloud key service"). Register it with the key service and key:
+
+```bash
+core-platform trust backend add notes-api --by "Ada Lovelace" --key-service aws-kms --key alias/notes-api
+```
+
+`CORE_PLATFORM_BACKEND_KEY` and `CORE_PLATFORM_BUNDLE_KEY` are then printed only wrapped, as `cpw1.…` values. The
+backend unwraps them once at startup, straight from the key service, never through the console. It retries for 30
+seconds if the key service can't be reached, then refuses to start. The root public values stay plain, since they
+aren't secret. The backend never holds the installation key; it can unwrap only its own secrets.
+
+- **Bound to the backend.** Each value is bound to this backend's id and to what it holds, its signing key or a
+  version's bundle key. Another backend can't use it, and neither can the console.
+- **A separate key, or limited access to one.** Backends can use their own key in the key service, apart from the
+  installation key's. Or they can share it, with access limited to their own values:
+  - **AWS KMS:** grant `kms:Decrypt` with the condition `StringLike` on `kms:EncryptionContext:core-platform` of
+    `backend:<its id>:*`.
+  - **Vault:** give each backend a policy on its own Transit key.
+  - **Google Cloud KMS and Azure Key Vault:** their access rules can't test what a value is bound to, so give
+    backends a separate key.
+- **Moving.** `core-platform trust backend secrets notes-api --key-service … --key …` prints a backend's bundle keys
+  wrapped for another key service or key, or plain without `--key-service`. Its signing key isn't stored, so pass the
+  current one to rewrap it too: `--backend-key -` reads it from standard input, plain or wrapped.
+
+| Language | How it unwraps |
+| --- | --- |
+| Go | `trust.EnvSecretsWith(ctx, service)` with one of the modules `github.com/avrik-ai/core-platform/go/keyservice/awskms`, `…/gcpkms` or `…/azurekv`, from `awskms.New(ctx)`, `gcpkms.New(ctx)` or `azurekv.New()`. Vault Transit is built in and needs none, only `VAULT_ADDR` and a way to sign in. Each module has its own `go.mod`, so the cloud SDK stays out of the main module |
+| Python | `trust.env_secrets()`, which loads the key service each value names. Install the extra: `avrik-core-platform[aws]`, `[gcp]` or `[azure]`; Vault Transit needs none |
 
 The HTTP path from before, a backend credential (`acb_…`) from `core-platform authz backend-key create` with
 `BaseURL` and `Credential`, still works, and will be removed.

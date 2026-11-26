@@ -7,13 +7,23 @@ import "server-only";
 
 import { and, eq, isNull, sql } from "drizzle-orm";
 
+import { newId } from "../../db/ids";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
 import { backendIdentities } from "../../db/schema/trust";
+import type { KeyServiceResolver } from "./key-services";
 import { publishingKeys, rootPublicValue } from "./keys";
 import type { KeyCache } from "./seal";
 import { verifiedRows } from "./verify";
-import { ed25519Private, formatBackendKey, formatBackendPublic, formatBundleKey, rawPublic } from "./wire";
+import {
+  ed25519Private,
+  formatBackendKey,
+  formatBackendPublic,
+  formatBundleKey,
+  parseBackendKey,
+  rawPublic,
+} from "./wire";
+import { bindings, isWrapped, parseWrapped, unwrapAll, wrapSecret } from "./wrapped";
 import { randomBytes } from "node:crypto";
 
 export const BACKEND_ADDED = "platform:trust:backend-added";
@@ -32,11 +42,52 @@ export function backendSecrets(keys: KeyCache): { bundleKeys: string; rootPublic
   };
 }
 
-/** Registers a backend, and returns the environment lines it needs, which are shown once. */
+/** A key service to wrap a backend's secrets with, so they're deployed only wrapped. */
+export type WrapWith = { provider: string; keyRef: string; resolve?: KeyServiceResolver };
+
+/** A backend's settings: its id, its signing key when known, its bundle keys and the root public values. */
+async function backendEnvironment(
+  id: string,
+  seed: Uint8Array | null,
+  keys: KeyCache,
+  wrapWith: WrapWith | undefined,
+): Promise<string[]> {
+  const versions = [...keys.keyring].sort((a, b) => b.version - a.version);
+  const wrap = (version: number, binding: string, secret: Uint8Array) =>
+    wrapSecret(
+      { provider: wrapWith?.provider as string, keyRef: wrapWith?.keyRef as string, version, binding, secret },
+      wrapWith?.resolve,
+    );
+  const bundle: string[] = [];
+  for (const key of versions) {
+    const secret = keys.purpose("bundle-read", key.version) as Buffer;
+    bundle.push(
+      wrapWith
+        ? await wrap(key.version, bindings.backendBundle(id, key.version), secret)
+        : formatBundleKey(key.version, secret),
+    );
+  }
+  const lines = [`CORE_PLATFORM_BACKEND_ID=${id}`];
+  if (seed) {
+    lines.push(
+      `CORE_PLATFORM_BACKEND_KEY=${wrapWith ? await wrap(0, bindings.backendSigning(id), seed) : formatBackendKey(seed)}`,
+    );
+  }
+  lines.push(
+    `CORE_PLATFORM_BUNDLE_KEY=${bundle.join(",")}`,
+    `CORE_PLATFORM_ROOT_PUBLIC_KEY=${versions.map((key) => rootPublicValue(key)).join(",")}`,
+  );
+  return lines;
+}
+
+/**
+ * Registers a backend, and returns the environment lines it needs, which are shown once. With `wrapWith`, its signing
+ * key and bundle keys are printed only wrapped by that key service, each bound to this backend.
+ */
 export async function addBackend(
   db: CorePlatformDatabase,
   keys: KeyCache,
-  input: { name: string; by: string },
+  input: { name: string; by: string; wrapWith?: WrapWith },
 ): Promise<{ id: string; name: string; environment: string[] }> {
   const name = input.name.trim();
   if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,99}$/.test(name)) {
@@ -51,10 +102,15 @@ export async function addBackend(
   if (taken) throw new BackendIdentityError(`A backend named "${name}" already exists. Revoke it first.`);
   const seed = randomBytes(32);
   const publicKey = formatBackendPublic(rawPublic(ed25519Private(seed)));
-  const id = await db.transaction(async (tx) => {
+  // The publishing key is derived here only to fail early when the key can't publish.
+  publishingKeys(keys.current);
+  // The settings first, wrapped when asked: a key service that refuses leaves nothing registered.
+  const id = newId();
+  const environment = await backendEnvironment(id, seed, keys, input.wrapWith);
+  await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(backendIdentities)
-      .values({ name, publicKey })
+      .values({ id, name, publicKey })
       .returning({ id: backendIdentities.id });
     await tx.insert(auditLog).values({
       kind: "admin_change",
@@ -66,21 +122,51 @@ export async function addBackend(
       source: "cli",
       details: { name },
     });
-    return row?.id as string;
   });
-  // The publishing key is derived here only to fail early when the key can't publish.
-  publishingKeys(keys.current);
-  const secrets = backendSecrets(keys);
-  return {
-    id,
-    name,
-    environment: [
-      `CORE_PLATFORM_BACKEND_ID=${id}`,
-      `CORE_PLATFORM_BACKEND_KEY=${formatBackendKey(seed)}`,
-      `CORE_PLATFORM_BUNDLE_KEY=${secrets.bundleKeys}`,
-      `CORE_PLATFORM_ROOT_PUBLIC_KEY=${secrets.rootPublic}`,
-    ],
-  };
+  return { id, name, environment };
+}
+
+/**
+ * A registered backend's settings again, after a rotation or to move them to or from a key service. The bundle keys
+ * and root public values come from the installation key. Its signing key isn't stored, so it's included only when
+ * `backendKey` is given (plain or wrapped), after checking it's this backend's.
+ */
+export async function backendSettings(
+  db: CorePlatformDatabase,
+  keys: KeyCache,
+  input: { name: string; backendKey?: string; wrapWith?: WrapWith; resolve?: KeyServiceResolver },
+): Promise<{ id: string; environment: string[] }> {
+  const rows = await db
+    .select()
+    .from(backendIdentities)
+    .where(
+      and(sql`lower(${backendIdentities.name}) = lower(${input.name.trim()})`, isNull(backendIdentities.revokedAt)),
+    );
+  const [row] = await verifiedRows(db, backendIdentities, rows);
+  if (!row)
+    throw new BackendIdentityError(
+      `No active backend named "${input.name}" verifies. List them with \`core-platform trust backend list\`.`,
+    );
+  let seed: Uint8Array | null = null;
+  const given = input.backendKey?.trim();
+  if (given) {
+    if (isWrapped(given)) {
+      const value = parseWrapped(given, "The backend key");
+      const [unwrapped] = await unwrapAll(
+        [{ value, binding: bindings.backendSigning(row.id), label: "The backend key" }],
+        input.resolve ? { resolve: input.resolve } : {},
+      );
+      seed = unwrapped as Uint8Array;
+    } else {
+      if (!parseBackendKey(given))
+        throw new BackendIdentityError("The backend key isn't a cbs1.… key or a wrapped one.");
+      seed = new Uint8Array(Buffer.from(given.slice("cbs1.".length), "base64url"));
+    }
+    if (formatBackendPublic(rawPublic(ed25519Private(Buffer.from(seed)))) !== row.publicKey) {
+      throw new BackendIdentityError(`That backend key isn't ${row.name}'s.`);
+    }
+  }
+  return { id: row.id, environment: await backendEnvironment(row.id, seed, keys, input.wrapWith) };
 }
 
 export type BackendSummary = {

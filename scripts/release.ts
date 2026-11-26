@@ -8,13 +8,13 @@
  * 1. `pnpm ci:local` (not in a rehearsal, and not when resuming).
  * 2. `changeset version`, the starter's pins (examples/product), python/pyproject.toml's version
  *    (scripts/sync-python-version.ts), the API description (`pnpm api:generate`), the commit `chore: release vX.Y.Z`
- *    with your git identity, and the tags `vX.Y.Z` and `go/vX.Y.Z`.
+ *    with your git identity, and the tags `vX.Y.Z`, `go/vX.Y.Z` and one per Go key-service module.
  * 3. Build every artifact before publishing any: the npm tarball, the Python sdist and wheel, and the image. A failure
  *    stops here, with nothing published.
  * 4. The npm package's very first version, with npm's two-factor approval: npm only lets a trusted publisher be added
  *    to a package that exists. Later versions are the release workflow's.
  * 5. The image for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `X.Y` and `latest`. `X.Y.Z` is never overwritten.
- * 6. `git push` of `main` and both tags. Pushing the go/ tag releases the Go module.
+ * 6. `git push` of `main` and the tags. Pushing the go/ tags releases the Go modules.
  * 7. The release workflow (.github/workflows/release.yml), which the `vX.Y.Z` tag starts, publishes npm and PyPI with
  *    Trusted Publishing, so no token is stored anywhere, mirrors the package to GitHub Packages for projects that also
  *    install the enterprise edition, and creates the GitHub release. This command follows its run, then checks each
@@ -39,6 +39,7 @@
  */
 
 import { licenseKeysProblem, pythonKeysProblem } from "./check-license-keys.ts";
+import { goTags } from "./go-modules.ts";
 import { pythonVersion } from "./sync-python-version.ts";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -265,7 +266,7 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
   const image = `${options.imageRepository}:${version}`;
   const done: Record<Step, boolean> = {
     ci: options.rehearsal || resume,
-    version: resume && probes.tagCommit(tag) === head && probes.tagCommit(goTag) === head,
+    version: resume && [tag, ...goTags(version)].every((name) => probes.tagCommit(name) === head),
     build: false,
     npm: false,
     mirror: false,
@@ -321,7 +322,7 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
   }
   done.push = options.rehearsal
     ? probes.goproxyHas(version)
-    : probes.remoteTag(tag) && probes.remoteTag(goTag) && originMain === head;
+    : [tag, ...goTags(version)].every((name) => probes.remoteTag(name)) && originMain === head;
   done.github = options.rehearsal ? probes.assetsWritten(version) : probes.githubRelease(tag);
   if (!options.rehearsal) {
     const run = probes.workflowRun(tag);
@@ -346,9 +347,12 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
       refusals.push(`${PYTHON_PACKAGE} ${version} is already on ${pythonIndexName(options)}.`);
     }
     if (done.image && !skipped.includes("image")) refusals.push(`The image ${image} already exists.`);
-    const goTagged =
-      probes.tagCommit(goTag) !== null || (options.rehearsal ? probes.goproxyHas(version) : probes.remoteTag(goTag));
-    if (goTagged) refusals.push(`The Go module tag ${goTag} already exists.`);
+    if (options.rehearsal && probes.goproxyHas(version)) refusals.push(`The Go module tag ${goTag} already exists.`);
+    for (const name of goTags(version)) {
+      if (probes.tagCommit(name) !== null || (!options.rehearsal && probes.remoteTag(name))) {
+        refusals.push(`The Go module tag ${name} already exists.`);
+      }
+    }
     if (probes.tagCommit(tag) !== null) refusals.push(`The tag ${tag} already exists.`);
   } else if (STEPS.every((step) => done[step])) {
     refusals.push(
@@ -763,7 +767,7 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
       run("git", ["commit", "--quiet", "--message", releaseSubject(version)], root);
     }
     const head = probes.head();
-    for (const tag of [`v${version}`, `go/v${version}`]) {
+    for (const tag of [`v${version}`, ...goTags(version)]) {
       const at = probes.tagCommit(tag);
       if (at === head) continue;
       if (at) throw new StepFailed(`The tag ${tag} already points at ${at.slice(0, 12)}, not the release commit.`);
@@ -853,7 +857,14 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
     // Pushing the go/ tag is the Go module's release.
     run(
       "git",
-      ["push", "--atomic", "origin", "HEAD:refs/heads/main", `refs/tags/v${version}`, `refs/tags/go/v${version}`],
+      [
+        "push",
+        "--atomic",
+        "origin",
+        "HEAD:refs/heads/main",
+        `refs/tags/v${version}`,
+        ...goTags(version).map((tag) => `refs/tags/${tag}`),
+      ],
       root,
     );
   },
