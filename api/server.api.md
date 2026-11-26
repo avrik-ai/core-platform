@@ -1033,6 +1033,7 @@ export function effectivePermissions(access: Access, input: {
 export function environmentKeys(env?: Record<string, string | undefined>, options?: {
     resolve?: KeyServiceResolver;
     retryWindowMs?: number;
+    allowDevelopment?: boolean;
 }): KeyProvider;
 
 // Warning: (ae-forgotten-export) The symbol "ERROR_STATUS" needs to be exported by the entry point index.d.ts

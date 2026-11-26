@@ -3,13 +3,13 @@
  *
  * A wrapped value is `cpw1.<provider>.<version>.<keyRef>.<ciphertext>`, with the key reference and the ciphertext in
  * base64url. It goes in the setting the plain value used: `CORE_PLATFORM_MASTER_KEY` (or its file) for the
- * installation key, one per version, and a backend's `CORE_PLATFORM_BACKEND_KEY` and `CORE_PLATFORM_BUNDLE_KEY`.
+ * installation key, one per version.
  *
  * Each value is bound to what it holds. The reader works out the binding from where it found the value
- * (`installation:<version>`, `backend:<id>:signing`, `backend:<id>:bundle:<version>`), passes it to the key service as
- * associated data where the service has it, and checks it again inside the plaintext, which is the framed message
- * `core-platform/wrapped/v1`, binding, secret. So a value made for one purpose can't be presented as another, even
- * with a key service that has no associated data.
+ * (`installation:<version>`, and for backends' secrets `backend:<id>:signing` and `backend:<id>:bundle:<version>`),
+ * passes it to the key service as associated data where the service has it, and checks it again itself inside the
+ * plaintext, which is the framed message `core-platform/wrapped/v1`, binding, secret. So a value made for one purpose
+ * can't be presented as another, even with a key service that has no associated data.
  */
 import "server-only";
 
@@ -99,9 +99,9 @@ export async function wrapSecret(
   input: { provider: string; keyRef: string; version: number; binding: string; secret: Uint8Array },
   resolve: KeyServiceResolver = loadKeyService,
 ): Promise<string> {
-  const service = await resolve(input.provider);
   let result: { keyRef: string; ciphertext: Uint8Array };
   try {
+    const service = await resolve(input.provider);
     result = await service.encrypt(input.keyRef, framePlaintext(input.binding, input.secret), input.binding);
   } catch (error) {
     throw keyServiceFailure(error, `${input.provider} key ${input.keyRef}`);
@@ -146,7 +146,11 @@ export async function unwrapAll(requests: UnwrapRequest[], options: UnwrapOption
     const started = now();
     for (let attempt = 0; ; attempt++) {
       try {
-        const plaintext = await service.decrypt(request.value.keyRef, request.value.ciphertext, request.binding);
+        // Each attempt gets what's left of the window, so a call that hangs doesn't hold the start for longer.
+        const plaintext = await withinWindow(
+          service.decrypt(request.value.keyRef, request.value.ciphertext, request.binding),
+          Math.max(windowMs - (now() - started), 1000),
+        );
         results.push(readPlaintext(plaintext, request.binding, request.label));
         break;
       } catch (error) {
@@ -161,6 +165,22 @@ export async function unwrapAll(requests: UnwrapRequest[], options: UnwrapOption
     }
   }
   return results;
+}
+
+/** A call's result, or a transient failure once `ms` have passed without one. */
+async function withinWindow<T>(call: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new KeyServiceError(`no answer within ${Math.round(ms / 1000)} seconds`, true)),
+      ms,
+    );
+  });
+  try {
+    return await Promise.race([call, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function keyServiceFailure(error: unknown, where: string, label?: string, seconds?: number): KeyUnavailableError {

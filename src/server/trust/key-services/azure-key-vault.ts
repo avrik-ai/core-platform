@@ -2,7 +2,9 @@
  * Azure Key Vault: `wrapKey` and `unwrapKey` with an RSA key and RSA-OAEP-256, the key named by its URL
  * (`https://<vault>.vault.azure.net/keys/<name>[/<version>]`). Wrapping records the versioned URL, so unwrapping
  * uses the key version that wrapped it. RSA-OAEP has no associated data, so the binding is checked only inside the
- * framed plaintext. Credentials come from DefaultAzureCredential.
+ * framed plaintext. And anyone with the key's public half can wrap a value, so it binds a value to its use but doesn't
+ * prove who made it; that's no weaker than a plain key in the same setting. Credentials come from
+ * DefaultAzureCredential.
  */
 import "server-only";
 
@@ -17,7 +19,8 @@ export type AzureCryptographyClient = {
 type KeysSdk = { CryptographyClient: new (keyId: string, credential: unknown) => AzureCryptographyClient };
 type IdentitySdk = { DefaultAzureCredential: new () => unknown };
 
-const PERMANENT_NAMES = new Set(["CredentialUnavailableError", "AuthenticationRequiredError"]);
+// A credential that isn't available yet, such as a managed identity endpoint still starting, is retried.
+const PERMANENT_NAMES = new Set(["AuthenticationRequiredError"]);
 
 function failure(error: unknown): KeyServiceError {
   const rest = error as { name?: string; statusCode?: number; message?: string };

@@ -148,7 +148,12 @@ export async function readKeyring(
  */
 export function environmentKeys(
   env: Record<string, string | undefined> = process.env,
-  options: { resolve?: KeyServiceResolver; retryWindowMs?: number } = {},
+  options: {
+    resolve?: KeyServiceResolver;
+    retryWindowMs?: number;
+    /** False for commands that must act on the real key, never one made up for development. */
+    allowDevelopment?: boolean;
+  } = {},
 ): KeyProvider {
   let source: string | undefined;
   const read = async (text: string, name: string, plain: string) => {
@@ -175,7 +180,7 @@ export function environmentKeys(
         }
         return read(text, file, `file ${file}`);
       }
-      if (env.NODE_ENV === "production") {
+      if (env.NODE_ENV === "production" || options.allowDevelopment === false) {
         throw new KeyUnavailableError(
           "No installation key. Set CORE_PLATFORM_MASTER_KEY or CORE_PLATFORM_MASTER_KEY_FILE; create a key with `core-platform trust init`.",
         );

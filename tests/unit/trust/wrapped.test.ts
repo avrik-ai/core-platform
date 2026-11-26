@@ -116,6 +116,51 @@ describe("wrapped values", () => {
   });
 });
 
+describe("the binding inside the plaintext", () => {
+  it("refuses a value moved to another use, even with a key service that has no associated data", async () => {
+    // Like Azure's RSA wrapping: the service decrypts whatever it's given, so only core-platform's own check is left.
+    const plainService = {
+      id: "azure-key-vault",
+      encrypt: async (keyRef: string, plaintext: Uint8Array) => ({ keyRef, ciphertext: plaintext }),
+      decrypt: async (_keyRef: string, ciphertext: Uint8Array) => ciphertext,
+    };
+    const resolve = async () => plainService;
+    const wrapped = await wrapSecret(
+      {
+        provider: "azure-key-vault",
+        keyRef: "https://v/keys/k/1",
+        version: 1,
+        binding: bindings.installation(1),
+        secret,
+      },
+      resolve,
+    );
+    const moved = formatWrapped({ ...parseWrapped(wrapped, "x"), version: 2 });
+    await expect(environmentKeys({ CORE_PLATFORM_MASTER_KEY: moved }, { resolve }).load()).rejects.toThrow(
+      /was wrapped for installation:1, not installation:2/,
+    );
+    await expect(environmentKeys({ CORE_PLATFORM_MASTER_KEY: wrapped }, { resolve }).load()).resolves.toHaveLength(1);
+  });
+
+  it("bounds each call by what's left of the window, so a call that never answers can't hold the start", async () => {
+    const never = () =>
+      new Promise<never>(() => {
+        // Never settles, like a call to an endpoint that drops every packet.
+      });
+    const hanging = { id: "aws-kms", encrypt: never, decrypt: never };
+    const { resolve } = setup();
+    const value = parseWrapped(await wrapInstallation(resolve), "test");
+    const started = Date.now();
+    await expect(
+      unwrapAll([{ value, binding: bindings.installation(1), label: "Key 1" }], {
+        resolve: async () => hanging as never,
+        retryWindowMs: 1200,
+      }),
+    ).rejects.toThrow(/no answer within/);
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+});
+
 describe("the environment's key provider with wrapped keys", () => {
   it("unwraps every version, and reports the key service as the source", async () => {
     const { resolve } = setup();
@@ -149,6 +194,10 @@ describe("the environment's key provider with wrapped keys", () => {
     await expect(environmentKeys({ CORE_PLATFORM_MASTER_KEY: relabelled }, { resolve }).load()).rejects.toThrow(
       KeyUnavailableError,
     );
+  });
+
+  it("never makes up a development key where it mustn't", async () => {
+    await expect(environmentKeys({}, { allowDevelopment: false }).load()).rejects.toThrow(/No installation key/);
   });
 
   it("keeps reporting plain keys by their setting", async () => {

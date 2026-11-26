@@ -107,7 +107,8 @@ Each process that holds the key needs permission to decrypt with the key service
 and `update` on `<mount>/encrypt/<name>` and `<mount>/decrypt/<name>` in Vault.
 
 The SDK for the key service you choose is an optional dependency of `@avrik-ai/core-platform`, installed only when you
-choose it. Vault Transit needs none.
+choose it. Vault Transit needs none. The published console image includes none of them, so it supports Vault Transit
+as it is. For another key service, build an image with its SDK installed.
 
 | Key service | Install |
 | --- | --- |
@@ -133,12 +134,15 @@ service and key, so nothing else needs setting. Nothing in the database changes:
 leave a key service, the recovery copy is the plain key; to move to another, run `trust wrap` again with the new one.
 
 - **Unwrapped once.** The console, the CLI and the seeds unwrap the key at startup and keep it in memory, so no
-  request calls the key service. If the key service can't be reached at startup, they try for 30 seconds and then
-  refuse to start, naming the key service and the key. One already running is unaffected.
+  request calls the key service. If the key service can't be reached at startup, they try for about 30 seconds, each
+  call bounded by what's left, then refuse to start, naming the key service and the key. One already running is
+  unaffected.
 - **Bound to what it holds.** A wrapped value can only be unwrapped as the installation key of its own version. In
   AWS, the encryption context `core-platform` carries this binding. In Google Cloud and Vault, it's the associated
-  data. Every key service also finds the binding inside what it decrypts. A value moved to another setting or version
-  refuses to start.
+  data. With every key service, core-platform also checks the binding inside what it decrypts. A value moved to
+  another setting or version refuses to start. Azure's RSA wrapping has no associated data, and anyone with the
+  key's public half can wrap a value. That binds a value to its use but doesn't prove who made it, which is no
+  weaker than a plain key in the same setting.
 - **Refusals are final.** A key the service refuses, revoked access, a wrapped key mixed with plain ones, or an SDK
   that isn't installed stop the start with one message saying what to change. There's no fallback to another key.
 - **The recovery copy still matters.** `trust init` shows the plain key once. Keep it apart from the database and the

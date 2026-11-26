@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { KeyServiceError } from "../../../src/server/trust/key-services/common.ts";
 import { fakeKeyService } from "../../../src/server/trust/key-services/fake.ts";
 import { environmentKeys, formatKey, parseKeyring } from "../../../src/server/trust/keys.ts";
 import { createTrustRuntime } from "../../../src/server/trust/runtime.ts";
@@ -83,6 +84,29 @@ describe("core-platform trust", () => {
       { resolve: async () => service },
     ).load();
     expect(formatKey(keyring[0] as never)).toBe(recovery?.trim());
+  });
+
+  it("refuses, in one line, when the key service can't be used or there's no key to wrap", async () => {
+    const broken = {
+      ...capture(),
+      keyServices: async () => Promise.reject(new KeyServiceError("VAULT_ADDR isn't set", false)),
+    };
+    const target = { provider: "vault-transit", keyRef: "transit/k" };
+    expect(await runTrustCommand({ command: "init", keyService: target }, broken)).toBe(6);
+    expect(broken.errors.join("\n")).toMatch(/vault-transit key transit\/k can't be used: VAULT_ADDR isn't set/);
+    expect(broken.lines.join("\n")).not.toMatch(/cpk1\./);
+
+    const previous = { key: process.env.CORE_PLATFORM_MASTER_KEY, file: process.env.CORE_PLATFORM_MASTER_KEY_FILE };
+    delete process.env.CORE_PLATFORM_MASTER_KEY;
+    delete process.env.CORE_PLATFORM_MASTER_KEY_FILE;
+    try {
+      const nothing = { ...capture(), keyServices: async () => fakeKeyService("vault-transit") };
+      expect(await runTrustCommand({ command: "wrap", keyService: target }, nothing)).toBe(6);
+      expect(nothing.errors.join("\n")).toMatch(/No installation key/);
+    } finally {
+      if (previous.key !== undefined) process.env.CORE_PLATFORM_MASTER_KEY = previous.key;
+      if (previous.file !== undefined) process.env.CORE_PLATFORM_MASTER_KEY_FILE = previous.file;
+    }
   });
 
   it("reports the installation's protection, and refuses a key that isn't its own", async () => {

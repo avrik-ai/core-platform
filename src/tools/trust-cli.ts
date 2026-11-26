@@ -19,6 +19,7 @@ import type { KeyServiceResolver } from "../server/trust/key-services";
 import { KEY_SERVICE_IDS } from "../server/trust/key-services";
 import {
   checkValue,
+  environmentKeys,
   formatKey,
   generateInstallationKey,
   type InstallationKey,
@@ -368,7 +369,10 @@ async function backend(
 export async function runTrustCommand(command: TrustCommand, context: TrustCliContext): Promise<number> {
   try {
     if (command.command === "init") return await init(command, context);
-    if (command.command === "wrap") return await wrap(command, context.runtime ?? createTrustRuntime(), context);
+    // Wrapping acts on the installation's real key: it never makes up a development key to wrap.
+    const configured = () =>
+      context.runtime ?? createTrustRuntime({ keys: environmentKeys(process.env, { allowDevelopment: false }) });
+    if (command.command === "wrap") return await wrap(command, configured(), context);
   } catch (error) {
     if (error instanceof KeyUnavailableError) {
       context.error(error.message);

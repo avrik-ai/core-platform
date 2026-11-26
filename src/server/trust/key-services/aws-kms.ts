@@ -23,7 +23,10 @@ export type AwsKmsClient = {
 };
 
 type Sdk = {
-  KMSClient: new (config: { region?: string }) => { send(command: unknown): Promise<unknown> };
+  KMSClient: new (config: {
+    region?: string;
+    requestHandler?: { connectionTimeout: number; requestTimeout: number };
+  }) => { send(command: unknown): Promise<unknown> };
   EncryptCommand: new (input: unknown) => unknown;
   DecryptCommand: new (input: unknown) => unknown;
 };
@@ -38,7 +41,6 @@ const PERMANENT = new Set([
   "NotFoundException",
   "UnrecognizedClientException",
   "ValidationException",
-  "CredentialsProviderError",
 ]);
 
 /** KMS's own transient errors, some of which it answers with HTTP 400. */
@@ -62,7 +64,9 @@ async function sdkClient(): Promise<(keyRef: string) => AwsKmsClient> {
     const id = region ?? "";
     let client = clients.get(id);
     if (!client) {
-      client = new sdk.KMSClient(region ? { region } : {});
+      // Bounded, so a key service that never answers fails within the startup window rather than the OS's.
+      const requestHandler = { connectionTimeout: 5000, requestTimeout: 10_000 };
+      client = new sdk.KMSClient(region ? { region, requestHandler } : { requestHandler });
       clients.set(id, client);
     }
     const kms = client;

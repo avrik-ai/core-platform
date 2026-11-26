@@ -9,6 +9,7 @@ import { type AwsKmsClient, awsKms } from "../../../src/server/trust/key-service
 import { type AzureCryptographyClient, azureKeyVault } from "../../../src/server/trust/key-services/azure-key-vault";
 import { KeyServiceError, loadOptional } from "../../../src/server/trust/key-services/common";
 import { type GcpKmsClient, gcpKms } from "../../../src/server/trust/key-services/gcp-kms";
+import { loadKeyService } from "../../../src/server/trust/key-services/index";
 import { type VaultHttp, vaultTransit } from "../../../src/server/trust/key-services/vault-transit";
 import { createTrustRuntime } from "../../../src/server/trust/runtime";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -69,7 +70,7 @@ describe("AWS KMS", () => {
       [{ name: "TimeoutError" }, true],
       [{ name: "AccessDeniedException", $metadata: { httpStatusCode: 400 } }, false],
       [{ name: "InvalidCiphertextException", $metadata: { httpStatusCode: 400 } }, false],
-      [{ name: "CredentialsProviderError" }, false],
+      [{ name: "CredentialsProviderError" }, true],
     ];
     for (const [error, transient] of cases) {
       const service = await failing(error);
@@ -143,12 +144,13 @@ describe("Azure Key Vault", () => {
     expect(used).toEqual(["https://v.vault.azure.net/keys/k", "https://v.vault.azure.net/keys/k/abc123"]);
   });
 
-  it("retries 429 and 5xx, not 403 or missing credentials", async () => {
+  it("retries 429, 5xx and credentials not available yet, not 403", async () => {
     for (const [error, transient] of [
       [{ statusCode: 429 }, true],
       [{ statusCode: 503 }, true],
       [{ statusCode: 403 }, false],
-      [{ name: "CredentialUnavailableError" }, false],
+      [{ name: "CredentialUnavailableError" }, true],
+      [{ name: "AuthenticationRequiredError" }, false],
     ] as const) {
       const fail = async () => Promise.reject(Object.assign(new Error("failed"), error));
       const service = await azureKeyVault({ client: () => ({ wrapKey: fail, unwrapKey: fail }) });
@@ -234,6 +236,16 @@ describe("Vault Transit", () => {
       { http: async () => Promise.reject(new Error("connect ECONNREFUSED")) },
     );
     expect((await failureOf(unreachable.decrypt("transit/k", plaintext, "b"))).transient).toBe(true);
+  });
+});
+
+describe("the key-service registry", () => {
+  it("refuses a name it doesn't know, and a service it can't configure, without retrying", async () => {
+    expect((await failureOf(loadKeyService("my-hsm", {}))).message).toMatch(
+      /isn't a key service core-platform supports/,
+    );
+    const error = await failureOf(loadKeyService("vault-transit", {}));
+    expect(error).toMatchObject({ transient: false, message: "VAULT_ADDR isn't set" });
   });
 });
 
