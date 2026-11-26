@@ -88,13 +88,68 @@ createConsole({
 ```
 
 A provider is asked once, when the console starts, and the key is kept in memory: no request depends on the provider
-being reachable.
+being reachable. A provider given in code takes the place of every setting below.
+
+### Keys in a cloud key service
+
+The key can be held wrapped by a cloud key service, so the deployment never holds it in plain form. Four are supported:
+
+| Key service | `--key-service` | The key (`--key`) | Credentials |
+| --- | --- | --- | --- |
+| AWS KMS | `aws-kms` | A symmetric key's ARN, id or alias | The AWS SDK's default chain: an instance or task role, IRSA, `AWS_*` settings |
+| Google Cloud KMS | `gcp-kms` | A symmetric key's name, `projects/…/locations/…/keyRings/…/cryptoKeys/…` | Application Default Credentials |
+| Azure Key Vault | `azure-key-vault` | An RSA key's URL, `https://<vault>.vault.azure.net/keys/<name>` | `DefaultAzureCredential`: a managed identity, `AZURE_*` settings |
+| HashiCorp Vault Transit | `vault-transit` | `<mount>/<key name>`, such as `transit/core-platform`, of type `aes256-gcm96` | `VAULT_ADDR` with `VAULT_TOKEN`, AppRole (`VAULT_ROLE_ID`, `VAULT_SECRET_ID`) or Kubernetes (`VAULT_K8S_ROLE`); `VAULT_NAMESPACE` and `VAULT_CACERT` as Vault's tools read them |
+
+Each process that holds the key needs permission to decrypt with the key service's key. `trust init` and
+`trust wrap` also need permission to encrypt: `kms:Encrypt` and `kms:Decrypt` in AWS,
+`cloudkms.cryptoKeyVersions.useToEncrypt` and `useToDecrypt` in Google Cloud, `wrapKey` and `unwrapKey` in Azure,
+and `update` on `<mount>/encrypt/<name>` and `<mount>/decrypt/<name>` in Vault.
+
+The SDK for the key service you choose is an optional dependency of `@avrik-ai/core-platform`, installed only when you
+choose it. Vault Transit needs none.
+
+| Key service | Install |
+| --- | --- |
+| AWS KMS | `@aws-sdk/client-kms` |
+| Google Cloud KMS | `@google-cloud/kms` |
+| Azure Key Vault | `@azure/keyvault-keys` and `@azure/identity` |
+
+Create a key already wrapped:
+
+```bash
+core-platform trust init --key-service aws-kms --key alias/core-platform --out /run/secrets/core-platform-master.key
+```
+
+Or wrap the key an installation already has, plain or wrapped, with its usual settings in place:
+
+```bash
+core-platform trust wrap --key-service vault-transit --key transit/core-platform --out master.key.wrapped
+```
+
+Either way, the file holds one wrapped value per key version, `cpw1.<key service>.<version>.<…>`, and goes where the
+key went: `CORE_PLATFORM_MASTER_KEY_FILE`, or `CORE_PLATFORM_MASTER_KEY` without `--out`. Each wrapped value names its key
+service and key, so nothing else needs setting. Nothing in the database changes: the key inside is the same key. To
+leave a key service, the recovery copy is the plain key; to move to another, run `trust wrap` again with the new one.
+
+- **Unwrapped once.** The console, the CLI and the seeds unwrap the key at startup and keep it in memory, so no
+  request calls the key service. If the key service can't be reached at startup, they try for 30 seconds and then
+  refuse to start, naming the key service and the key. One already running is unaffected.
+- **Bound to what it holds.** A wrapped value can only be unwrapped as the installation key of its own version. In
+  AWS, the encryption context `core-platform` carries this binding. In Google Cloud and Vault, it's the associated
+  data. Every key service also finds the binding inside what it decrypts. A value moved to another setting or version
+  refuses to start.
+- **Refusals are final.** A key the service refuses, revoked access, a wrapped key mixed with plain ones, or an SDK
+  that isn't installed stop the start with one message saying what to change. There's no fallback to another key.
+- **The recovery copy still matters.** `trust init` shows the plain key once. Keep it apart from the database and the
+  key service: if the key service's key is deleted, it's the only way back.
 
 ### Rotating the key
 
 1. Create a new key with a higher version (`core-platform trust init` writes version 1; give the new one the next
-   version, `cpk1.2.…`) and add it to every process's keyring, keeping the old one: `CORE_PLATFORM_MASTER_KEY` takes
-   several keys separated by commas, the key file one per line.
+   version, `cpk1.2.…`, with `trust init --version 2`) and add it to every process's keyring, keeping the old one:
+   `CORE_PLATFORM_MASTER_KEY` takes several keys separated by commas, the key file one per line. With a key service,
+   `trust init --version 2 --key-service … --key …` prints the new version wrapped; add it beside the old wrapped one.
 2. Run `core-platform trust rotate`. It moves each group's records and its signed statement to the new version
    together, so everything keeps verifying while it runs, and encrypts every policy under it. Passwords move at
    their owners' next sign-in. A group whose records don't verify, or don't add up to its statement, isn't moved:

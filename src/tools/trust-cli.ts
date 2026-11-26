@@ -1,7 +1,9 @@
 /**
  * The operator commands for the installation key and the protection it gives (docs/security.md).
  *
- * - `trust init` creates a key and shows its recovery copy and root public value once. It needs no database.
+ * - `trust init` creates a key and shows its recovery copy and root public value once. With `--key-service`, it prints
+ *   or writes the key only wrapped by that key service. It needs no database.
+ * - `trust wrap` wraps the configured key, plain or already wrapped, for a key service. It needs no database.
  * - `trust status` reports whether the installation is protected and with which key versions.
  * - `trust upgrade` brings an installation under protection.
  * - `trust public` prints the root public value backends pin.
@@ -13,10 +15,13 @@ import type { CorePlatformDatabase } from "../db/migrate";
 import { legacyPasswordCount } from "../server/auth/password-format";
 import { addBackend, BackendIdentityError, listBackends, revokeBackend } from "../server/trust/backends";
 import { trustedDatabase } from "../server/trust/database";
+import type { KeyServiceResolver } from "../server/trust/key-services";
+import { KEY_SERVICE_IDS } from "../server/trust/key-services";
 import {
   checkValue,
   formatKey,
   generateInstallationKey,
+  type InstallationKey,
   KeyUnavailableError,
   rootPublicValue,
 } from "../server/trust/keys";
@@ -26,11 +31,13 @@ import { createTrustRuntime, type TrustRuntime } from "../server/trust/runtime";
 import type { KeyCache } from "../server/trust/seal";
 import { loadVerifiedState } from "../server/trust/state";
 import { allStateKeys, keyMismatch, readTrustState, TrustNotReadyError, upgradeTrust } from "../server/trust/upgrade";
+import { bindings, wrapSecret } from "../server/trust/wrapped";
 import { EXIT_CODES } from "./db-usage";
 import { existsSync, writeFileSync } from "node:fs";
 
 export type TrustCommand =
-  | { command: "init"; out?: string }
+  | { command: "init"; out?: string; version?: number; keyService?: KeyServiceTarget }
+  | { command: "wrap"; out?: string; keyService: KeyServiceTarget }
   | { command: "status" | "public" | "rotate"; databaseUrl: string }
   | { command: "upgrade"; databaseUrl: string; acceptChanges: boolean }
   | { command: "verify"; databaseUrl: string; key?: string }
@@ -39,12 +46,16 @@ export type TrustCommand =
   | { command: "backend"; action: "add" | "revoke"; databaseUrl: string; name: string; by: string }
   | { command: "backend"; action: "list"; databaseUrl: string };
 
+export type KeyServiceTarget = { provider: string; keyRef: string };
+
 export type TrustCliContext = {
   log: (line: string) => void;
   error: (line: string) => void;
   /** For tests: the runtime to use instead of the environment's key. */
   runtime?: TrustRuntime;
   db?: CorePlatformDatabase;
+  /** For tests: the key services to wrap with, instead of the configured ones. */
+  keyServices?: KeyServiceResolver;
 };
 
 export function parseTrustArgs(
@@ -67,10 +78,27 @@ export function parseTrustArgs(
     options[arg.slice(2)] = value;
     index++;
   }
-  if (sub === "init") {
-    const unknown = Object.keys(options).find((option) => option !== "out");
+  if (sub === "init" || sub === "wrap") {
+    const allowed = sub === "init" ? ["out", "key-service", "key", "version"] : ["out", "key-service", "key"];
+    const unknown = Object.keys(options).find((option) => !allowed.includes(option));
     if (unknown) return { error: `Unknown option: --${unknown}` };
-    return { command: "init", ...(options.out ? { out: options.out } : {}) };
+    const target = keyServiceTarget(options);
+    if ("error" in target) return target;
+    const out = options.out ? { out: options.out } : {};
+    if (sub === "wrap") {
+      if (!target.keyService) return { error: "trust wrap needs --key-service <service> and --key <key>" };
+      return { command: "wrap", keyService: target.keyService, ...out };
+    }
+    const version = options.version === undefined ? undefined : Number(options.version);
+    if (version !== undefined && !(Number.isInteger(version) && version >= 1 && version <= 999_999)) {
+      return { error: "--version must be a whole number from 1 to 999999" };
+    }
+    return {
+      command: "init",
+      ...out,
+      ...(version !== undefined ? { version } : {}),
+      ...(target.keyService ? { keyService: target.keyService } : {}),
+    };
   }
   if (sub === "status" || sub === "upgrade" || sub === "public" || sub === "rotate") {
     const unknown = Object.keys(options).find((option) => option !== "database-url");
@@ -81,6 +109,17 @@ export function parseTrustArgs(
     return { command: sub, databaseUrl };
   }
   return { error: `Unknown command: ${args.join(" ")}` };
+}
+
+function keyServiceTarget(options: Record<string, string>): { keyService?: KeyServiceTarget } | { error: string } {
+  const provider = options["key-service"];
+  const keyRef = options.key;
+  if (provider === undefined && keyRef === undefined) return {};
+  if (!provider || !keyRef) return { error: "--key-service and --key go together" };
+  if (!(KEY_SERVICE_IDS as readonly string[]).includes(provider)) {
+    return { error: `--key-service must be one of ${KEY_SERVICE_IDS.join(", ")}` };
+  }
+  return { keyService: { provider, keyRef } };
 }
 
 const STATE_KEY = /^(builtins|install|org:[0-9a-f-]{36}|cred:[0-9a-f]{2})$/;
@@ -199,28 +238,89 @@ async function verify(db: CorePlatformDatabase, keys: KeyCache, key: string | un
   return EXIT_CODES.failed;
 }
 
-function init(command: { out?: string }, context: TrustCliContext): number {
-  const key = generateInstallationKey(1);
-  const formatted = formatKey(key);
-  if (command.out) {
-    if (existsSync(command.out)) {
-      context.error(`${command.out} already exists. Choose another file; an existing key is never replaced.`);
-      return EXIT_CODES.refused;
+/** Wraps every version of a keyring for a key service, one value per version, as they go in the key setting. */
+async function wrapKeyring(
+  keyring: readonly InstallationKey[],
+  target: KeyServiceTarget,
+  context: TrustCliContext,
+): Promise<string[]> {
+  const values: string[] = [];
+  for (const key of keyring) {
+    values.push(
+      await wrapSecret(
+        {
+          provider: target.provider,
+          keyRef: target.keyRef,
+          version: key.version,
+          binding: bindings.installation(key.version),
+          secret: key.key,
+        },
+        context.keyServices,
+      ),
+    );
+  }
+  return values;
+}
+
+/** Writes the key setting's value to a new file, readable by its owner only, or prints it. */
+function deliver(lines: string[], out: string | undefined, what: string, context: TrustCliContext): boolean {
+  if (out) {
+    if (existsSync(out)) {
+      context.error(`${out} already exists. Choose another file; an existing key is never replaced.`);
+      return false;
     }
-    writeFileSync(command.out, `${formatted}\n`, { mode: 0o600, flag: "wx" });
-    context.log(`Wrote the installation key to ${command.out} (readable by its owner only).`);
+    writeFileSync(out, `${lines.join("\n")}\n`, { mode: 0o600, flag: "wx" });
+    context.log(`Wrote ${what} to ${out} (readable by its owner only).`);
     context.log(`Point CORE_PLATFORM_MASTER_KEY_FILE at it.`);
   } else {
-    context.log(`CORE_PLATFORM_MASTER_KEY=${formatted}`);
+    context.log(`CORE_PLATFORM_MASTER_KEY=${lines.join(",")}`);
+  }
+  return true;
+}
+
+async function init(command: Extract<TrustCommand, { command: "init" }>, context: TrustCliContext): Promise<number> {
+  const key = generateInstallationKey(command.version ?? 1);
+  const formatted = formatKey(key);
+  if (command.out && existsSync(command.out)) {
+    context.error(`${command.out} already exists. Choose another file; an existing key is never replaced.`);
+    return EXIT_CODES.refused;
+  }
+  if (command.keyService) {
+    const wrapped = await wrapKeyring([key], command.keyService, context);
+    deliver(wrapped, command.out, `the installation key, wrapped by ${command.keyService.provider}`, context);
+  } else {
+    deliver([formatted], command.out, "the installation key", context);
   }
   context.log("");
   context.log("Recovery copy, shown once. Store it apart from the database and its backups:");
   context.log(`  ${formatted}`);
-  context.log("Without it, a lost key means nobody can sign in and access data can't be read (docs/security.md).");
+  context.log(
+    command.keyService
+      ? "Without it, losing access to the key service means nobody can sign in and access data can't be read (docs/security.md)."
+      : "Without it, a lost key means nobody can sign in and access data can't be read (docs/security.md).",
+  );
   context.log("");
   context.log(`Root public value, for backends (CORE_PLATFORM_ROOT_PUBLIC_KEY). Not a secret:`);
   context.log(`  ${rootPublicValue(key)}`);
   context.log(`Key check: ${checkValue(key)}`);
+  return EXIT_CODES.ok;
+}
+
+/** `trust wrap`: the configured keyring, plain or wrapped, wrapped again for a key service. */
+async function wrap(
+  command: Extract<TrustCommand, { command: "wrap" }>,
+  runtime: TrustRuntime,
+  context: TrustCliContext,
+): Promise<number> {
+  const keys = await runtime.keys();
+  const wrapped = await wrapKeyring(keys.keyring, command.keyService, context);
+  if (!deliver(wrapped, command.out, `the installation key, wrapped by ${command.keyService.provider}`, context)) {
+    return EXIT_CODES.refused;
+  }
+  context.log(
+    `Wrapped key version${keys.keyring.length === 1 ? "" : "s"} ${keys.keyring.map((key) => key.version).join(", ")}. Nothing in the database changes.`,
+  );
+  context.log("Deploy it to every console instance and the CLI, then restart them; each unwraps it once at startup.");
   return EXIT_CODES.ok;
 }
 
@@ -266,7 +366,16 @@ async function backend(
 }
 
 export async function runTrustCommand(command: TrustCommand, context: TrustCliContext): Promise<number> {
-  if (command.command === "init") return init(command, context);
+  try {
+    if (command.command === "init") return await init(command, context);
+    if (command.command === "wrap") return await wrap(command, context.runtime ?? createTrustRuntime(), context);
+  } catch (error) {
+    if (error instanceof KeyUnavailableError) {
+      context.error(error.message);
+      return EXIT_CODES.refused;
+    }
+    throw error;
+  }
   const runtime = context.runtime ?? createTrustRuntime();
   const pool = context.db ? undefined : new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
   const db = trustedDatabase(context.db ?? (drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase), runtime);
@@ -340,7 +449,7 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
     context.log(
       `Protected: ${state.protectedAt ? `yes, since ${state.protectedAt.toISOString()}` : "no (run `core-platform trust upgrade`)"}`,
     );
-    context.log(`Key provider: ${runtime.provider.id}`);
+    context.log(`Key source: ${keySource(runtime)}`);
     context.log(
       `Configured key versions: ${keys.keyring.map((key) => key.version).join(", ")} (current ${keys.current.version})`,
     );
@@ -380,4 +489,10 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
   } finally {
     await pool?.end();
   }
+}
+
+/** What `trust status` says the key came from: the setting or file, the key service, or a custom provider. */
+function keySource(runtime: TrustRuntime): string {
+  if (runtime.provider.id !== "environment") return `custom (${runtime.provider.id})`;
+  return runtime.provider.source?.() ?? "environment";
 }
