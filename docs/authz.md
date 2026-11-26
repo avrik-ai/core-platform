@@ -243,8 +243,9 @@ over what it describes.
 
   Conditions need no license. They only narrow a rule. A stored condition that no longer fits its type fails closed:
   for example, an attribute or value the module stopped declaring, tags turned off, or a kind this version doesn't
-  know. An Allow with such a condition grants nothing, and a Deny applies without the condition. The builder names
-  the problem.
+  know. An Allow with such a condition grants nothing, and a Deny applies without the condition. The rule's summary,
+  in the policies list and the simulator, reads "an unavailable condition" with the reason, and the builder names the
+  problem when the set is reviewed.
 - **Guardrails** are Deny rules for the whole org or chosen Apps that apply to everyone, except roles an Org Owner
   exempts, and only where those roles are assigned.
 - **Deny always wins**, whatever the roles, scopes or order.

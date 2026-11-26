@@ -27,6 +27,24 @@ import {
   worlds,
 } from "./helpers.ts";
 
+/** The demo module as a later version that no longer allows the environment "sandbox". */
+const demoWithoutSandbox = defineModuleAuthorization({
+  ...demoModule,
+  resourceTypes: {
+    ...demoModule.resourceTypes,
+    Project: {
+      ...demoModule.resourceTypes.Project,
+      attributes: {
+        environment: {
+          label: "Environment",
+          description: "Where the project runs.",
+          values: [{ value: "production", label: "Production" }],
+        },
+      },
+    },
+  },
+});
+
 /** The demo module as a later version that stopped declaring Project's attributes and tags. */
 const demoWithoutAttributes = defineModuleAuthorization({
   ...demoModule,
@@ -138,6 +156,25 @@ describe("built-in conditions", () => {
         tags: { team: "data" },
       }),
     ).toBe(false);
+  });
+
+  it("fail closed when the module stops allowing a value it still has the attribute for", async () => {
+    const { access, org, appA } = await owner();
+    const member = await make.user();
+    await make.orgMember(org.id, member.id);
+    const set = await savePermissionSet(access, {
+      kind: "role",
+      name: "Read sandbox projects",
+      rules: [demoRule({ conditions: [{ kind: "attribute", name: "environment", values: ["sandbox"] }] })],
+      baseVersion: null,
+    });
+    const role = await createRole(access, { name: "Sandbox only", scope: "app", permissionSetIds: [set.id] });
+    await assign({ org: org.id, role: role.id, user: member.id });
+    const sandbox = project("p1", appA.id, { environment: "sandbox" });
+    expect(await asUser(setup.authz, member, org.id).check("demo:project:read", sandbox)).toBe(true);
+    // The attribute is still declared, so the resource keeps its value; only the rule's own check can refuse it.
+    const later = createCorePlatformAuthz(createTestAuth(database()).auth, { modules: [demoWithoutSandbox] });
+    expect(await asUser(later, member, org.id).check("demo:project:read", sandbox)).toBe(false);
   });
 
   it("can't be added by an extension", () => {

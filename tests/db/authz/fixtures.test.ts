@@ -20,7 +20,6 @@ const FILE = fileURLToPath(new URL("../../../go/authz/testdata/fixtures.json", i
 const EVENTS_FILE = fileURLToPath(new URL("../../../go/authz/testdata/events.json", import.meta.url));
 
 describe("shared authorization fixtures", () => {
-  // Feature 012: the scenarios' conditions use the test extension's rule kinds.
   const definition = buildDefinition([demoModule]);
   beforeAll(async () => {
     await loadCedar();

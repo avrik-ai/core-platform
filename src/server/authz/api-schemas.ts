@@ -93,7 +93,7 @@ export const definitionSchema = z
           ),
         }),
       )
-      .meta({ description: "Feature 012: the kinds of condition rules can carry. Empty when none are installed." }),
+      .meta({ description: "The kinds of condition rules can carry: attribute, tag and createdByMe." }),
   })
   .meta({ id: "AuthzDefinition", description: "Every installed module's resource types, actions and groups." });
 

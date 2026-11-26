@@ -33,16 +33,7 @@ import { recordAdminChange } from "./audit";
 import { CompileError, compileRule } from "./compiler";
 import { validatePolicies } from "./engine";
 import { heldDenies, lockOrg, lockoutProblem, missingGrants } from "./grants";
-import { featureProblem } from "./loader";
-import {
-  type GuardrailSettings,
-  guardrailSchema,
-  type PermissionCondition,
-  type PermissionRule,
-  ruleSchema,
-  rulesSchema,
-} from "./rules";
-import type { AuthzDefinition } from "./schema";
+import { type GuardrailSettings, guardrailSchema, type PermissionRule, ruleSchema, rulesSchema } from "./rules";
 import { type AuthzBundle, indexBundle } from "./snapshot";
 import { type Change, diffRules, type Marker, markersFor, problemsFor, summarizeSet, warningsFor } from "./summaries";
 
@@ -594,21 +585,6 @@ type Prepared = {
   scopes: (string | null)[];
   roleIds: string[];
 };
-
-/** A condition as text with its fields in order, so equal conditions compare equal. */
-function conditionKey(condition: PermissionCondition): string {
-  const sorted = (value: unknown): unknown =>
-    Array.isArray(value)
-      ? value.map(sorted)
-      : value && typeof value === "object"
-        ? Object.fromEntries(
-            Object.entries(value)
-              .sort(([a], [b]) => a.localeCompare(b))
-              .map(([key, item]) => [key, sorted(item)]),
-          )
-        : value;
-  return JSON.stringify(sorted(condition));
-}
 
 /** Validates and compiles a draft against the org's current data, collecting every problem in plain words. */
 async function prepare(

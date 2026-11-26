@@ -40,6 +40,32 @@ describe("unavailable rules", () => {
     expect(ruleAvailable(withKinds, rule({ conditions: [{ kind: "region" }] }))).toBe(false);
   });
 
+  it("are unavailable when a condition no longer fits its type, or has an invalid shape", () => {
+    const fits = (conditions: PermissionRule["conditions"], overrides: Partial<PermissionRule> = {}) =>
+      ruleAvailable(withKinds, rule({ conditions, ...overrides }));
+    expect(fits([{ kind: "attribute", name: "environment", values: ["sandbox", "production"] }])).toBe(true);
+    // A value, or an attribute, the module doesn't declare.
+    expect(fits([{ kind: "attribute", name: "environment", values: ["staging"] }])).toBe(false);
+    expect(fits([{ kind: "attribute", name: "colour", values: ["red"] }])).toBe(false);
+    // Tags on a type without them, and the creator on a platform type, which records none.
+    expect(fits([{ kind: "tag", key: "team", values: ["data"] }])).toBe(true);
+    expect(fits([{ kind: "tag", key: "team", values: ["data"] }], { resourceType: "CloudAccount" })).toBe(false);
+    expect(
+      fits([{ kind: "createdByMe" }], { module: "platform", resourceType: "App", actions: ["platform:app:read"] }),
+    ).toBe(false);
+    // A known kind with fields its schema refuses.
+    expect(fits([{ kind: "attribute", name: "environment", values: [] }])).toBe(false);
+    expect(fits([{ kind: "tag", key: "team" }])).toBe(false);
+  });
+
+  it("read as unavailable, with the reason, when a condition no longer fits", () => {
+    const words = summarizeRule(
+      withKinds,
+      rule({ conditions: [{ kind: "attribute", name: "environment", values: ["staging"] }] }),
+    );
+    expect(words).toContain(`where an unavailable condition ("staging" isn't a possible environment)`);
+  });
+
   it("keep their stored text when available", () => {
     const text = compileRule(withKinds, rule(), { kind: "role", setId: SET });
     expect(effectivePolicyText(withKinds, role, ORG, rule(), text)).toBe(text);

@@ -77,7 +77,6 @@ export type SignInProvider = {
   rateLimits?: Record<string, { window: number; max: number } | false>;
 };
 
-/** A field the permission builder shows for a condition, as data (research R7). */
 /** An Admin page in one of the platform's groups (research R8). */
 export type ExtensionAdminItem = {
   group: "general" | "organization" | "security";

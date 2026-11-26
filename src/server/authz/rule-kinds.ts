@@ -125,7 +125,10 @@ export function conditionProblems(
   return kind.problems(parsed.data, type);
 }
 
-/** Plain words for a condition, such as "Environment is Production". */
+/**
+ * Plain words for a condition, such as "Environment is Production". One that no longer fits its type reads as an
+ * unavailable condition, with the reason, since it fails closed (ruleAvailable).
+ */
 export function conditionWords(
   definition: AuthzDefinition,
   condition: PermissionCondition,
@@ -135,6 +138,8 @@ export function conditionWords(
   if (!kind || !type) return UNAVAILABLE_CONDITION;
   const parsed = kind.schema.safeParse(condition);
   if (!parsed.success) return UNAVAILABLE_CONDITION;
+  const problems = kind.problems(parsed.data, type);
+  if (problems.length > 0) return `${UNAVAILABLE_CONDITION} (${problems[0]})`;
   return kind.summary(parsed.data, {
     type,
     attribute: (name) => type.attributes[name]?.label ?? name,
