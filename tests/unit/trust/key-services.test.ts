@@ -62,7 +62,8 @@ describe("AWS KMS", () => {
         }),
       });
     const cases: [object, boolean][] = [
-      [{ name: "ThrottlingException", $metadata: { httpStatusCode: 400 } }, false],
+      [{ name: "ThrottlingException", $metadata: { httpStatusCode: 400 } }, true],
+      [{ name: "KeyUnavailableException", $metadata: { httpStatusCode: 500 } }, true],
       [{ name: "ThrottlingException", $metadata: { httpStatusCode: 429 } }, true],
       [{ name: "KMSInternalException", $metadata: { httpStatusCode: 500 } }, true],
       [{ name: "TimeoutError" }, true],

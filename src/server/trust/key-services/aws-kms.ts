@@ -41,6 +41,15 @@ const PERMANENT = new Set([
   "CredentialsProviderError",
 ]);
 
+/** KMS's own transient errors, some of which it answers with HTTP 400. */
+const TRANSIENT = new Set([
+  "ThrottlingException",
+  "KMSInternalException",
+  "DependencyTimeoutException",
+  "KeyUnavailableException",
+  "LimitExceededException",
+]);
+
 function regionOf(keyRef: string): string | undefined {
   return /^arn:aws[a-z-]*:kms:([a-z0-9-]+):/.exec(keyRef)?.[1];
 }
@@ -67,7 +76,7 @@ async function sdkClient(): Promise<(keyRef: string) => AwsKmsClient> {
 function failure(error: unknown): KeyServiceError {
   const named = error as { name?: string; message?: string; $metadata?: { httpStatusCode?: number } };
   const name = named.name ?? "Error";
-  const transient = !PERMANENT.has(name) && transientStatus(named.$metadata?.httpStatusCode);
+  const transient = TRANSIENT.has(name) || (!PERMANENT.has(name) && transientStatus(named.$metadata?.httpStatusCode));
   return new KeyServiceError(`${name}: ${named.message ?? String(error)}`, transient, { cause: error });
 }
 
