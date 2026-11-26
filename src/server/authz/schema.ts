@@ -6,7 +6,8 @@
 import "server-only";
 
 import { ExtensionDeclarationError } from "../extensions/errors";
-import type { ActionUse, Extension, RuleKind } from "../extensions/types";
+import type { ActionUse, Extension } from "../extensions/types";
+import { BUILT_IN_RULE_KINDS } from "./conditions";
 import {
   type ActionLevel,
   type BuiltInRoleDeclaration,
@@ -15,6 +16,7 @@ import {
   PLATFORM_AUTHORIZATION,
   type ResourceTypeDeclaration,
 } from "./declarations";
+import type { RuleKind } from "./rule-kinds";
 
 const MODULE_ID = /^[a-z][a-z0-9-]{0,62}$/;
 const TYPE_NAME = /^[A-Z][A-Za-z0-9]{0,62}$/;
@@ -85,10 +87,8 @@ export type AuthzDefinition = {
   events: Map<string, DefinedEvent>;
   /** Every Cedar resource type, "insights::DataSource" → its definition. */
   resourceTypesByCedar: Map<string, DefinedResourceType>;
-  /** Feature 012: the condition kinds extensions register, by kind. */
+  /** The built-in condition kinds for permission rules, by kind. */
   ruleKinds: Map<string, RuleKind>;
-  /** Feature 012: the licensed feature of each kind's extension, for kinds whose extension has one. */
-  ruleKindFeatures: Map<string, string>;
   /** Feature 012: extensions' licensed features, by feature id, such as "enterprise". */
   features: Map<string, { extension: string; version: string }>;
   /** Cedar's JSON schema form. */
@@ -153,8 +153,7 @@ export function buildDefinition(
     groups: new Map(),
     events: new Map(),
     resourceTypesByCedar: new Map(),
-    ruleKinds: new Map(),
-    ruleKindFeatures: new Map(),
+    ruleKinds: new Map(BUILT_IN_RULE_KINDS.map((kind) => [kind.kind, kind])),
     features: new Map(),
     schema: {},
   };
@@ -167,13 +166,6 @@ export function buildDefinition(
         );
       }
       definition.features.set(extension.feature, { extension: extension.id, version: extension.version });
-    }
-    for (const kind of extension.ruleKinds) {
-      if (definition.ruleKinds.has(kind.kind)) {
-        throw new ExtensionDeclarationError(extension.id, `the rule kind "${kind.kind}" is declared twice`);
-      }
-      definition.ruleKinds.set(kind.kind, kind);
-      if (extension.feature) definition.ruleKindFeatures.set(kind.kind, extension.feature);
     }
   }
   for (const declaration of declarations) {

@@ -37,7 +37,6 @@ export function checkExtensions(extensions: readonly Extension[], context: Compo
   const ids = new Map<string, Owner>();
   for (const id of context.moduleIds) ids.set(id, `the module "${id}"`);
   const providers = new Map<string, Owner>();
-  const kinds = new Map<string, Owner>();
   const admin = new Map<string, Owner>();
   for (const path of context.platformAdminPaths) admin.set(path, "the platform");
   const dashboards = new Map<string, Owner>();
@@ -51,8 +50,6 @@ export function checkExtensions(extensions: readonly Extension[], context: Compo
     for (const provider of extension.signIn.providers) {
       claim(providers, provider.id, owner, `the sign-in provider "${provider.id}"`, extension.id);
     }
-    for (const kind of extension.ruleKinds)
-      claim(kinds, kind.kind, owner, `the rule kind "${kind.kind}"`, extension.id);
     for (const item of extension.admin) {
       const path = extensionAdminPath(item);
       claim(admin, path, owner, `the Admin item ${path}`, extension.id);

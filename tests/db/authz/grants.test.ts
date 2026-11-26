@@ -131,7 +131,7 @@ describe("granting and lockout", () => {
       rules: [
         demoRule({
           actions: ["demo:project:update"],
-          conditions: [{ kind: "match", name: "environment", values: ["sandbox"] }],
+          conditions: [{ kind: "attribute", name: "environment", values: ["sandbox"] }],
         }),
       ],
     });
@@ -141,8 +141,8 @@ describe("granting and lockout", () => {
         demoRule({
           actions: ["demo:project:update"],
           conditions: [
-            { kind: "match", name: "environment", values: ["sandbox"] },
-            { kind: "label", key: "team", values: ["data"] },
+            { kind: "attribute", name: "environment", values: ["sandbox"] },
+            { kind: "tag", key: "team", values: ["data"] },
           ],
         }),
       ],
@@ -154,7 +154,7 @@ describe("granting and lockout", () => {
       rules: [
         demoRule({
           actions: ["demo:project:update"],
-          conditions: [{ kind: "owner" }, { kind: "match", name: "environment", values: ["sandbox"] }],
+          conditions: [{ kind: "createdByMe" }, { kind: "attribute", name: "environment", values: ["sandbox"] }],
         }),
       ],
     });
@@ -191,7 +191,7 @@ describe("granting and lockout", () => {
 
   it("counts the admin's own Deny rules as access they don't hold", async () => {
     const { org, appA, appB, member } = await orgWithOwner();
-    const production = { kind: "match" as const, name: "environment", values: ["production"] };
+    const production = { kind: "attribute" as const, name: "environment", values: ["production"] };
     const readExceptProduction = await storeSet(database, setup.authz, org.id, {
       rules: [demoRule(), demoRule({ effect: "deny", conditions: [production] })],
     });
@@ -199,8 +199,8 @@ describe("granting and lockout", () => {
     await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: admin.id });
     await assign({ org: org.id, role: readExceptProduction.roleId as string, user: admin.id });
     const read = await storeSet(database, setup.authz, org.id, { rules: [demoRule()] });
-    const readDev = await storeSet(database, setup.authz, org.id, {
-      rules: [demoRule({ conditions: [{ kind: "match", name: "environment", values: ["dev"] }] })],
+    const readSandbox = await storeSet(database, setup.authz, org.id, {
+      rules: [demoRule({ conditions: [{ kind: "attribute", name: "environment", values: ["sandbox"] }] })],
     });
     const access = asUser(setup.authz, admin, org.id);
     const target = user((await member()).id);
@@ -217,7 +217,7 @@ describe("granting and lockout", () => {
     expect(await grant(read.roleId)).toBe("escalation");
     expect(await grant(read.roleId, appA.id)).toBe("escalation");
     // Within the conditions the Deny doesn't reach, and with the same Deny, it's what the admin holds.
-    expect(await grant(readDev.roleId)).toBe("ok");
+    expect(await grant(readSandbox.roleId)).toBe("ok");
     expect(await grant(readExceptProduction.roleId, appA.id)).toBe("ok");
 
     // A Deny limited to one App: granting for the whole org reaches that App, granting for another App doesn't.

@@ -98,6 +98,13 @@ describe("defineExtension", () => {
     expect(() => defineExtension(base({ id: "platform" }))).toThrow(/platform/);
   });
 
+  it("refuses condition kinds, which are built into core-platform", () => {
+    const declaration = { ...base(), ruleKinds: [{ kind: "region" }] } as never;
+    expect(() => defineExtension(declaration)).toThrow(
+      /condition kinds are built into core-platform and extensions can't add them/,
+    );
+  });
+
   it("refuses duplicates inside one extension", () => {
     const provider = { id: "acme-sso", satisfies: async () => false };
     expect(() => defineExtension(base({ signIn: { providers: [provider, provider] } }))).toThrow(
@@ -153,18 +160,7 @@ describe("checkExtensions", () => {
     );
   });
 
-  it("refuses clashes between extensions and with the platform's Admin items", () => {
-    const kind = { kind: "region" } as never;
-    const one = defineExtension(base({ ruleKinds: [kind] }));
-    const two = defineExtension({
-      id: "beta",
-      version: "1.0.0",
-      certificate: testCertificate({ id: "beta" }),
-      ruleKinds: [kind],
-    });
-    expect(() => checkExtensions([one, two], context)).toThrow(
-      'extension "beta": the rule kind "region" is also declared by the extension "acme"',
-    );
+  it("refuses clashes with the platform's Admin items", () => {
     const roles = defineExtension(
       base({
         admin: [

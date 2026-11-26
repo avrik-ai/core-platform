@@ -234,12 +234,18 @@ over what it describes.
   roles, permissions, policies and the audit log; and users, teams and their role assignments.
 - **Custom roles** are made of permission sets: rules that Allow or Deny actions on a resource type, everywhere the
   role is assigned, in chosen Apps, or on chosen resources. A rule can only narrow where its role is assigned.
-- **Conditions**: rules can also carry conditions, of the kinds extensions add. core-platform ships none; the
-  enterprise edition adds them ([editions.md](editions.md)). A module's declared `attributes` and `tags` are what
-  conditions test. A stored rule whose condition kind isn't installed fails closed: an Allow with it grants nothing,
-  and a Deny with it applies without the condition. A kind is licensed with its extension's feature. Without that
-  license, saving or rolling back a permission set can keep or remove its conditions, but adding or changing one is
-  refused (`managed`, with code `module-not-entitled` or `module-read-only`).
+- **Conditions**: a rule can also carry conditions, which all must hold. There are three kinds:
+  - **Attribute is**: one of the resource type's declared `attributes` is one of 1 to 20 values. When the attribute
+    declares its values, only those are accepted.
+  - **Tag is**: a tag is one of 1 to 20 values, on types with `tags` (the default).
+  - **Only resources the person created**: the resource's `createdBy` is the person. Platform types don't record a
+    creator, so it's only for module types.
+
+  Conditions need no license. They only narrow a rule. A stored condition that no longer fits its type fails closed:
+  for example, an attribute or value the module stopped declaring, tags turned off, or a kind this version doesn't
+  know. An Allow with such a condition grants nothing, and a Deny applies without the condition. The rule's summary,
+  in the policies list and the simulator, reads "an unavailable condition" with the reason, and the builder names the
+  problem when the set is reviewed.
 - **Guardrails** are Deny rules for the whole org or chosen Apps that apply to everyone, except roles an Org Owner
   exempts, and only where those roles are assigned.
 - **Deny always wins**, whatever the roles, scopes or order.

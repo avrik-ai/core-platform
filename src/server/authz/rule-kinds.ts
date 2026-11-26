@@ -1,21 +1,67 @@
 /**
- * Rule kinds (feature 012, research R7, contracts/extensions.md › Rule kinds): the kinds of condition a permission rule
- * can carry. core-platform ships none; extensions register them. A kind gives everything the builder, the compiler,
- * the summaries, the escalation check and the effective-permissions view need.
+ * Rule kinds: the kinds of condition a permission rule can carry. core-platform has three, built in (./conditions):
+ * an attribute is one of some values, a tag is one of some values, and only resources the person created. A kind gives
+ * everything the builder, the compiler, the summaries, the escalation check and the effective-permissions view need.
  *
- * - **Narrowing only** (FR-020): a kind's expression is joined into its rule's `when { … }` with `&&`, and must be a
- *   contained expression: balanced brackets and no `;` outside string literals, so it can't end the policy or start
- *   another. Saving then validates the policy strictly against the schema, as before.
- * - **Failing closed** (FR-022): a stored rule whose condition kind, action or resource type isn't available is left
- *   out when it's an Allow, and applies without its conditions when it's a Deny. loadBundle does this for the console
- *   and the backends alike, so the Go and Python SDKs need no change.
+ * - **Narrowing only**: a kind's expression is joined into its rule's `when { … }` with `&&`, and must be a contained
+ *   expression: balanced brackets and no `;` outside string literals, so it can't end the policy or start another.
+ *   Saving then validates the policy strictly against the schema, as before.
+ * - **Failing closed**: a stored rule whose condition kind, action or resource type isn't available is left out when
+ *   it's an Allow, and applies without its conditions when it's a Deny. loadBundle does this for the console and the
+ *   backends alike, so the Go and Python SDKs need no change.
  */
 import "server-only";
 
-import type { ResourceWitness, RuleKind } from "../extensions/types";
+import type { ZodType } from "zod";
+
 import { CompileError } from "./compiler-error";
 import { type PermissionCondition, type PermissionRule, ruleSchema } from "./rules";
 import type { AuthzDefinition, DefinedResourceType } from "./schema";
+
+export type RuleKindField = {
+  name: string;
+  label: string;
+  /** "attribute": one of the type's declared attributes; "tagKey": a tag key; "values": a list; "none": no input. */
+  type: "attribute" | "tagKey" | "values" | "none";
+};
+
+/** A resource value that satisfies a condition: for escalation checks and effective permissions. */
+export type ResourceWitness = {
+  attributes?: Record<string, string>;
+  tags?: Record<string, string>;
+  /** The principal created it. */
+  createdByPrincipal?: boolean;
+};
+
+export type RuleCondition = { kind: string; [field: string]: unknown };
+
+/** A kind of condition on permission rules. core-platform has three, built in (./conditions). */
+export type RuleKind<C extends RuleCondition = RuleCondition> = {
+  /** `^[a-z][a-zA-Z0-9-]{0,62}$`, unique. */
+  kind: string;
+  label: string;
+  fields: RuleKindField[];
+  schema: ZodType<C>;
+  /** Problems with a condition on a resource type, such as an undeclared attribute. */
+  problems: (condition: C, type: DefinedResourceType) => string[];
+  /** A Cedar boolean expression. Core joins it into the rule's `when { … }` with `&&`. */
+  compile: (condition: C, context: { type: DefinedResourceType }) => string;
+  /** Plain words, such as "where Environment is Production". */
+  summary: (
+    condition: C,
+    labels: {
+      type: DefinedResourceType;
+      /** An attribute's label, such as "Environment". */
+      attribute: (name: string) => string;
+      /** A declared value's label, such as "Production", or the value itself. */
+      value: (attribute: string, value: string) => string;
+    },
+  ) => string;
+  /** Whether a Deny with `deny` applies wherever an Allow with `allow` does. */
+  covers: (deny: C, allow: C) => boolean;
+  /** Resource values that satisfy the condition. */
+  witnesses: (condition: C) => ResourceWitness[];
+};
 
 /** The words for a condition whose kind isn't installed. */
 export const UNAVAILABLE_CONDITION = "an unavailable condition";
@@ -79,7 +125,10 @@ export function conditionProblems(
   return kind.problems(parsed.data, type);
 }
 
-/** Plain words for a condition, such as "Environment is Production". */
+/**
+ * Plain words for a condition, such as "Environment is Production". One that no longer fits its type reads as an
+ * unavailable condition, with the reason, since it fails closed (ruleAvailable).
+ */
 export function conditionWords(
   definition: AuthzDefinition,
   condition: PermissionCondition,
@@ -89,6 +138,8 @@ export function conditionWords(
   if (!kind || !type) return UNAVAILABLE_CONDITION;
   const parsed = kind.schema.safeParse(condition);
   if (!parsed.success) return UNAVAILABLE_CONDITION;
+  const problems = kind.problems(parsed.data, type);
+  if (problems.length > 0) return `${UNAVAILABLE_CONDITION} (${problems[0]})`;
   return kind.summary(parsed.data, {
     type,
     attribute: (name) => type.attributes[name]?.label ?? name,
@@ -119,7 +170,11 @@ export function conditionWitnesses(definition: AuthzDefinition, condition: Permi
   return parsed.success ? kind.witnesses(parsed.data) : [];
 }
 
-/** Whether a stored rule can be used as it is: its schema, resource type, actions and condition kinds all exist. */
+/**
+ * Whether a stored rule can be used as it is: its schema, resource type and actions exist, and every condition is of a
+ * known kind and still fits the resource type (an attribute or value the module stopped declaring, or tags turned off,
+ * makes it unavailable, so it fails closed).
+ */
 export function ruleAvailable(definition: AuthzDefinition, stored: unknown): boolean {
   const parsed = ruleSchema.safeParse(stored);
   if (!parsed.success) return false;
@@ -133,7 +188,15 @@ export function ruleAvailable(definition: AuthzDefinition, stored: unknown): boo
       return false;
     }
   }
-  return rule.conditions.every((condition) => definition.ruleKinds.has(condition.kind));
+  if (rule.conditions.length === 0) return true;
+  const type = definition.modules.get(rule.module)?.resourceTypes.get(rule.resourceType);
+  if (!type) return false;
+  return rule.conditions.every((condition) => {
+    const kind = kindOf(definition, condition);
+    if (!kind) return false;
+    const parsed = kind.schema.safeParse(condition);
+    return parsed.success && kind.problems(parsed.data, type).length === 0;
+  });
 }
 
 /** A stored rule's conditions, or none when it isn't valid. */

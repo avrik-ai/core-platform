@@ -2220,7 +2220,7 @@ export interface components {
                     resourceType?: string;
                 }[];
             }[];
-            /** @description Feature 012: the kinds of condition rules can carry. Empty when none are installed. */
+            /** @description The kinds of condition rules can carry: attribute, tag and createdByMe. */
             ruleKinds: {
                 kind: string;
                 label: string;

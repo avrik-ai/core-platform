@@ -10,8 +10,8 @@ const value = z.string().trim().min(1).max(200);
 const id = z.uuid();
 
 /**
- * A condition: its kind, and the fields that kind defines (feature 012, research R7). core-platform ships no kinds;
- * extensions register them, and each kind's own schema checks the fields (rule-kinds.ts).
+ * A condition: its kind, and the fields that kind defines. The kinds are built in (./conditions), and each kind's own
+ * schema checks the fields (rule-kinds.ts).
  */
 export const conditionSchema = z.looseObject({ kind: z.string().regex(/^[a-z][a-zA-Z0-9-]{0,62}$/) });
 

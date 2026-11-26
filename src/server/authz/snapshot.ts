@@ -294,8 +294,8 @@ export async function readVersions(db: CorePlatformDatabase, orgId: string): Pro
 }
 
 /**
- * The Cedar to evaluate for a stored rule (feature 012, research R7, FR-022). A rule that's fully available keeps its
- * stored text. One whose condition kind, action or resource type isn't available fails closed: an Allow is left out
+ * The Cedar to evaluate for a stored rule. A rule that's fully available keeps its stored text. One whose action,
+ * resource type or condition isn't available (an unknown kind, or one that no longer fits its type) fails closed: an Allow is left out
  * (null), and a Deny applies without its conditions, which denies at least as much. A Deny that can't even be compiled
  * without them keeps its stored text, which still denies.
  */

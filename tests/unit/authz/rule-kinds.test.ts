@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
- * Rule kinds (feature 012, task T040, FR-019 to FR-021, research R7): a kind's expression is joined into its rule's
- * `when { … }` in brackets, so it can only narrow the rule; an expression that would end the policy or start another is
- * refused; and summaries, coverage and witnesses come from the kind.
+ * Rule kinds: a kind's expression is joined into its rule's `when { … }` in brackets, so it can only narrow the rule;
+ * an expression that would end the policy or start another is refused; and summaries, coverage and witnesses come from
+ * the kind.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -14,17 +14,14 @@ import {
   conditionWitnesses,
   conditionWords,
   isContainedExpression,
+  type RuleKind,
 } from "../../../src/server/authz/rule-kinds.ts";
 import type { PermissionRule } from "../../../src/server/authz/rules.ts";
 import { buildDefinition } from "../../../src/server/authz/schema.ts";
-import { defineExtension } from "../../../src/server/extensions/define-extension.ts";
-import type { RuleKind } from "../../../src/server/extensions/types.ts";
 import { demoModule } from "../../auth-app/lib/demo-module.ts";
-import { testCertificate } from "../../extensions/certificates.ts";
-import { testExtension } from "../../extensions/test-extension.ts";
 
 const SET = "0191a000-0000-7000-8000-000000000001";
-const definition = buildDefinition([demoModule], [testExtension]);
+const definition = buildDefinition([demoModule]);
 const rule = (conditions: PermissionRule["conditions"]): PermissionRule => ({
   effect: "allow",
   module: "demo",
@@ -34,7 +31,7 @@ const rule = (conditions: PermissionRule["conditions"]): PermissionRule => ({
   conditions,
 });
 
-/** An extension whose one kind compiles to whatever `expression` is. */
+/** A definition with one more kind, which compiles to whatever `expression` is. */
 function hostile(expression: string) {
   const kind: RuleKind = {
     kind: "hostile",
@@ -47,13 +44,9 @@ function hostile(expression: string) {
     covers: () => false,
     witnesses: () => [],
   };
-  const extension = defineExtension({
-    id: "hostile",
-    version: "1.0.0",
-    certificate: testCertificate({ id: "hostile" }),
-    ruleKinds: [kind],
-  });
-  return buildDefinition([demoModule], [extension]);
+  const hostileDefinition = buildDefinition([demoModule]);
+  hostileDefinition.ruleKinds.set(kind.kind, kind);
+  return hostileDefinition;
 }
 
 describe("rule kinds", () => {
@@ -62,7 +55,7 @@ describe("rule kinds", () => {
   });
 
   it("join each expression into the rule's when clause, in brackets", () => {
-    const text = compileRule(definition, rule([{ kind: "owner" }]), { kind: "role", setId: SET });
+    const text = compileRule(definition, rule([{ kind: "createdByMe" }]), { kind: "role", setId: SET });
     expect(text).toContain("when { (resource has createdBy && resource.createdBy == principal) }");
     expect(validatePolicies(definition.schema, { one: text })).toEqual([]);
   });
@@ -91,16 +84,16 @@ describe("rule kinds", () => {
 
   it("give summaries, coverage and witnesses from the kind", () => {
     const type = definition.modules.get("demo")?.resourceTypes.get("Project");
-    const sandbox = { kind: "match", name: "environment", values: ["sandbox"] };
-    const both = { kind: "match", name: "environment", values: ["sandbox", "production"] };
+    const sandbox = { kind: "attribute", name: "environment", values: ["sandbox"] };
+    const both = { kind: "attribute", name: "environment", values: ["sandbox", "production"] };
     expect(conditionWords(definition, sandbox, type)).toBe("Environment is Sandbox");
     expect(conditionCovers(definition, both, sandbox)).toBe(true);
     expect(conditionCovers(definition, sandbox, both)).toBe(false);
-    expect(conditionCovers(definition, sandbox, { kind: "owner" })).toBe(false);
+    expect(conditionCovers(definition, sandbox, { kind: "createdByMe" })).toBe(false);
     expect(conditionWitnesses(definition, both)).toEqual([
       { attributes: { environment: "sandbox" } },
       { attributes: { environment: "production" } },
     ]);
-    expect(conditionWitnesses(buildDefinition([demoModule]), both)).toEqual([]);
+    expect(conditionWitnesses(definition, { kind: "unknown" })).toEqual([]);
   });
 });

@@ -27,7 +27,6 @@ const LIMITED_BY_CORE = [
   "/email-otp",
 ];
 const RATE_LIMIT_PATH = /^\/[A-Za-z0-9_./:-]+(\/\*)?$/;
-const RULE_KIND = /^[a-z][a-zA-Z0-9-]{0,62}$/;
 const PATH = /^[a-z0-9-]{1,63}$/;
 const USES = new Set(["read", "remove", "change"]);
 /** Better Auth's core models, which live in `core_platform`: extension plugins can't add fields to them. */
@@ -98,12 +97,13 @@ export function defineExtension(declaration: ExtensionDeclaration): Extension {
     refuse(`sign-in provider "${repeated}" is declared twice`);
   }
 
-  const ruleKinds = declaration.ruleKinds ?? [];
-  for (const kind of ruleKinds) {
-    if (!RULE_KIND.test(kind.kind)) refuse(`rule kind "${kind.kind}" must match ^[a-z][a-zA-Z0-9-]{0,62}$`);
+  // Condition kinds are built into core-platform. An extension built for a version that took them from extensions
+  // is refused, so the two are upgraded together rather than running with conditions defined twice.
+  if ("ruleKinds" in declaration) {
+    refuse(
+      "condition kinds are built into core-platform and extensions can't add them; upgrade the extension together with core-platform",
+    );
   }
-  for (const repeated of duplicates(ruleKinds.map((kind) => kind.kind)))
-    refuse(`rule kind "${repeated}" is declared twice`);
 
   const admin = declaration.admin ?? [];
   for (const item of admin) {
@@ -142,7 +142,6 @@ export function defineExtension(declaration: ExtensionDeclaration): Extension {
     authorization,
     signIn: { providers },
     provisioning: declaration.provisioning ?? null,
-    ruleKinds,
     admin,
     dashboards,
     routes,

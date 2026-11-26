@@ -13,8 +13,8 @@ Thanks for helping. Bug reports, feature requests and pull requests are all welc
 
 ## What belongs here
 
-core-platform is the source-available edition of the platform. Enterprise features, such as enterprise SSO, SCIM and
-condition-based policies, live in the commercial edition, core-platform-ee, which builds on this package through its
+core-platform is the source-available edition of the platform. Enterprise features, enterprise SSO and SCIM
+provisioning, live in the commercial edition, core-platform-ee, which builds on this package through its
 public extension points. Pull requests that add EE features here can't be accepted.
 
 The security baseline is always here and never EE-only: server-side authorization with Cedar, explicit deny, failing
