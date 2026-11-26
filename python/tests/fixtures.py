@@ -11,6 +11,7 @@ TOKENS_DIR = REPO / "go/auth/testdata"
 AUTHZ_FIXTURES = REPO / "go/authz/testdata/fixtures.json"
 LICENSE_FIXTURES = REPO / "go/licensing/testdata/fixtures.json"
 TRUST_FIXTURES = REPO / "go/trust/testdata/published.json"
+WRAPPED_FIXTURES = REPO / "go/trust/testdata/wrapped.json"
 DATA = Path(__file__).resolve().parent / "data"
 
 

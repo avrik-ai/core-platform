@@ -15,6 +15,7 @@
  */
 
 import { runReleaseJob } from "./ci-release.ts";
+import { GO_MODULES } from "./go-modules.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   closeSync,
@@ -321,11 +322,16 @@ function runGoJob(copy: string, logPath: string) {
   const goDir = join(copy, "go");
   const unformatted = spawnSync("gofmt", ["-l", "."], { cwd: goDir, encoding: "utf8" }).stdout.trim();
   if (unformatted) return { passed: false, note: `gofmt: ${unformatted.split("\n").join(", ")}` };
-  for (const args of [
-    ["vet", "./..."],
-    ["test", "./..."],
-  ]) {
-    if (runLogged("go", args, goDir, logPath) !== 0) return { passed: false, note: `go ${args[0]} failed` };
+  // The main module, then each key-service module, which has its own go.mod.
+  for (const module of GO_MODULES) {
+    for (const args of [
+      ["vet", "./..."],
+      ["test", "./..."],
+    ]) {
+      if (runLogged("go", args, join(copy, module), logPath) !== 0) {
+        return { passed: false, note: `go ${args[0]} failed in ${module}` };
+      }
+    }
   }
   return { passed: true };
 }

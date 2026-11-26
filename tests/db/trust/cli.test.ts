@@ -109,6 +109,33 @@ describe("core-platform trust", () => {
     }
   });
 
+  it("registers nothing when a backend's secrets can't be wrapped", async () => {
+    const service = fakeKeyService("aws-kms");
+    service.failNext(10, false);
+    const context = { ...capture(), runtime: testTrust, db: database().db as never, keyServices: async () => service };
+    const add = {
+      command: "backend" as const,
+      action: "add" as const,
+      databaseUrl: database().url,
+      name: "unwrappable",
+      by: "cli test",
+      keyService: { provider: "aws-kms", keyRef: "alias/missing" },
+    };
+    expect(await runTrustCommand(add, context)).toBe(6);
+    expect(context.errors.join("\n")).toMatch(/access denied/);
+    expect(
+      await database().query("select id from core_platform.backend_identities where name = 'unwrappable'"),
+    ).toEqual([]);
+    // The name is still free: with a key service that works, it registers.
+    const working = {
+      ...capture(),
+      runtime: testTrust,
+      db: database().db as never,
+      keyServices: async () => fakeKeyService("aws-kms"),
+    };
+    expect(await runTrustCommand(add, working), working.errors.join()).toBe(0);
+  });
+
   it("reports the installation's protection, and refuses a key that isn't its own", async () => {
     const context = { ...capture(), runtime: testTrust, db: database().db as never };
     expect(await runTrustCommand({ command: "status", databaseUrl: database().url }, context)).toBe(0);

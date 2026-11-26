@@ -10,11 +10,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { awsKms } from "../../../src/server/trust/key-services/aws-kms.ts";
 import type { KeyService } from "../../../src/server/trust/key-services/common.ts";
 import { vaultTransit } from "../../../src/server/trust/key-services/vault-transit.ts";
-import { environmentKeys, KeyUnavailableError } from "../../../src/server/trust/keys.ts";
+import { derive, environmentKeys, KeyUnavailableError, parseKeyring } from "../../../src/server/trust/keys.ts";
 import { createTrustRuntime } from "../../../src/server/trust/runtime.ts";
-import { formatWrapped, parseWrapped } from "../../../src/server/trust/wrapped.ts";
+import { bindings, formatWrapped, framePlaintext, parseWrapped } from "../../../src/server/trust/wrapped.ts";
 import { runTrustCommand } from "../../../src/tools/trust-cli.ts";
+import { TEST_MASTER_KEY } from "../../fixtures/trust/test-key.ts";
 import { migratedDatabase, testTrust } from "../helpers.ts";
+import { GO_DIR, hasGo, hasUv, PYTHON_DIR } from "../python.ts";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -142,6 +145,120 @@ describe("cloud key services", () => {
       ).rejects.toThrow(KeyUnavailableError);
     }
   });
+
+  /** Registers a backend with its secrets wrapped by `provider`, and returns its settings. */
+  async function wrappedBackend(provider: Provider, name: string): Promise<Record<string, string>> {
+    const context = {
+      ...capture(),
+      runtime: testTrust,
+      db: database().db as never,
+      keyServices: resolverFor(provider),
+    };
+    const code = await runTrustCommand(
+      {
+        command: "backend",
+        action: "add",
+        databaseUrl: database().url,
+        name,
+        by: "key-service test",
+        keyService: { provider: provider.id, keyRef: provider.keyRef },
+      },
+      context,
+    );
+    expect(code, context.errors.join("\n")).toBe(0);
+    const settings = Object.fromEntries(
+      context.lines
+        .filter((line) => line.startsWith("CORE_PLATFORM_"))
+        .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+    );
+    expect(settings.CORE_PLATFORM_BACKEND_KEY).toMatch(new RegExp(`^cpw1\\.${provider.id}\\.0\\.`));
+    expect(settings.CORE_PLATFORM_BUNDLE_KEY).toMatch(new RegExp(`^cpw1\\.${provider.id}\\.1\\.`));
+    return settings;
+  }
+
+  const [testKey] = parseKeyring(TEST_MASTER_KEY, "test");
+  const bundleKey = derive(testKey as never, "bundle-read").toString("base64url");
+  const publicKeyOf = async (id: string) => {
+    const [row] = await database().query<{ public_key: string }>(
+      "select public_key from core_platform.backend_identities where id = $1",
+      [id],
+    );
+    return row?.public_key.slice("cpb1.".length);
+  };
+  const PYTHON = `
+import base64, json
+from avrik_core_platform import trust
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+s = trust.env_secrets()
+b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+print(json.dumps({"public": b64(s.signing_key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)),
+                  "bundles": {str(v): b64(k) for v, k in s.bundle_keys.items()}}))
+`;
+
+  it.skipIf(!hasUv)("give Python backends wrapped secrets, which they unwrap themselves", async () => {
+    execFileSync("uv", ["sync", "--locked", "--quiet"], { cwd: PYTHON_DIR, stdio: "inherit" });
+    for (const provider of providers) {
+      const settings = await wrappedBackend(provider, `python ${provider.id}`);
+      const env = { ...process.env, ...settings, ...(provider.id === "aws-kms" ? awsEnv : vaultEnv) };
+      const run = (extra: Record<string, string> = {}) =>
+        spawnSync(`${PYTHON_DIR}/.venv/bin/python`, ["-c", PYTHON], {
+          cwd: PYTHON_DIR,
+          env: { ...env, ...extra },
+          encoding: "utf8",
+        });
+      const result = run();
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({
+        public: await publicKeyOf(settings.CORE_PLATFORM_BACKEND_ID as string),
+        bundles: { "1": bundleKey },
+      });
+      // Another backend's id: every value was bound to this one, so nothing unwraps.
+      const other = run({ CORE_PLATFORM_BACKEND_ID: "01950000-0000-7000-8000-00000000ffff" });
+      expect(other.status).not.toBe(0);
+      expect(other.stderr).toMatch(/KeyUnavailableError/);
+    }
+  });
+
+  it.skipIf(!hasGo)(
+    "give Go backends wrapped secrets, which they unwrap themselves",
+    async () => {
+      const vaultProvider = providers.find((provider) => provider.id === "vault-transit") as Provider;
+      const settings = await wrappedBackend(vaultProvider, "go vault");
+      const result = spawnSync("go", ["run", "./trust/internal/unwrapcheck"], {
+        cwd: GO_DIR,
+        env: { ...process.env, ...settings, ...vaultEnv },
+        encoding: "utf8",
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({
+        public: await publicKeyOf(settings.CORE_PLATFORM_BACKEND_ID as string),
+        bundles: { "1": bundleKey },
+      });
+
+      // The AWS module, against the local KMS server, unwraps what the console wrapped for a backend.
+      const awsProvider = providers.find((provider) => provider.id === "aws-kms") as Provider;
+      const aws = await wrappedBackend(awsProvider, "go aws");
+      const value = parseWrapped(aws.CORE_PLATFORM_BUNDLE_KEY as string, "bundle");
+      const binding = bindings.backendBundle(aws.CORE_PLATFORM_BACKEND_ID as string, 1);
+      const test = spawnSync("go", ["test", "-run", "TestAgainstALocalKMS", "-count=1", "-v", "./..."], {
+        cwd: `${GO_DIR}/keyservice/awskms`,
+        env: {
+          ...process.env,
+          ...awsEnv,
+          CORE_PLATFORM_TEST_KMS_KEY: value.keyRef,
+          CORE_PLATFORM_TEST_KMS_CIPHERTEXT: Buffer.from(value.ciphertext).toString("base64url"),
+          CORE_PLATFORM_TEST_KMS_BINDING: binding,
+          CORE_PLATFORM_TEST_KMS_PLAINTEXT: framePlaintext(binding, Buffer.from(bundleKey, "base64url")).toString(
+            "base64url",
+          ),
+        },
+        encoding: "utf8",
+      });
+      expect(test.status, test.stdout + test.stderr).toBe(0);
+      expect(test.stdout).toMatch(/--- PASS: TestAgainstALocalKMS/);
+    },
+    180_000,
+  );
 
   it("refuse to start when the key service refuses, or can't be reached within the retry window", async () => {
     const vaultProvider = providers.find((provider) => provider.id === "vault-transit") as Provider;

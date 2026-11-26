@@ -145,6 +145,10 @@ describe("preflight refuses, publishing nothing", () => {
     expect(await refusals(REHEARSAL, probes({ goproxyHas: () => true }))).toEqual([
       "The Go module tag go/v0.1.0 already exists.",
     ]);
+    // Each key-service module has its own tag, checked the same way.
+    expect(await refusals(PUBLIC, probes({ remoteTag: (tag) => tag === "go/keyservice/awskms/v0.1.0" }))).toEqual([
+      "The Go module tag go/keyservice/awskms/v0.1.0 already exists.",
+    ]);
   });
 
   it("when a registry can't be checked", async () => {

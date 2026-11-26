@@ -34,6 +34,7 @@ A backend needs:
 | --- | --- |
 | The console's base URL | The installation's `CORE_PLATFORM_BASE_URL`, such as `https://console.example.com`. Tokens are issued for it |
 | The backend's settings | `core-platform trust backend add <service> --by <you>` prints `CORE_PLATFORM_BACKEND_ID`, `_BACKEND_KEY`, `_BUNDLE_KEY` and `_ROOT_PUBLIC_KEY` ([authz.md](authz.md), "Backends and the database") |
+| Wrapped settings | With `--key-service`, the keys are printed wrapped by AWS KMS, Google Cloud KMS, Azure Key Vault or Vault Transit. `trust.env_secrets()` unwraps them at startup; install `avrik-core-platform[aws]`, `[gcp]` or `[azure]` for those key services' SDKs. Vault needs none ([authz.md](authz.md), "Wrapped secrets") |
 | A database login | A role in `core_platform_backend` ([database.md](database.md), section 4), which reads the published tables and writes the inbox |
 | A spool folder | Persistent storage on the backend's machine (section 4) |
 | A service account key (`acp_…`) | Only for workers that call other services: `core-platform keys create …` ([keys.md](keys.md)) |
