@@ -16,6 +16,7 @@ import { eq } from "drizzle-orm";
 
 import { accounts, verifications } from "../../db/schema/auth";
 import { users } from "../../db/schema/identity";
+import { currentPlatformTransaction, touchedHere } from "../trust/database";
 import { credentialGroup } from "../trust/registry";
 import { loadVerifiedState, rowsOf } from "../trust/state";
 import { keysOf, rowVerifies } from "../trust/verify";
@@ -27,20 +28,31 @@ type InternalAdapter = {
   consumeVerificationValue?: (identifier: string) => Promise<VerificationRecord>;
 };
 
-/** Whether a user's committed identity records all verify. */
+/**
+ * Whether a user's identity records all verify. A session can be made in the same platform transaction that wrote the
+ * person's records, as single sign-on does for a new person: those records are read through that transaction, and the
+ * ones it wrote are the platform's own, sealed when it commits. Every other record must verify as committed.
+ */
 export async function identityVerifies(environment: AuthEnvironment, userId: string): Promise<boolean> {
   const { db } = environment;
-  // The person's record is committed before a session is made for them; not finding it isn't a pass. A person signed
-  // in by an extension's provider may have no sign-in account record.
-  const [user] = await db.select().from(users).where(eq(users.id, userId));
-  if (!user || !(await rowVerifies(db, users, user))) return false;
-  const links = await db.select().from(accounts).where(eq(accounts.userId, userId));
-  for (const link of links) if (!(await rowVerifies(db, accounts, link))) return false;
+  const tx = currentPlatformTransaction();
+  const reader = (tx ?? db) as typeof db;
+  const ownUsers = tx ? await touchedHere(tx, "users") : new Set<string>();
+  const ownAccounts = tx ? await touchedHere(tx, "accounts") : new Set<string>();
+  // Not finding the person's record isn't a pass. A person signed in by an extension's provider may have no sign-in
+  // account record.
+  const [user] = await reader.select().from(users).where(eq(users.id, userId));
+  if (!user) return false;
+  const userIsNew = ownUsers.has(JSON.stringify([user.id]));
+  if (!userIsNew && !(await rowVerifies(db, users, user))) return false;
+  const links = await reader.select().from(accounts).where(eq(accounts.userId, userId));
+  const committed = links.filter((link) => !ownAccounts.has(JSON.stringify([link.id])));
+  for (const link of committed) if (!(await rowVerifies(db, accounts, link))) return false;
   return currentInGroup(
     db,
     userId,
-    user ? [{ table: "users", row: user }] : [],
-    links.map((row) => ({ table: "accounts", row })),
+    userIsNew ? [] : [{ table: "users", row: user }],
+    committed.map((row) => ({ table: "accounts", row })),
   );
 }
 

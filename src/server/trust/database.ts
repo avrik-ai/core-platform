@@ -48,6 +48,7 @@ import {
 } from "./seal";
 import { databaseIdentity, seenFile } from "./seen";
 import { TOUCH_FUNCTION_MD5, TOUCHED_TABLE_SQL } from "./triggers";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 type Row = Record<string, unknown>;
 type Transaction = Parameters<Parameters<CorePlatformDatabase["transaction"]>[0]>[0];
@@ -110,6 +111,24 @@ export function trustedDatabase<T extends CorePlatformDatabase>(
   }) as T;
 }
 
+const active = new AsyncLocalStorage<Transaction>();
+
+/**
+ * The platform transaction this code runs in, if any: hooks that run inside one, such as a session made in the same
+ * transaction as its person's records, read through it to see what it has written so far.
+ */
+export function currentPlatformTransaction(): Transaction | undefined {
+  return active.getStore();
+}
+
+/** The records of `table` this platform transaction has written so far, by their primary key as JSON. */
+export async function touchedHere(tx: Transaction, table: string): Promise<Set<string>> {
+  const rows = (await tx.execute(sql`select pk::text as pk from pg_temp.trust_touched where tbl = ${table}`)).rows as {
+    pk: string;
+  }[];
+  return new Set(rows.map((row) => JSON.stringify(JSON.parse(row.pk))));
+}
+
 /** Runs `fn` in a platform transaction on a plain database. */
 export async function platformTransaction<R>(
   db: CorePlatformDatabase,
@@ -125,7 +144,7 @@ export async function platformTransaction<R>(
     Object.defineProperty(tx, SIGNED, { value: signed, configurable: true });
     await tx.execute(sql`select set_config('core_platform.trust', 'on', true)`);
     await tx.execute(sql.raw(TOUCHED_TABLE_SQL));
-    const value = await fn(tx);
+    const value = await active.run(tx, () => fn(tx));
     await sealTouched(tx, keys);
     return value;
   }, config);
