@@ -8,7 +8,6 @@ import "server-only";
 import { APIError } from "better-auth/api";
 
 import type { SignInOption } from "../extensions/types";
-import { type AppleOptions, appleSecretSource } from "./apple";
 import type { CorePlatformAuth } from "./create-auth";
 import { type AuthEnvironment, type AuthParts, authUser, internalsOf } from "./internals";
 import type { SignInMethod, SocialProviderId } from "./sign-in-methods";
@@ -33,14 +32,13 @@ export function getSignInOptions(auth: CorePlatformAuth): SignInOption[] {
 }
 
 export function socialParts(environment: AuthEnvironment, parts: AuthParts) {
-  const { google, apple, microsoft, linkedin, github } = environment.socialProviders;
+  const { google, microsoft, linkedin, github } = environment.socialProviders;
   // Without self sign-up, only people who already have an account, or an invitation, can sign in with a provider. The
   // gate below decides, so Better Auth is always allowed to try.
   const disableImplicitSignUp = false;
   parts.options.push({
     socialProviders: {
       ...(google ? { google: { ...google, disableImplicitSignUp } } : {}),
-      ...(apple ? { apple: appleProvider(apple, disableImplicitSignUp) } : {}),
       ...(microsoft
         ? { microsoft: { ...microsoft, tenantId: microsoft.tenantId ?? "common", disableImplicitSignUp } }
         : {}),
@@ -83,22 +81,4 @@ export function socialParts(environment: AuthEnvironment, parts: AuthParts) {
 /** Whether a route signs in through a social provider: a provider's callback, or the ID-token sign-in. */
 function socialPath(path: string): boolean {
   return path === "/sign-in/social" || path.startsWith("/callback/");
-}
-
-/**
- * Apple's options for Better Auth, with a client secret core-platform makes and renews: read on every use, so a
- * renewed one is picked up (apple.ts). The name Apple sends on the first sign-in becomes the person's name; later
- * sign-ins send none and leave it as it is.
- */
-function appleProvider(options: AppleOptions, disableImplicitSignUp: boolean) {
-  const secret = appleSecretSource(options);
-  return {
-    clientId: options.clientId,
-    // An iOS app's ID tokens name its bundle ID; the web's name the Services ID. Both are accepted.
-    ...(options.appBundleId ? { audience: [options.clientId, options.appBundleId] } : {}),
-    disableImplicitSignUp,
-    get clientSecret() {
-      return secret();
-    },
-  };
 }

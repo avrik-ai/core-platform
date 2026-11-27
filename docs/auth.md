@@ -96,8 +96,8 @@ the person can't enter either. For a credential, it's the credential's own org.
 | Option | Default | Notes |
 | --- | --- | --- |
 | `selfSignUp` | `false` | Off, only invited or provisioned people get accounts. A social provider creates one only for an email it verified that has a pending invitation. Turn it on for hosted or trial installations |
-| `socialProviders` | none | `google`, `linkedin` and `github` with `clientId` and `clientSecret`; `microsoft` with those and `tenantId` (default `"common"`); `apple` with `clientId` (the Services ID), `teamId`, `keyId`, `privateKey` or `privateKeyFile`, and optionally `appBundleId` |
-| `signIn.methods` | email and every provider in `socialProviders` | The ways of signing in to offer, from `email`, `google`, `apple`, `microsoft`, `linkedin` and `github` ("Sign-in methods" below) |
+| `socialProviders` | none | `google`, `linkedin` and `github` with `clientId` and `clientSecret`; and `microsoft` with those and `tenantId` (default `"common"`) |
+| `signIn.methods` | email and every provider in `socialProviders` | The ways of signing in to offer, from `email`, `google`, `microsoft`, `linkedin` and `github` ("Sign-in methods" below) |
 | `session` | `{ idleHours: 8, maxHours: 24 }` | A session ends after this long idle, and this long after sign-in however active |
 | `trustedOrigins` | the base URL | Other origins allowed to call the browser endpoints and to make changes with a session cookie |
 | `ipAddress` | trust `X-Forwarded-For` | Behind a proxy, name its header (`headers`) or the proxies to trust (`trustedProxies`), so per-source limits can't be bypassed with a forged header |
@@ -118,7 +118,7 @@ The examples in this repository read these variables. `createCorePlatformAuth` i
 
 ### Sign-in methods
 
-Each installation chooses its ways of signing in: `email` (email and password), and the providers `google`, `apple`,
+Each installation chooses its ways of signing in: `email` (email and password), and the providers `google`,
 `microsoft`, `linkedin` and `github`. In code, pass `signIn: { methods: [...] }` with each chosen provider's credentials in
 `socialProviders`. A console reads them from the environment with `signInFromEnvironment()`, as the reference console
 and its image do:
@@ -127,7 +127,6 @@ and its image do:
 | --- | --- |
 | `CORE_PLATFORM_SIGN_IN_METHODS` | The methods, separated by commas, such as `email,google,microsoft`. Unset, email and every provider with credentials are on |
 | `CORE_PLATFORM_GOOGLE_CLIENT_ID`, `CORE_PLATFORM_GOOGLE_CLIENT_SECRET` | Google |
-| `CORE_PLATFORM_APPLE_CLIENT_ID`, `CORE_PLATFORM_APPLE_TEAM_ID`, `CORE_PLATFORM_APPLE_KEY_ID`, and `CORE_PLATFORM_APPLE_PRIVATE_KEY` or `CORE_PLATFORM_APPLE_PRIVATE_KEY_FILE` | Apple: the Services ID, the Team ID, the key's ID and the .p8 key. `CORE_PLATFORM_APPLE_APP_BUNDLE_ID` adds an iOS app's bundle ID |
 | `CORE_PLATFORM_MICROSOFT_CLIENT_ID`, `CORE_PLATFORM_MICROSOFT_CLIENT_SECRET`, `CORE_PLATFORM_MICROSOFT_TENANT_ID` | Microsoft. The tenant defaults to `common` |
 | `CORE_PLATFORM_LINKEDIN_CLIENT_ID`, `CORE_PLATFORM_LINKEDIN_CLIENT_SECRET` | LinkedIn |
 | `CORE_PLATFORM_GITHUB_CLIENT_ID`, `CORE_PLATFORM_GITHUB_CLIENT_SECRET` | GitHub |
@@ -153,21 +152,6 @@ Each installation registers its own application with each provider. The callback
 
 - **Google**: Google Cloud console, OAuth client of type "Web application".
 - **GitHub**: Settings, Developer settings, OAuth Apps. Ask for the `user:email` scope.
-- **Apple**: Apple Developer, Certificates, Identifiers & Profiles.
-  1. Create a Services ID for the console's domain, with the callback as its return URL.
-  2. Create a key with Sign in with Apple enabled, and download its `.p8` file. Apple shows it only once.
-  3. Give core-platform the Services ID, your Team ID, the key's ID and the `.p8` key.
-
-  core-platform makes the short-lived client secret Apple requires from them, and makes a new one well before it
-  expires. Apple returns with a form post from `https://appleid.apple.com`, which is trusted on Apple's callback only.
-  Apple sends a person's name the first time they agree to sign in. It's kept if that sign-in creates their account,
-  and later sign-ins leave it as it is. If that first sign-in doesn't create the account, for example because it
-  isn't invited yet, the name is lost and their email's first part is used. They can rename themselves in Settings, or
-  remove the console from their Apple ID's apps and sign in again.
-
-  A person who hides their email gets an `@privaterelay.appleid.com` address. That's a new account, not a link to one
-  with their real address, and only with self sign-up on: invitations are for real addresses. With self sign-up off,
-  such a person shares their email instead, or removes the console from their Apple ID's apps and tries again.
 - **Microsoft**: Entra ID, App registrations. `tenantId: "common"` accepts work and personal accounts.
 - **LinkedIn**: LinkedIn Developers. Create an app and add the "Sign In with LinkedIn using OpenID Connect" product.
 

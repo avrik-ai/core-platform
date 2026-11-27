@@ -18,7 +18,6 @@ import { registerOpenApiRoute } from "../api/openapi-route";
 import type { Extension } from "../extensions/types";
 import { trustedDatabase } from "../trust/database";
 import { accountParts } from "./accounts";
-import { APPLE_ORIGIN } from "./apple";
 import { auditParts } from "./auth-audit";
 import type { BrandEmailOptions } from "./emails";
 import type { RouteHandler } from "./internals";
@@ -299,13 +298,7 @@ export function betterAuthOptions(environment: AuthEnvironment, parts: AuthParts
     appName: environment.brand?.name ?? "core-platform",
     baseURL: environment.baseURL,
     secret: environment.secret,
-    // Apple returns with a form post from its own origin: trusted on Apple's callback only, nowhere else.
-    trustedOrigins: environment.socialProviders.apple
-      ? (request?: Request) =>
-          request && new URL(request.url).pathname.endsWith("/callback/apple")
-            ? [...environment.trustedOrigins, APPLE_ORIGIN]
-            : environment.trustedOrigins
-      : environment.trustedOrigins,
+    trustedOrigins: environment.trustedOrigins,
     // Transactions keep multi-step writes atomic, and some extension plugins require them.
     database: drizzleAdapter(environment.db, {
       provider: "pg",
