@@ -5,16 +5,23 @@
  */
 import "server-only";
 
+import { APIError } from "better-auth/api";
+
 import type { SignInOption } from "../extensions/types";
 import type { CorePlatformAuth } from "./create-auth";
 import { type AuthEnvironment, type AuthParts, authUser, internalsOf } from "./internals";
+import type { SignInMethod, SocialProviderId } from "./sign-in-methods";
 
-export type SocialProviderId = "google" | "github" | "microsoft";
+export type { SocialProviderId } from "./sign-in-methods";
 
-/** The providers this installation configured, in a stable order, for SignInScreen's buttons. */
+/** The providers this installation offers, in a stable order, for SignInScreen's buttons. */
 export function getEnabledProviders(auth: CorePlatformAuth): SocialProviderId[] {
-  const configured = internalsOf(auth).environment.socialProviders;
-  return (["google", "github", "microsoft"] as const).filter((id) => Boolean(configured[id]));
+  return internalsOf(auth).environment.signInMethods.filter((method): method is SocialProviderId => method !== "email");
+}
+
+/** Every sign-in method this installation offers, email included when it's on. */
+export function getSignInMethods(auth: CorePlatformAuth): SignInMethod[] {
+  return [...internalsOf(auth).environment.signInMethods];
 }
 
 /** Feature 012: the sign-in options the extensions' providers declare, for SignInScreen's `signInOptions`. */
@@ -26,8 +33,9 @@ export function getSignInOptions(auth: CorePlatformAuth): SignInOption[] {
 
 export function socialParts(environment: AuthEnvironment, parts: AuthParts) {
   const { google, github, microsoft } = environment.socialProviders;
-  // Without self sign-up, only people who already have an account can sign in with a provider (FR-004).
-  const disableImplicitSignUp = !environment.selfSignUp;
+  // Without self sign-up, only people who already have an account, or an invitation, can sign in with a provider. The
+  // gate below decides, so Better Auth is always allowed to try.
+  const disableImplicitSignUp = false;
   parts.options.push({
     socialProviders: {
       ...(google ? { google: { ...google, disableImplicitSignUp } } : {}),
@@ -37,6 +45,21 @@ export function socialParts(environment: AuthEnvironment, parts: AuthParts) {
         : {}),
     },
     account: { accountLinking: { enabled: true } },
+  });
+
+  // A new person through a social provider: allowed with self sign-up on, or, with it off, when the provider verified
+  // the email and a check (a pending invitation for it) allows it. Better Auth's own setting can be overridden by a
+  // client asking to sign up (`requestSignUp`), so this is what enforces self sign-up for providers.
+  parts.databaseHooks.userCreateBefore.push(async (user, context) => {
+    const path = (context as { path?: string } | null)?.path ?? "";
+    if (!socialPath(path) || environment.selfSignUp) return user;
+    const email = typeof user.email === "string" ? user.email : "";
+    if (user.emailVerified === true && email) {
+      for (const check of parts.providerSignUpChecks) if (await check({ email })) return user;
+    }
+    // The sign-in screen shows this as "Sign-up needs an invitation". Only the address's owner gets this far, since the
+    // provider verified it, so it reveals nothing.
+    throw new APIError("FORBIDDEN", { code: "signup_disabled", message: "Sign-up needs an invitation." });
   });
 
   // Nobody gets a session before their email is verified (FR-001, FR-010). Password sign-in already refuses them;
@@ -52,4 +75,9 @@ export function socialParts(environment: AuthEnvironment, parts: AuthParts) {
     }
     return false;
   });
+}
+
+/** Whether a route signs in through a social provider: a provider's callback, or the ID-token sign-in. */
+function socialPath(path: string): boolean {
+  return path === "/sign-in/social" || path.startsWith("/callback/");
 }

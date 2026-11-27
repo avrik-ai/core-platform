@@ -343,7 +343,7 @@ export function describeAgent(agent: string | null | undefined): string {
   return `${browser} on ${os}`;
 }
 
-export function AccountSecurityScreen(props: SettingsProps = {}) {
+export function AccountSecurityScreen(props: SettingsProps & { passwordSignIn?: boolean } = {}) {
   const base = props.authBasePath ?? "/api/auth";
   const call = async <T,>(path: string, body?: unknown): Promise<T> => {
     const response = await fetch(`${base}${path}`, {
@@ -416,7 +416,11 @@ export function AccountSecurityScreen(props: SettingsProps = {}) {
   return (
     <div className="flex flex-col gap-6">
       <SettingsCard title="Password" description="Changing it signs you out everywhere else.">
-        {accounts.status === "ready" && !hasPassword ? (
+        {props.passwordSignIn === false ? (
+          <p className="text-muted-foreground text-sm">
+            This installation doesn't use passwords. You sign in with a provider such as Google or Microsoft.
+          </p>
+        ) : accounts.status === "ready" && !hasPassword ? (
           <p className="text-muted-foreground text-sm">
             You sign in with {(accounts.data ?? []).map((account) => account.providerId).join(", ") || "single sign-on"}
             , so there's no password to change here.

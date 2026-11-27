@@ -55,7 +55,7 @@ export type TestDirectory = {
 export function createTestDirectory(
   database: TestDatabase,
   options: CorePlatformDirectoryOptions = {},
-  authOptions: { selfSignUp?: boolean } = {},
+  authOptions: Parameters<typeof createTestAuth>[1] = {},
   /** More authorization declarations, such as feature 011's test module with events. */
   extraModules: ModuleAuthorization[] = [],
 ): TestDirectory {

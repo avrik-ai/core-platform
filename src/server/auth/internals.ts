@@ -14,6 +14,7 @@ import type { Extension } from "../extensions/types";
 import type { BrandEmailOptions } from "./emails";
 import type { RequestIdentity } from "./identity";
 import type { Mailer } from "./mailer";
+import type { SignInMethod, SocialProvidersOptions } from "./sign-in-methods";
 
 /** Better Auth's models, mapped to our tables (research R2). */
 export const AUTH_SCHEMA = {
@@ -39,11 +40,10 @@ export type AuthEnvironment = {
    * it from its directory options; auth on its own behaves as multi-org.
    */
   orgMode: "single" | "multi";
-  socialProviders: {
-    google?: { clientId: string; clientSecret: string };
-    github?: { clientId: string; clientSecret: string };
-    microsoft?: { clientId: string; clientSecret: string; tenantId?: string };
-  };
+  /** The enabled providers' credentials only (sign-in-methods.ts). */
+  socialProviders: SocialProvidersOptions;
+  /** The sign-in methods this installation offers, in a fixed order. */
+  signInMethods: SignInMethod[];
   trustedOrigins: string[];
   ipAddress: { headers?: string[]; trustedProxies?: string[] } | undefined;
   limits: { idleMs: number; maxMs: number };
@@ -99,6 +99,11 @@ export type AuthParts = {
    * pending invitation for the same address (feature 005, FR-004).
    */
   signUpChecks: ((input: { email: string; headers: Headers | undefined }) => Promise<boolean>)[];
+  /**
+   * Whether a new person may get an account through a social provider while self sign-up is off: given the email the
+   * provider verified, such as one with a pending invitation (directory). Any check saying yes allows it.
+   */
+  providerSignUpChecks: ((input: { email: string }) => Promise<boolean>)[];
   /** Conditions for entering an org beyond an active membership, such as an SSO session (US6). */
   orgEntryChecks: ((input: OrgEntryInput) => Promise<"ok" | "sso-required">)[];
   /** Where an org's SSO sign-in starts, for SSO_REQUIRED responses (US6). */

@@ -477,6 +477,22 @@ async function pendingByToken(db: CorePlatformDatabase, token: string) {
   return { invitation, orgName: row.orgName };
 }
 
+/**
+ * A new person through a social provider, while self sign-up is off: the provider verified the email, so a pending
+ * invitation for that exact address, in an org that isn't removed, lets the account be created. They then accept it
+ * from the invitation link.
+ */
+export function invitationProviderSignUpCheck(internals: DirectoryInternals) {
+  return async (input: { email: string }) => {
+    const rows = await internals.db
+      .select({ invitation: invitations, orgRemoved: orgs.removedAt })
+      .from(invitations)
+      .innerJoin(orgs, eq(orgs.id, invitations.orgId))
+      .where(eq(invitations.emailKey, keyOf(input.email)));
+    return rows.some((row) => !row.orgRemoved && isPending(row.invitation) && row.invitation.expiresAt > new Date());
+  };
+}
+
 /** The header the sign-up screen sends a pending invitation's token in, when self sign-up is off (FR-004). */
 export const INVITATION_HEADER = "x-core-platform-invitation";
 

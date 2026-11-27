@@ -7,7 +7,7 @@ import { setupServer } from "msw/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { resolveSessionIdentity } from "../../../src/server/auth/identity.ts";
-import { getEnabledProviders } from "../../../src/server/auth/social.ts";
+import { getEnabledProviders, getSignInMethods } from "../../../src/server/auth/social.ts";
 import { migratedDatabase } from "../helpers.ts";
 import { browser, createTestAuth, type TestAuth } from "./helpers.ts";
 
@@ -190,6 +190,35 @@ describe("social sign-in", () => {
     expect(response.status).toBeGreaterThanOrEqual(400);
   });
 
+  it("offers only the chosen methods, and a provider left out answers as if it weren't configured", async () => {
+    const setup = createTestAuth(database(), {
+      socialProviders: PROVIDERS,
+      signIn: { methods: ["email", "google"] },
+    });
+    expect(getSignInMethods(setup.auth)).toEqual(["email", "google"]);
+    expect(getEnabledProviders(setup.auth)).toEqual(["google"]);
+    const response = await browser(setup.auth).post("/sign-in/social", { provider: "github", callbackURL: "/" });
+    expect(response.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("with email off, refuses every password route alike, and still signs in with a provider", async () => {
+    const setup = createTestAuth(database(), { socialProviders: PROVIDERS, signIn: { methods: ["github"] } });
+    const client = browser(setup.auth);
+    const known = await socialSignIn(setup, "github");
+    const email = profile.email;
+    for (const [path, body] of [
+      ["/sign-in/email", { email, password: "a-long-password-123" }],
+      ["/sign-in/email", { email: "nobody@example.com", password: "a-long-password-123" }],
+      ["/sign-up/email", { email: "new@example.com", password: "a-long-password-123", name: "New" }],
+      ["/request-password-reset", { email, redirectTo: "/reset-password" }],
+      ["/reset-password", { token: "x", newPassword: "a-long-password-123" }],
+    ] as const) {
+      const response = await client.post(path, body);
+      expect(response.status, path).toBe(404);
+    }
+    expect(await resolveSessionIdentity(setup.auth, known.person.headers())).not.toBeNull();
+  });
+
   it("without self sign-up, refuses a new social account but lets an existing linked one in", async () => {
     const open = createTestAuth(database(), { socialProviders: PROVIDERS });
     await socialSignIn(open, "github");
@@ -199,7 +228,7 @@ describe("social sign-in", () => {
 
     profile = { id: "9999", email: "stranger@example.com", name: "Stranger", emailVerified: true };
     const stranger = await socialSignIn(closed, "github");
-    expect(stranger.location).toContain("error=");
+    expect(stranger.location).toContain("error=signup_disabled");
     expect(await database().query("select 1 from core_platform.users where email = 'stranger@example.com'")).toEqual(
       [],
     );

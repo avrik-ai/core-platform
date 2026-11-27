@@ -15,7 +15,7 @@ import type { CorePlatformAuthz } from "../authz/create-authz";
 import { authzInternalsOf } from "../authz/internals";
 import { ACCENT_BACKGROUNDS } from "./accent";
 import { type AppModuleInfo, type DirectoryInternals, registerDirectory, registerForAuth } from "./internals";
-import { invitationSignUpCheck } from "./invitations";
+import { invitationProviderSignUpCheck, invitationSignUpCheck } from "./invitations";
 import { registerRoutes } from "./routes";
 
 export type AppModule = {
@@ -243,6 +243,7 @@ export function createCorePlatformDirectory(
   registerForAuth(authz.auth, internals);
   registerRoutes(internals, directory);
   auth003.parts.signUpChecks.push(invitationSignUpCheck(internals));
+  auth003.parts.providerSignUpChecks.push(invitationProviderSignUpCheck(internals));
 
   mountRoutes(auth003.parts, {
     baseURL: auth003.environment.baseURL,

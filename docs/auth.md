@@ -57,13 +57,16 @@ Mount the screens at these routes, or pass `paths` to each screen and `pages` to
 
 | Route | Screen |
 | --- | --- |
-| `/sign-in` | `<SignInScreen providers={getEnabledProviders(auth)} />` |
+| `/sign-in` | `<SignInScreen providers={getEnabledProviders(auth)} passwordSignIn={getSignInMethods(auth).includes("email")} />` |
 | `/sign-up` | `<SignUpScreen />` |
 | `/verify-email` | `<VerifyEmailScreen />` |
 | `/forgot-password` | `<ForgotPasswordScreen />` |
 | `/reset-password` | `<ResetPasswordScreen />` |
 | `/choose-org` | `<ChooseOrgScreen />` |
 | `/no-org` | `<NoOrgScreen />` |
+
+With email off, don't mount `/sign-up`, `/forgot-password` or `/reset-password`. Pass the same `passwordSignIn` to
+`InvitationScreen` and `AccountSecurityScreen`, so they don't offer creating or changing a password.
 
 Every screen also takes `authBasePath` (where you mount `auth.handler`, default `/api/auth`) and `afterSignInPath`
 (default `/`). `SignInScreen` takes `signInOptions={getSignInOptions(auth)}` for ways to sign in that extensions add
@@ -92,8 +95,9 @@ the person can't enter either. For a credential, it's the credential's own org.
 
 | Option | Default | Notes |
 | --- | --- | --- |
-| `selfSignUp` | `false` | Off, only invited or provisioned people get accounts, and social sign-in can't create new ones. Turn it on for hosted or trial installations |
+| `selfSignUp` | `false` | Off, only invited or provisioned people get accounts. A social provider creates one only for an email it verified that has a pending invitation. Turn it on for hosted or trial installations |
 | `socialProviders` | none | `google`, `github` and `microsoft` (with `tenantId`, default `"common"`), each with `clientId` and `clientSecret` |
+| `signIn.methods` | email and every provider in `socialProviders` | The ways of signing in to offer, from `email`, `google`, `microsoft` and `github` ("Sign-in methods" below) |
 | `session` | `{ idleHours: 8, maxHours: 24 }` | A session ends after this long idle, and this long after sign-in however active |
 | `trustedOrigins` | the base URL | Other origins allowed to call the browser endpoints and to make changes with a session cookie |
 | `ipAddress` | trust `X-Forwarded-For` | Behind a proxy, name its header (`headers`) or the proxies to trust (`trustedProxies`), so per-source limits can't be bypassed with a forged header |
@@ -111,6 +115,34 @@ The examples in this repository read these variables. `createCorePlatformAuth` i
 | `CORE_PLATFORM_AUTH_SECRET` | The console. It signs cookies and encrypts signing keys, so keep it stable and secret |
 | `CORE_PLATFORM_MAIL_FILE` | `consoleMailer`, which also appends each email to this file as one JSON line |
 | `CORE_PLATFORM_ALLOW_CONSOLE_MAILER` | `consoleMailer` in a production build. It refuses to send there unless this is `1`, because it logs sign-in and reset links. Use it only for tests and local demos |
+
+### Sign-in methods
+
+Each installation chooses its ways of signing in: `email` (email and password), and the providers `google`,
+`microsoft` and `github`. In code, pass `signIn: { methods: [...] }` with each chosen provider's credentials in
+`socialProviders`. A console reads them from the environment with `signInFromEnvironment()`, as the reference console
+and its image do:
+
+| Variable | |
+| --- | --- |
+| `CORE_PLATFORM_SIGN_IN_METHODS` | The methods, separated by commas, such as `email,google,microsoft`. Unset, email and every provider with credentials are on |
+| `CORE_PLATFORM_GOOGLE_CLIENT_ID`, `CORE_PLATFORM_GOOGLE_CLIENT_SECRET` | Google |
+| `CORE_PLATFORM_MICROSOFT_CLIENT_ID`, `CORE_PLATFORM_MICROSOFT_CLIENT_SECRET`, `CORE_PLATFORM_MICROSOFT_TENANT_ID` | Microsoft. The tenant defaults to `common` |
+| `CORE_PLATFORM_GITHUB_CLIENT_ID`, `CORE_PLATFORM_GITHUB_CLIENT_SECRET` | GitHub |
+
+- **Refused at startup**, in one line naming what to set: no method at all, an unknown method, a chosen provider
+  missing a credential, or a provider with only some of its settings. Credentials for a provider that isn't chosen are
+  ignored, with a warning.
+- **The sign-in screen** shows only the methods that are on. A provider that isn't on answers as if it weren't
+  configured.
+- **With email off**, the password routes (sign-in, sign-up, password reset and change) answer "not found" for every
+  address, and the screens offer only the providers. Emails other than for passwords, such as invitations and
+  verification, are still sent.
+  - People who have a password sign in through a provider that verifies the same email, which links to their account.
+  - Invited people open the invitation link and sign in with a provider that verifies the invited address. That
+    creates their account, even with self sign-up off, and they accept the invitation as usual.
+- **`CORE_PLATFORM_SIGN_IN_METHODS` set but empty** is refused like an empty list. Leave it unset for the default.
+- **Changing the choice** changes no stored record. Sessions already made continue until they end.
 
 ### Social providers
 

@@ -20,7 +20,9 @@ export function AccessProvider(props: {
 // Warning: (ae-forgotten-export) The symbol "SettingsProps" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
-export function AccountSecurityScreen(props?: SettingsProps): JSX.Element;
+export function AccountSecurityScreen(props?: SettingsProps & {
+    passwordSignIn?: boolean;
+}): JSX.Element;
 
 // @public (undocumented)
 export function AppSettingsScreen(props: AppSettingsScreenProps): JSX.Element;
@@ -318,6 +320,7 @@ export function InvitationScreen(props: InvitationScreenProps): JSX.Element;
 export type InvitationScreenProps = DirectoryScreenProps & {
     token: string;
     authBasePath?: string;
+    passwordSignIn?: boolean;
 };
 
 // @public (undocumented)
@@ -656,6 +659,7 @@ export function SignInScreen(props: SignInScreenProps): JSX.Element;
 
 // @public (undocumented)
 export type SignInScreenProps = AuthScreenProps & {
+    passwordSignIn?: boolean;
     providers?: SocialProvider[];
     signInOptions?: SignInOptionView[];
     children?: ReactNode;
@@ -726,7 +730,7 @@ export function VerifyEmailScreen(props: AuthScreenProps): JSX.Element;
 
 // Warnings were encountered during analysis:
 //
-// types/platform/auth/sign-in-screen.d.ts:10:5 - (ae-forgotten-export) The symbol "SignInOptionView" needs to be exported by the entry point index.d.ts
+// types/platform/auth/sign-in-screen.d.ts:12:5 - (ae-forgotten-export) The symbol "SignInOptionView" needs to be exported by the entry point index.d.ts
 // types/platform/directory/app-settings-screen.d.ts:10:9 - (ae-forgotten-export) The symbol "FieldProblem" needs to be exported by the entry point index.d.ts
 // types/platform/license/api.d.ts:23:9 - (ae-forgotten-export) The symbol "LicenseStageName" needs to be exported by the entry point index.d.ts
 // types/platform/module/define-module.d.ts:44:5 - (ae-forgotten-export) The symbol "ModulePageProps" needs to be exported by the entry point index.d.ts

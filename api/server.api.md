@@ -353,6 +353,9 @@ export type AuthParts = {
         email: string;
         headers: Headers | undefined;
     }) => Promise<boolean>)[];
+    providerSignUpChecks: ((input: {
+        email: string;
+    }) => Promise<boolean>)[];
     orgEntryChecks: ((input: OrgEntryInput) => Promise<"ok" | "sso-required">)[];
     ssoUrlFor: (orgId: string) => Promise<string | null>;
     credentialResolvers: ((request: Request) => Promise<RequestIdentity | null | undefined>)[];
@@ -748,21 +751,8 @@ export type CorePlatformAuthOptions = {
     mailer: Mailer;
     brand?: BrandEmailOptions;
     selfSignUp?: boolean;
-    socialProviders?: {
-        google?: {
-            clientId: string;
-            clientSecret: string;
-        };
-        github?: {
-            clientId: string;
-            clientSecret: string;
-        };
-        microsoft?: {
-            clientId: string;
-            clientSecret: string;
-            tenantId?: string;
-        };
-    };
+    socialProviders?: SocialProvidersOptions;
+    signIn?: SignInOptions;
     session?: {
         idleHours?: number;
         maxHours?: number;
@@ -1323,6 +1313,9 @@ export const getRole: (access: Access, input: {
 
 // @public (undocumented)
 export const getServiceAccount: (access: Access, id: string) => Promise<ServiceAccountDetails>;
+
+// @public
+export function getSignInMethods(auth: CorePlatformAuth): SignInMethod[];
 
 // @public
 export function getSignInOptions(auth: CorePlatformAuth): SignInOption[];
@@ -2418,11 +2411,36 @@ export const setServiceAccountStatus: (access: Access, id: string, input: {
     status: "active" | "disabled";
 }) => Promise<ServiceAccountSummary>;
 
+// @public (undocumented)
+export const SIGN_IN_METHODS: readonly ["email", "google", "microsoft", "github"];
+
+// @public
+export class SignInConfigError extends Error {
+    // (undocumented)
+    name: string;
+}
+
+// Warning: (ae-forgotten-export) The symbol "Environment" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function signInFromEnvironment(env?: Environment): {
+    signIn: SignInOptions;
+    socialProviders: SocialProvidersOptions;
+};
+
+// @public (undocumented)
+export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
+
 // @public
 export type SignInOption = {
     label: string;
     asks: "email";
     path: string;
+};
+
+// @public (undocumented)
+export type SignInOptions = {
+    methods?: readonly SignInMethod[];
 };
 
 // @public
@@ -2496,7 +2514,24 @@ export type SimulatedBehavior = {
 };
 
 // @public (undocumented)
-export type SocialProviderId = "google" | "github" | "microsoft";
+export type SocialProviderId = Exclude<SignInMethod, "email">;
+
+// @public (undocumented)
+export type SocialProvidersOptions = {
+    google?: {
+        clientId: string;
+        clientSecret: string;
+    };
+    github?: {
+        clientId: string;
+        clientSecret: string;
+    };
+    microsoft?: {
+        clientId: string;
+        clientSecret: string;
+        tenantId?: string;
+    };
+};
 
 // Warning: (ae-forgotten-export) The symbol "startInput" needs to be exported by the entry point index.d.ts
 //
@@ -2646,8 +2681,8 @@ export function withSealedSql<T>(pool: pg.Pool, run: (query: SealedQuery) => Pro
 // types/server/api/describe.d.ts:33:5 - (ae-forgotten-export) The symbol "RouteResponse" needs to be exported by the entry point index.d.ts
 // types/server/audit/query.d.ts:30:5 - (ae-forgotten-export) The symbol "AuditKind" needs to be exported by the entry point index.d.ts
 // types/server/audit/retention.d.ts:15:5 - (ae-forgotten-export) The symbol "AUDIT_RETENTION_DAYS" needs to be exported by the entry point index.d.ts
-// types/server/auth/create-auth.d.ts:69:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
-// types/server/auth/internals.d.ts:1111:9 - (ae-forgotten-export) The symbol "RouteHandler" needs to be exported by the entry point index.d.ts
+// types/server/auth/create-auth.d.ts:62:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
+// types/server/auth/internals.d.ts:1101:9 - (ae-forgotten-export) The symbol "RouteHandler" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:64:5 - (ae-forgotten-export) The symbol "Change" needs to be exported by the entry point index.d.ts
 // types/server/authz/create-authz.d.ts:21:5 - (ae-forgotten-export) The symbol "AuthzDefinition" needs to be exported by the entry point index.d.ts
@@ -2663,7 +2698,7 @@ export function withSealedSql<T>(pool: pg.Pool, run: (query: SealedQuery) => Pro
 // types/server/console/create-console.d.ts:38:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:83:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
 // types/server/extensions/certificate.d.ts:20:5 - (ae-forgotten-export) The symbol "ExtensionNamespace" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:256:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:255:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
 // types/server/trust/keys.d.ts:56:5 - (ae-forgotten-export) The symbol "KeyServiceResolver" needs to be exported by the entry point index.d.ts
 
