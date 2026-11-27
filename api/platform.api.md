@@ -674,7 +674,7 @@ export type SignUpScreenProps = AuthScreenProps & {
 };
 
 // @public
-export type SocialProvider = "google" | "apple" | "microsoft" | "linkedin" | "github";
+export type SocialProvider = "google" | "microsoft" | "linkedin" | "github";
 
 // @public (undocumented)
 export function StageBadge(input: {

@@ -19,7 +19,6 @@ export {
   listAuditRecords,
 } from "./audit/records";
 export { type AuditRetention, applyAuditRetention, getAuditRetention } from "./audit/retention";
-export type { AppleOptions } from "./auth/apple";
 export {
   type CorePlatformAuth,
   type CorePlatformAuthOptions,
