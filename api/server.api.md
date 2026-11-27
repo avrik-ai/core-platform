@@ -62,6 +62,16 @@ export function addLicenseKey(access: Access, input: {
 // @public (undocumented)
 export function addTeamMembers(access: Access, input: z.input<typeof membersInput>): Promise<TeamDetail>;
 
+// @public (undocumented)
+export type AppleOptions = {
+    clientId: string;
+    teamId: string;
+    keyId: string;
+    privateKey?: string;
+    privateKeyFile?: string;
+    appBundleId?: string;
+};
+
 // @public
 export function applyAuditRetention(audit: CorePlatformAudit, options?: {
     limit?: number | undefined;
@@ -2412,7 +2422,7 @@ export const setServiceAccountStatus: (access: Access, id: string, input: {
 }) => Promise<ServiceAccountSummary>;
 
 // @public (undocumented)
-export const SIGN_IN_METHODS: readonly ["email", "google", "microsoft", "github"];
+export const SIGN_IN_METHODS: readonly ["email", "google", "apple", "microsoft", "linkedin", "github"];
 
 // @public
 export class SignInConfigError extends Error {
@@ -2522,14 +2532,19 @@ export type SocialProvidersOptions = {
         clientId: string;
         clientSecret: string;
     };
-    github?: {
-        clientId: string;
-        clientSecret: string;
-    };
+    apple?: AppleOptions;
     microsoft?: {
         clientId: string;
         clientSecret: string;
         tenantId?: string;
+    };
+    linkedin?: {
+        clientId: string;
+        clientSecret: string;
+    };
+    github?: {
+        clientId: string;
+        clientSecret: string;
     };
 };
 

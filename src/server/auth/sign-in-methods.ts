@@ -5,15 +5,20 @@
  */
 import "server-only";
 
-export const SIGN_IN_METHODS = ["email", "google", "microsoft", "github"] as const;
+import type { AppleOptions } from "./apple";
+
+export const SIGN_IN_METHODS = ["email", "google", "apple", "microsoft", "linkedin", "github"] as const;
 export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
 export type SocialProviderId = Exclude<SignInMethod, "email">;
 export const SOCIAL_PROVIDER_IDS = SIGN_IN_METHODS.filter((method): method is SocialProviderId => method !== "email");
 
 export type SocialProvidersOptions = {
   google?: { clientId: string; clientSecret: string };
-  github?: { clientId: string; clientSecret: string };
+  /** Apple makes its client secret from these (apple.ts). */
+  apple?: AppleOptions;
   microsoft?: { clientId: string; clientSecret: string; tenantId?: string };
+  linkedin?: { clientId: string; clientSecret: string };
+  github?: { clientId: string; clientSecret: string };
 };
 
 export type SignInOptions = {
@@ -77,9 +82,20 @@ export function resolveSignIn(
 
 type Environment = Record<string, string | undefined>;
 
-const PROVIDER_SETTINGS: Record<SocialProviderId, { name: string; settings: string[]; optional?: string[] }> = {
+const PROVIDER_SETTINGS: Record<
+  SocialProviderId,
+  { name: string; settings: string[]; optional?: string[]; oneOf?: string[] }
+> = {
   google: { name: "GOOGLE", settings: ["CLIENT_ID", "CLIENT_SECRET"] },
+  // The private key inline or as a file; the Services ID is the client ID.
+  apple: {
+    name: "APPLE",
+    settings: ["CLIENT_ID", "TEAM_ID", "KEY_ID"],
+    oneOf: ["PRIVATE_KEY", "PRIVATE_KEY_FILE"],
+    optional: ["APP_BUNDLE_ID"],
+  },
   microsoft: { name: "MICROSOFT", settings: ["CLIENT_ID", "CLIENT_SECRET"], optional: ["TENANT_ID"] },
+  linkedin: { name: "LINKEDIN", settings: ["CLIENT_ID", "CLIENT_SECRET"] },
   github: { name: "GITHUB", settings: ["CLIENT_ID", "CLIENT_SECRET"] },
 };
 
@@ -89,7 +105,9 @@ const PROVIDER_SETTINGS: Record<SocialProviderId, { name: string; settings: stri
  * - `CORE_PLATFORM_SIGN_IN_METHODS`: the methods, separated by commas, such as `email,google,microsoft`. Unset, email
  *   and every provider with credentials are on.
  * - Each provider's credentials: `CORE_PLATFORM_GOOGLE_CLIENT_ID` and `CORE_PLATFORM_GOOGLE_CLIENT_SECRET`,
- *   `CORE_PLATFORM_MICROSOFT_…` (with `_TENANT_ID`, default `common`) and `CORE_PLATFORM_GITHUB_…`.
+ *   `CORE_PLATFORM_MICROSOFT_…` (with `_TENANT_ID`, default `common`), `CORE_PLATFORM_LINKEDIN_…`,
+ *   `CORE_PLATFORM_GITHUB_…`, and for Apple `CORE_PLATFORM_APPLE_CLIENT_ID` (the Services ID), `_TEAM_ID`, `_KEY_ID`
+ *   and `_PRIVATE_KEY` or `_PRIVATE_KEY_FILE`, with `_APP_BUNDLE_ID` optional.
  *
  * Throws SignInConfigError, one line naming the setting, for a chosen provider missing one, or a provider with only
  * some of its settings.
@@ -108,19 +126,21 @@ export function signInFromEnvironment(env: Environment = process.env): {
           .filter(Boolean);
   const socialProviders: SocialProvidersOptions = {};
   for (const id of SOCIAL_PROVIDER_IDS) {
-    const { name, settings, optional = [] } = PROVIDER_SETTINGS[id];
+    const { name, settings, optional = [], oneOf = [] } = PROVIDER_SETTINGS[id];
     const value = (setting: string) => env[`CORE_PLATFORM_${name}_${setting}`]?.trim() || undefined;
-    const present = settings.filter((setting) => value(setting));
+    const present = [...settings, ...oneOf].filter((setting) => value(setting));
     const wanted = methods?.includes(id) ?? false;
     if (present.length === 0 && !wanted) continue;
     const missing = settings.find((setting) => !value(setting));
-    if (missing) {
+    const otherwise = wanted ? "" : ", or none of its settings";
+    if (missing) throw new SignInConfigError(`Sign-in with ${id} needs CORE_PLATFORM_${name}_${missing}${otherwise}.`);
+    if (oneOf.length > 0 && !oneOf.some((setting) => value(setting))) {
       throw new SignInConfigError(
-        `Sign-in with ${id} needs CORE_PLATFORM_${name}_${missing}${wanted ? "" : ", or none of its settings"}.`,
+        `Sign-in with ${id} needs ${oneOf.map((setting) => `CORE_PLATFORM_${name}_${setting}`).join(" or ")}${otherwise}.`,
       );
     }
     const entry: Record<string, string> = {};
-    for (const setting of [...settings, ...optional]) {
+    for (const setting of [...settings, ...oneOf, ...optional]) {
       const found = value(setting);
       if (found) entry[camel(setting)] = found;
     }
