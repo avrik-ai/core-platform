@@ -154,14 +154,31 @@ describe("social sign-in", () => {
     expect(accounts).toEqual([]);
   });
 
-  it("asks a new person with an unverified provider email to verify it first", async () => {
-    const setup = createTestAuth(database(), { socialProviders: PROVIDERS });
-    profile.emailVerified = false;
-    const { person, location } = await socialSignIn(setup, "github");
-    expect(location).toContain("error=");
-    expect(await resolveSessionIdentity(setup.auth, person.headers())).toBeNull();
-    expect(setup.mail.lastTo(profile.email)?.subject).toContain("Verify your email address");
-  });
+  for (const provider of ["google", "github", "microsoft"] as const) {
+    it(`${provider}: makes no account from an email the provider hasn't verified`, async () => {
+      const setup = createTestAuth(database(), { socialProviders: PROVIDERS });
+      profile.emailVerified = false;
+      const { person, location } = await socialSignIn(setup, provider);
+      expect(location).toContain("error=email_not_verified");
+      expect(await resolveSessionIdentity(setup.auth, person.headers())).toBeNull();
+      // No account waits, linked to this provider identity, for the address's owner to verify it.
+      expect(await database().query("select 1 from core_platform.users where email = $1", [profile.email])).toEqual([]);
+      expect(setup.mail.lastTo(profile.email)).toBeUndefined();
+      // The address's owner still signs up the usual way, and the provider identity isn't linked to them.
+      const owner = browser(setup.auth);
+      await owner.post("/sign-up/email", { email: profile.email, password: "correct horse battery staple" });
+      await owner.get(setup.mail.lastTo(profile.email)?.links[0] ?? "");
+      const again = await socialSignIn(setup, provider);
+      expect(await resolveSessionIdentity(setup.auth, again.person.headers())).toBeNull();
+      expect(
+        await database().query(
+          `select 1 from core_platform.accounts a join core_platform.users u on u.id = a.user_id
+            where u.email = $1 and a.provider_id <> 'credential'`,
+          [profile.email],
+        ),
+      ).toEqual([]);
+    });
+  }
 
   it("gives a GitHub account with no display name its login as a name", async () => {
     const setup = createTestAuth(database(), { socialProviders: PROVIDERS });

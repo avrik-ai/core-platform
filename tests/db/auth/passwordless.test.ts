@@ -98,7 +98,7 @@ describe("sign-in without passwords, and provider sign-up", () => {
     await inviteMembers(accessFor(setup, user, org.id), { emails: [profile.email], roles: [] });
     profile.verified = false;
     const { location } = await githubSignIn(setup);
-    expect(location).toContain("error=signup_disabled");
+    expect(location).toContain("error=email_not_verified");
     expect(await usersWith(profile.email)).toEqual([]);
   });
 

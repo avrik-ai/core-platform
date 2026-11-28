@@ -101,6 +101,8 @@ export function errorMessage(error: AuthError): string {
       return "Verify your email address, or sign in with your password, before using this provider.";
     case "signup_disabled":
       return "Sign-up needs an invitation. Ask your administrator to invite you.";
+    case "email_not_verified":
+      return "This provider hasn't verified your email address. Verify it there, or sign up another way.";
     case "unable_to_create_session":
       return "Verify your email address first. Check your inbox for a link.";
     case "access_denied":
