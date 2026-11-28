@@ -156,8 +156,13 @@ Each installation registers its own application with each provider. The callback
 - **Microsoft**: Entra ID, App registrations. `tenantId: "common"` accepts work and personal accounts.
 - **LinkedIn**: LinkedIn Developers. Create an app and add the "Sign In with LinkedIn using OpenID Connect" product.
 
-A provider links to an existing account only when it says the email is verified. A new person whose provider email
-isn't verified gets a verification email, and no session until they follow it.
+A provider is trusted about an email address only when it says the address is verified. Otherwise it isn't linked to
+an existing account, and no account is made for a new person: they're told to verify the address with the provider or
+sign up another way. Anyone can register someone else's address with a provider that doesn't verify it, so an account
+made from one would be theirs to use once the address's owner verified it. Google, GitHub and LinkedIn say whether
+an address is verified. Microsoft does only when the token carries `email_verified`, `verified_primary_email` or
+`verified_secondary_email`; add those optional claims to the app registration's token configuration, or new people
+can't sign up through Microsoft.
 
 ## 2. Accounts, sessions and limits
 

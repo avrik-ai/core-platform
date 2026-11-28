@@ -1,7 +1,7 @@
 /**
- * Google, GitHub and Microsoft sign-in (US2, FR-009, FR-010, research R10). Each is offered only when the installation
- * configures it. Better Auth links a provider to an existing account only when the provider says the email is
- * verified; a new person whose provider email isn't verified gets a verification email and no session until then.
+ * Google, GitHub, Microsoft and LinkedIn sign-in (US2, FR-009, FR-010, research R10). Each is offered only when the
+ * installation configures it. A provider is trusted about an email address only when it says the address is verified:
+ * otherwise Better Auth doesn't link it to an existing account, and the check below doesn't make a new one.
  */
 import "server-only";
 
@@ -48,23 +48,30 @@ export function socialParts(environment: AuthEnvironment, parts: AuthParts) {
     account: { accountLinking: { enabled: true } },
   });
 
-  // A new person through a social provider: allowed with self sign-up on, or, with it off, when the provider verified
-  // the email and a check (a pending invitation for it) allows it. Better Auth's own setting can be overridden by a
-  // client asking to sign up (`requestSignUp`), so this is what enforces self sign-up for providers.
+  // A new person through a social provider: allowed with self sign-up on, or, with it off, when a check (a pending
+  // invitation for the email) allows it. Better Auth's own setting can be overridden by a client asking to sign up
+  // (`requestSignUp`), so this is what enforces self sign-up for providers.
   parts.databaseHooks.userCreateBefore.push(async (user, context) => {
     const path = (context as { path?: string } | null)?.path ?? "";
-    if (!socialPath(path) || environment.selfSignUp) return user;
+    if (!socialPath(path)) return user;
     const email = typeof user.email === "string" ? user.email : "";
-    if (user.emailVerified === true && email) {
-      for (const check of parts.providerSignUpChecks) if (await check({ email })) return user;
+    // Anyone can register someone else's address with a provider that doesn't verify it. An account made from that,
+    // linked to their provider identity, would be theirs to sign in to once the address's owner verified it.
+    if (user.emailVerified !== true || !email) {
+      throw new APIError("FORBIDDEN", {
+        code: "email_not_verified",
+        message: "The provider hasn't verified this email address.",
+      });
     }
+    if (environment.selfSignUp) return user;
+    for (const check of parts.providerSignUpChecks) if (await check({ email })) return user;
     // The sign-in screen shows this as "Sign-up needs an invitation". Only the address's owner gets this far, since the
     // provider verified it, so it reveals nothing.
     throw new APIError("FORBIDDEN", { code: "signup_disabled", message: "Sign-up needs an invitation." });
   });
 
   // Nobody gets a session before their email is verified (FR-001, FR-010). Password sign-in already refuses them;
-  // this also covers social sign-in, where a new account's provider email may be unverified.
+  // this also covers a provider linked to an account whose own email was never verified.
   parts.databaseHooks.sessionCreateBefore.push(async (session, context) => {
     const user = await authUser(context, environment.db, String(session.userId));
     if (!user || user.emailVerified) return session;
