@@ -17,7 +17,7 @@ import { roleAssignments } from "../../db/schema/access";
 import { SLUG_PATTERN } from "../../db/schema/columns";
 import { AUDIT_RETENTION_DAYS } from "../../db/schema/constants";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
-import { teamMembers } from "../../db/schema/teams";
+import { teamMembers, teams } from "../../db/schema/teams";
 import { CorePlatformAdminError } from "../auth/admin";
 import type { RequestIdentity } from "../auth/identity";
 import { switchOrg } from "../auth/orgs";
@@ -370,18 +370,27 @@ export async function scheduleOrgDeletion(access: Access, input: { confirmName: 
   return { restorableUntil: restorableUntil.toISOString() };
 }
 
-/** Whether this person holds Org Owner for the whole org, directly or through a team, whatever the org's state. */
+/**
+ * Whether this person holds Org Owner for the whole org, directly or through a team, whatever the org's state. As for
+ * access itself, only an active member counts, and a team only while it exists: suspension keeps a person's roles and
+ * removing a team keeps its assignments, and neither may decide for the org.
+ */
 export async function holdsOwner(db: CorePlatformDatabase, orgId: string, userId: string) {
   const [row] = await db
     .select({ n: count() })
     .from(roleAssignments)
+    .innerJoin(
+      orgMembers,
+      and(eq(orgMembers.orgId, roleAssignments.orgId), eq(orgMembers.userId, userId), eq(orgMembers.status, "active")),
+    )
     .leftJoin(teamMembers, and(eq(teamMembers.teamId, roleAssignments.teamId), eq(teamMembers.userId, userId)))
+    .leftJoin(teams, and(eq(teams.id, teamMembers.teamId), isNull(teams.removedAt)))
     .where(
       and(
         eq(roleAssignments.orgId, orgId),
         eq(roleAssignments.roleId, ORG_OWNER_ROLE()),
         isNull(roleAssignments.appId),
-        or(eq(roleAssignments.userId, userId), isNotNull(teamMembers.id)),
+        or(eq(roleAssignments.userId, userId), isNotNull(teams.id)),
       ),
     );
   return (row?.n ?? 0) > 0;
