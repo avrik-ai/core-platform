@@ -70,3 +70,61 @@ describe("attack: the protection itself", () => {
     expect(await verifyBackendCredential(database().db as never, request)).toBeNull();
   });
 });
+
+// Its own database: the cases above leave records changed under their orgs.
+describe("attack: the upgrade after the record of protection is cleared", () => {
+  const database = migratedDatabase();
+  const { world } = worlds(database);
+
+  // With the record cleared, a console in production refuses to start and an operator runs the upgrade. It must not
+  // seal what was planted meanwhile.
+  it("with the record cleared, the upgrade doesn't seal planted records or sign a group with no statement", async () => {
+    const { authz } = createTestAuthz(database());
+    await authz.syncBuiltIns();
+    const { org, user, appA } = await world();
+    const other = await world();
+    const clear = () =>
+      database().tamper("update core_platform.trust_meta set protected_at = null", [], { triggersOff: true });
+    const restore = () =>
+      database().tamper("update core_platform.trust_meta set protected_at = now()", [], { triggersOff: true });
+    const upgrade = () => {
+      forgetProtection();
+      return upgradeTrust(database().db as never, testTrust);
+    };
+
+    // Nothing else changed: the record is restored, and nothing is sealed.
+    await clear();
+    expect(await upgrade()).toEqual({ alreadyProtected: false, sealed: 0 });
+
+    // A role assignment planted with no seal.
+    await clear();
+    await database().tamper(
+      `insert into core_platform.role_assignments (id, org_id, role_id, principal_type, user_id, app_id)
+       values ($1, $2, $3, 'user', $4, $5)`,
+      [newId(), org.id, builtInRole("demo:editor"), user.id, appA.id],
+      { triggersOff: true },
+    );
+    await expect(upgrade()).rejects.toThrow(/role_assignments \(1 record without a valid seal\)/);
+    const [planted] = await database().query<{ seal: string | null }>(
+      "select seal from core_platform.role_assignments where org_id = $1 and user_id = $2",
+      [org.id, user.id],
+    );
+    expect(planted?.seal).toBeNull();
+    await database().tamper("delete from core_platform.role_assignments where org_id = $1 and user_id = $2", [
+      org.id,
+      user.id,
+    ]);
+
+    // A group's statement removed, so that what is under it now would be signed as it is.
+    await database().tamper("update core_platform.authz_versions set digest = null, statement = null where key = $1", [
+      `org:${other.org.id}`,
+    ]);
+    await expect(upgrade()).rejects.toThrow(new RegExp(`org:${other.org.id} \\(no statement\\)`));
+    const [unsigned] = await database().query<{ statement: string | null }>(
+      "select statement from core_platform.authz_versions where key = $1",
+      [`org:${other.org.id}`],
+    );
+    expect(unsigned?.statement).toBeNull();
+    await restore();
+  });
+});
