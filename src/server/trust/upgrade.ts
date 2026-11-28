@@ -31,7 +31,7 @@ import {
   signStatement,
   statementVersion,
 } from "./seal";
-import { stateFolderProblem } from "./seen";
+import { databaseIdentity, seenFile, stateFolderProblem } from "./seen";
 
 type Row = Record<string, unknown>;
 export type UpgradeLog = (line: string) => void;
@@ -104,10 +104,11 @@ export async function assertTrustReady(
         `[core-platform] ${problem} Mount a writable folder that outlasts restarts and name it in CORE_PLATFORM_STATE_DIR.`,
       );
     }
+    await markSeenProtected(db, keys);
     return;
   }
   if (production) {
-    if (state.keyVersions.length > 0) {
+    if (state.keyVersions.length > 0 || (await seenProtected(db, keys))) {
       // Not "run the upgrade once": the operator should look before anything is restored.
       throw new TrustNotReadyError(
         "[core-platform] This installation was protected, and its record of that is missing, which core-platform never does. Run `core-platform trust verify` to see what changed. `core-platform trust upgrade` restores the record only when nothing did.",
@@ -246,7 +247,7 @@ export async function upgradeTrust(
   // cleared it. Records that changed since their statements were signed are never sealed as they are then; before
   // protection, only when the operator says so.
   const changed = await changedSinceSigned(db, keys);
-  if (state.keyVersions.length > 0) {
+  if (state.keyVersions.length > 0 || (await seenProtected(db, keys))) {
     // Everything was sealed and signed when it was protected, so a record with no seal or a state key with no
     // statement is a change too: sealing or signing it here would approve whatever was put there with SQL.
     changed.push(...(await unsealedSinceProtected(db, keys)));
@@ -294,6 +295,7 @@ export async function upgradeTrust(
       .set({ protectedAt: now, passwordDeadline: new Date(now.getTime() + PASSWORD_DEADLINE_DAYS * 86_400_000) })
       .where(eq(trustMeta.id, true));
   });
+  await markSeenProtected(db, keys);
   log(`recorded key version(s) ${keys.keyring.map((key) => key.version).join(", ")}`);
   log("the installation is protected");
   return { alreadyProtected: false, sealed };
@@ -326,6 +328,28 @@ export async function changedSinceSigned(db: CorePlatformDatabase, keys: KeyCach
     if (digest !== row.digest || failures.some((failure) => failure.check !== "missing")) changed.push(row.key);
   }
   return changed;
+}
+
+/** Not a state key: this instance's own note that it has seen the installation protected. */
+const PROTECTED_MARK = "#protected";
+
+/**
+ * Notes, in this instance's own record outside the database (seen.ts), that the installation is protected: when an
+ * upgrade finishes, and whenever a console starts against a protected installation.
+ */
+export async function markSeenProtected(db: CorePlatformDatabase, keys: KeyCache): Promise<void> {
+  const seen = seenFile();
+  seen.record(keys, await databaseIdentity(db as never), PROTECTED_MARK, 1);
+  seen.flush();
+}
+
+/**
+ * Whether this instance has seen this installation protected. Someone with owner access to the database can remove
+ * every trace of protection there, key versions included, but not this note. It is kept by the installation's id and
+ * the database's name, so a new database under an old name, as a reinstall or a test run makes, isn't mistaken for it.
+ */
+export async function seenProtected(db: CorePlatformDatabase, keys: KeyCache): Promise<boolean> {
+  return seenFile().get(keys, await databaseIdentity(db as never), PROTECTED_MARK) > 0;
 }
 
 /**

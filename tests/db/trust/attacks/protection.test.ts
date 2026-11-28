@@ -8,10 +8,13 @@ import { newId } from "../../../../src/db/ids.ts";
 import { generateKey } from "../../../../src/server/auth/credentials.ts";
 import { verifyBackendCredential } from "../../../../src/server/authz/backend-credentials.ts";
 import { forgetProtection, installationProtected } from "../../../../src/server/trust/protection.ts";
-import { TrustNotReadyError, upgradeTrust } from "../../../../src/server/trust/upgrade.ts";
+import { markSeenProtected, TrustNotReadyError, upgradeTrust } from "../../../../src/server/trust/upgrade.ts";
 import { asUser, builtInRole, createTestAuthz, project, worlds } from "../../authz/helpers.ts";
 import { migratedDatabase, testTrust } from "../../helpers.ts";
 import { restart } from "./support.ts";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 describe("attack: the protection itself", () => {
   const database = migratedDatabase();
@@ -122,6 +125,10 @@ describe("attack: the upgrade after the record of protection is cleared", () => 
     ]);
 
     // A group's statement removed, so that what is under it now would be signed as it is.
+    const [signed] = await database().query<{ digest: string; statement: string }>(
+      "select digest, statement from core_platform.authz_versions where key = $1",
+      [`org:${other.org.id}`],
+    );
     await database().tamper("update core_platform.authz_versions set digest = null, statement = null where key = $1", [
       `org:${other.org.id}`,
     ]);
@@ -131,6 +138,31 @@ describe("attack: the upgrade after the record of protection is cleared", () => 
       [`org:${other.org.id}`],
     );
     expect(unsigned?.statement).toBeNull();
+    await database().tamper(
+      "update core_platform.authz_versions set digest = $2, statement = $3 where key = $1",
+      [`org:${other.org.id}`, signed?.digest, signed?.statement],
+      { triggersOff: true },
+    );
+
+    // Every trace in the database removed, key versions included: only this instance's own record, outside the
+    // database, still says the installation was protected. A planted record still isn't sealed.
+    process.env.CORE_PLATFORM_STATE_DIR = mkdtempSync(join(tmpdir(), "cp-seen-"));
+    const keys = await testTrust.keys();
+    // As a console's start against the protected installation notes.
+    await markSeenProtected(database().db as never, keys);
+    await database().tamper("delete from core_platform.trust_keys", [], { triggersOff: true });
+    await database().tamper(
+      `insert into core_platform.role_assignments (id, org_id, role_id, principal_type, user_id, app_id)
+       values ($1, $2, $3, 'user', $4, $5)`,
+      [newId(), org.id, builtInRole("demo:editor"), user.id, appA.id],
+      { triggersOff: true },
+    );
+    await expect(upgrade()).rejects.toThrow(/role_assignments \(1 record without a valid seal\)/);
+    await database().tamper("delete from core_platform.role_assignments where org_id = $1 and user_id = $2", [
+      org.id,
+      user.id,
+    ]);
+    expect(await upgrade()).toEqual({ alreadyProtected: false, sealed: 0 });
     await restore();
   });
 });
