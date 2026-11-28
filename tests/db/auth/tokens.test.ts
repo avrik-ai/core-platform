@@ -270,6 +270,45 @@ describe("keys, personal tokens and short-lived tokens", () => {
       expect(await authenticateRequest(setup.auth, bearer(key))).toBeNull();
     });
 
+    // Backends accept a short-lived token until it expires; the console checks its owner on every request.
+    it("refuses a person's short-lived token once they're suspended, leave the org, or the org is removed", async () => {
+      const setup = createTestAuth(database());
+      const { org } = await world(setup);
+      const person = browser(setup.auth);
+      await person.post("/sign-up/email", { email: "short-lived@example.com", password: PASSWORD });
+      const [user] = await database().query<{ id: string }>(
+        "select id from core_platform.users where email = 'short-lived@example.com'",
+      );
+      await make.orgMember(org.id, user?.id);
+      await person.get(setup.mail.lastTo("short-lived@example.com")?.links[0] ?? "");
+      const { response } = await apiCall(setup.auth, "POST", "/auth/token", {
+        json: {},
+        headers: { cookie: person.headers().get("cookie") ?? "", origin: BASE_URL },
+      });
+      const { token } = (await response.json()) as { token: string };
+      const works = async () => (await authenticateRequest(setup.auth, bearer(token))) !== null;
+      expect(await works()).toBe(true);
+
+      await database().query("update core_platform.users set status = 'suspended' where id = $1", [user?.id]);
+      expect(await works()).toBe(false);
+      await database().query("update core_platform.users set status = 'active' where id = $1", [user?.id]);
+      expect(await works()).toBe(true);
+
+      await database().query(
+        "update core_platform.org_members set status = 'suspended' where org_id = $1 and user_id = $2",
+        [org.id, user?.id],
+      );
+      expect(await works()).toBe(false);
+      await database().query(
+        "update core_platform.org_members set status = 'active' where org_id = $1 and user_id = $2",
+        [org.id, user?.id],
+      );
+      expect(await works()).toBe(true);
+
+      await database().query("update core_platform.orgs set removed_at = now() where id = $1", [org.id]);
+      expect(await works()).toBe(false);
+    });
+
     it("refuses a personal token after its owner leaves the org, or is suspended", async () => {
       const setup = createTestAuth(database());
       const { org, user, personal } = await world(setup);
