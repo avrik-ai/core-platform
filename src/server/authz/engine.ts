@@ -117,7 +117,12 @@ function slotFor(key: string, policies: Record<string, string>): string {
   }
   let slot: string;
   if (SLOTS.size < slotCount) {
-    slot = `${SLOT_PREFIX}-${SLOTS.size}`;
+    // The first name no entry holds, not one from the count: after a parse below fails with the oldest entry already
+    // evicted, the count names a slot that another entry still uses, and its checks would run against these policies.
+    const taken = new Set([...SLOTS.values()].map((entry) => entry.slot));
+    let index = 0;
+    while (taken.has(`${SLOT_PREFIX}-${index}`)) index++;
+    slot = `${SLOT_PREFIX}-${index}`;
   } else {
     const [oldestKey, oldest] = [...SLOTS.entries()].sort((a, b) => a[1].used - b[1].used)[0] as [
       string,
