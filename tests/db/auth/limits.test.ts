@@ -69,6 +69,29 @@ describe("limits", () => {
     ).toBe(200);
   });
 
+  it("lets the owner back in at once after they reset the password", async () => {
+    const setup = createTestAuth(database());
+    await verified(setup, "locked@example.com");
+    clock = withClock();
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await browser(setup.auth).post("/sign-in/email", { email: "locked@example.com", password: "wrong password!!" });
+      clock.advance(30_000);
+    }
+    expect(
+      (await browser(setup.auth).post("/sign-in/email", { email: "locked@example.com", password: PASSWORD })).status,
+    ).toBe(429);
+    await browser(setup.auth).post("/request-password-reset", {
+      email: "locked@example.com",
+      redirectTo: "/reset-password",
+    });
+    const token = new URL(setup.mail.lastTo("locked@example.com")?.links[0] ?? "").pathname.split("/").at(-1);
+    const renewed = "a new passphrase for the owner";
+    expect((await browser(setup.auth).post("/reset-password", { token, newPassword: renewed })).status).toBe(200);
+    expect(
+      (await browser(setup.auth).post("/sign-in/email", { email: "locked@example.com", password: renewed })).status,
+    ).toBe(200);
+  });
+
   it("holds the account limit against attempts sent in parallel (code review P1 #9)", async () => {
     const setup = createTestAuth(database());
     await verified(setup, "parallel@example.com");

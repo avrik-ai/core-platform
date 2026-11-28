@@ -11,6 +11,7 @@ import { verificationClaims } from "./accounts";
 import { emailKey, recordAuthEvent } from "./audit";
 import { emailChangedNotice } from "./emails";
 import { type AuthEnvironment, type AuthHookContext, type AuthParts, authUser } from "./internals";
+import { clearSignInFailures } from "./limits";
 
 function pathOf(context: unknown): string | undefined {
   return (context as { path?: string } | null)?.path;
@@ -55,6 +56,7 @@ export function auditParts(environment: AuthEnvironment, parts: AuthParts) {
     },
     emailAndPassword: {
       onPasswordReset: async ({ user }: { user: { id: string; email: string } }) => {
+        await clearSignInFailures(environment, user.email);
         await record({
           action: "platform:auth:password-reset",
           kind: "authentication",
