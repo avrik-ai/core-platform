@@ -247,7 +247,8 @@ over what it describes.
   in the policies list and the simulator, reads "an unavailable condition" with the reason, and the builder names the
   problem when the set is reviewed.
 - **Guardrails** are Deny rules for the whole org or chosen Apps that apply to everyone, except roles an Org Owner
-  exempts, and only where those roles are assigned.
+  exempts, and only where those roles are assigned. Giving out an exempt role, by assigning it, inviting with it,
+  adding to a team that holds it or a key for a service account that holds it, is an Org Owner's decision too.
 - **Deny always wins**, whatever the roles, scopes or order.
 - **Per-App platform actions**: `platform:apikey:manage` and `platform:audit:read`, like `platform:role:assign` and
   `platform:cloudaccount:*`, can be granted for the whole org or for chosen Apps. In an App, they cover that App's

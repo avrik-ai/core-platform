@@ -14,7 +14,7 @@ import { KEY_OVERLAPS, MAX_KEYS_PER_SERVICE_ACCOUNT, SERVICE_ACCOUNT_KEY_DAYS } 
 import { CorePlatformAdminError } from "../auth/admin";
 import { generateKey } from "../auth/credentials";
 import { type Access, ensureReady } from "../authz/access";
-import { type AdminActor, actorFor, checkGrants, freshBundle, rulesOfRole } from "../authz/admin";
+import { type AdminActor, actorFor, checkExemptRoles, checkGrants, freshBundle, rulesOfRole } from "../authz/admin";
 import { parse, recordChange } from "../directory/common";
 import {
   auditActor,
@@ -68,6 +68,12 @@ export async function serviceAccountExceeds(
     grants.push({ rules: await rulesOfRole(db, assignment.roleId), scope: assignment.appId });
   }
   await checkGrants(actor, db, bundle, grants);
+  await checkExemptRoles(
+    actor,
+    db,
+    orgId,
+    held.map((assignment) => assignment.roleId),
+  );
 }
 
 /** The key's own App, or the service account's: an App's service account's keys are always limited to it (FR-001a). */

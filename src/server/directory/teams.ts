@@ -14,7 +14,15 @@ import { apps } from "../../db/schema/apps";
 import { orgMembers, users } from "../../db/schema/identity";
 import { teamMembers, teams } from "../../db/schema/teams";
 import { type Access, ensureReady } from "../authz/access";
-import { type AdminActor, actorFor, checkGrants, freshBundle, requireAllowed, rulesOfRole } from "../authz/admin";
+import {
+  type AdminActor,
+  actorFor,
+  checkExemptRoles,
+  checkGrants,
+  freshBundle,
+  requireAllowed,
+  rulesOfRole,
+} from "../authz/admin";
 import {
   actorOfIdentity,
   decodeCursor,
@@ -268,6 +276,12 @@ async function teamExceeds(actor: AdminActor, db: CorePlatformDatabase, orgId: s
     grants.push({ rules: await rulesOfRole(db, assignment.roleId), scope: assignment.appId });
   }
   await checkGrants(actor, db, bundle, grants);
+  await checkExemptRoles(
+    actor,
+    db,
+    orgId,
+    held.map((assignment) => assignment.roleId),
+  );
 }
 
 export async function addTeamMembers(access: Access, input: z.input<typeof membersInput>): Promise<TeamDetail> {

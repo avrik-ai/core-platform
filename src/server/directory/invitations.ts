@@ -23,6 +23,7 @@ import {
   type AdminActor,
   actorFor,
   assignRoleAs,
+  checkExemptRoles,
   checkGrants,
   freshBundle,
   requireAllowed,
@@ -139,6 +140,12 @@ async function checkInvitationRoles(
     );
   }
   await checkGrants(actor, db, await freshBundle(actor.internals, db, orgId), grants);
+  await checkExemptRoles(
+    actor,
+    db,
+    orgId,
+    entries.map((entry) => entry.roleId),
+  );
 }
 
 async function checkLimits(db: CorePlatformDatabase, orgId: string, inviterId: string | null, adding: number) {
