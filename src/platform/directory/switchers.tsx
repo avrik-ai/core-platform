@@ -23,6 +23,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../../ui/index";
+import { webAddress } from "../auth/safe-path";
 import { useLoad } from "../authz/api";
 import { useDirectoryApi } from "./api";
 
@@ -74,7 +75,8 @@ export function OrgSwitcher(props: OrgSwitcherProps) {
       return;
     }
     const body = (await response.json().catch(() => ({}))) as { code?: string; ssoUrl?: string };
-    if (body.code === "SSO_REQUIRED" && body.ssoUrl) window.location.assign(body.ssoUrl);
+    const ssoAddress = body.code === "SSO_REQUIRED" ? webAddress(body.ssoUrl) : undefined;
+    if (ssoAddress) window.location.assign(ssoAddress);
     else setError("That organization isn't available.");
   }
 
