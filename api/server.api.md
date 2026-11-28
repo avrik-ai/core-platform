@@ -2704,7 +2704,7 @@ export function withSealedSql<T>(pool: pg.Pool, run: (query: SealedQuery) => Pro
 // types/server/extensions/certificate.d.ts:20:5 - (ae-forgotten-export) The symbol "ExtensionNamespace" needs to be exported by the entry point index.d.ts
 // types/server/extensions/types.d.ts:255:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
-// types/server/trust/keys.d.ts:56:5 - (ae-forgotten-export) The symbol "KeyServiceResolver" needs to be exported by the entry point index.d.ts
+// types/server/trust/keys.d.ts:58:5 - (ae-forgotten-export) The symbol "KeyServiceResolver" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

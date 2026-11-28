@@ -37,7 +37,7 @@ import { installationSettings } from "../../db/schema/keys";
 import { installation, licenses, moduleSeats } from "../../db/schema/license";
 import { signInRequirements } from "../../db/schema/sign-in-requirements";
 import { teamMembers, teams } from "../../db/schema/teams";
-import { backendIdentities } from "../../db/schema/trust";
+import { backendIdentities, sealedExtensionTables } from "../../db/schema/trust";
 
 type Row = Record<string, unknown>;
 
@@ -71,6 +71,8 @@ export type SealedTableDefinition = {
    * being left out. Left out, a Deny rule or sign-in requirement would grant more than the verified data does.
    */
   restricts: boolean;
+  /** The property that holds the row's org, for the scopes that read one. Default `orgId`. */
+  orgProperty?: string;
 };
 
 export type SealedTable = SealedTableDefinition & {
@@ -224,6 +226,8 @@ const DEFINITIONS: SealedTableDefinition[] = [
     scope: "install",
     restricts: false,
   },
+  // Which tables outside the platform's own are under seal: one that fails could hide that a table is.
+  { table: sealedExtensionTables, excluded: {}, scope: "install", restricts: true },
 ];
 
 /** A table definition with its columns, primary key and sealed fields worked out. */
@@ -252,6 +256,14 @@ export function describeTable(definition: SealedTableDefinition): SealedTable {
 export const SEALED_TABLES: SealedTable[] = DEFINITIONS.map(describeTable);
 const BY_NAME = new Map(SEALED_TABLES.map((table) => [table.name, table]));
 const BY_TABLE = new Map(SEALED_TABLES.map((table) => [table.table, table]));
+const PLATFORM = new Set(SEALED_TABLES.map((table) => table.name));
+/** Tables registered from an installation's own record of them, not by code (extension-tables.ts). */
+const FROM_RECORD = new Set<string>();
+
+/** The sealed tables outside the platform's own that this process's code declared. */
+export function declaredExtensionTables(): SealedTable[] {
+  return SEALED_TABLES.filter((table) => !PLATFORM.has(table.name) && !FROM_RECORD.has(table.name));
+}
 
 /**
  * Adds an extension's own tables (docs/editions.md, `sealedTables`): sealed and verified like the platform's, under
@@ -262,11 +274,37 @@ export function registerSealedTables(definitions: readonly SealedTableDefinition
   for (const definition of definitions) {
     if (BY_TABLE.has(definition.table)) continue;
     const table = describeTable(definition);
+    if (table.schema === "core_platform") {
+      throw new Error(`core-platform: ${table.name} is in the platform's own schema, so an extension can't seal it`);
+    }
+    // Code's description replaces one read from the installation's record.
+    if (FROM_RECORD.has(table.name)) forget(table.name);
     if (BY_NAME.has(table.name)) throw new Error(`core-platform: a sealed table named ${table.name} already exists`);
     SEALED_TABLES.push(table);
     BY_NAME.set(table.name, table);
     BY_TABLE.set(table.table, table);
   }
+}
+
+function forget(name: string) {
+  const existing = BY_NAME.get(name);
+  if (!existing) return;
+  SEALED_TABLES.splice(SEALED_TABLES.indexOf(existing), 1);
+  BY_NAME.delete(name);
+  BY_TABLE.delete(existing.table);
+  FROM_RECORD.delete(name);
+}
+
+/**
+ * Adds a table this process's code didn't declare, as the installation recorded it, so a command that loads no
+ * extension still counts and checks its records. Skipped when a table of that name is already known.
+ */
+export function registerRecordedTable(table: SealedTable): void {
+  if (BY_NAME.has(table.name)) return;
+  SEALED_TABLES.push(table);
+  BY_NAME.set(table.name, table);
+  BY_TABLE.set(table.table, table);
+  FROM_RECORD.add(table.name);
 }
 
 export function sealedTableNamed(name: string): SealedTable | undefined {
@@ -279,7 +317,7 @@ export function sealedTableFor(table: unknown): SealedTable | undefined {
 
 /** The state key a row belongs to, or null for a row checked on its own. */
 export function stateKeyOf(table: SealedTable, row: Row): string | null {
-  const org = row.orgId as string | null | undefined;
+  const org = row[table.orgProperty ?? "orgId"] as string | null | undefined;
   switch (table.scope) {
     case "org":
       return org ? `org:${org}` : null;
@@ -308,21 +346,22 @@ export function keyCondition(table: SealedTable, key: string): SQL | null {
   const [kind, value] = key.includes(":")
     ? [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)]
     : [key, ""];
+  const orgProperty = table.orgProperty ?? "orgId";
   const groupOf = (property: string) => sql`right(${column(property)}::text, 2) = ${value}`;
   switch (table.scope) {
     case "org":
-      return kind === "org" ? eq(column("orgId"), value) : null;
+      return kind === "org" ? eq(column(orgProperty), value) : null;
     case "org-self":
       return kind === "org" ? eq(column("id"), value) : null;
     case "org-or-builtins":
-      return kind === "org" ? eq(column("orgId"), value) : kind === "builtins" ? isNull(column("orgId")) : null;
+      return kind === "org" ? eq(column(orgProperty), value) : kind === "builtins" ? isNull(column(orgProperty)) : null;
     case "org-or-install":
-      return kind === "org" ? eq(column("orgId"), value) : kind === "install" ? isNull(column("orgId")) : null;
+      return kind === "org" ? eq(column(orgProperty), value) : kind === "install" ? isNull(column(orgProperty)) : null;
     case "org-or-cred":
       return kind === "org"
-        ? eq(column("orgId"), value)
+        ? eq(column(orgProperty), value)
         : kind === "cred"
-          ? (and(isNull(column("orgId")), groupOf("userId")) ?? null)
+          ? (and(isNull(column(orgProperty)), groupOf("userId")) ?? null)
           : null;
     case "install":
       return kind === "install" ? sql`true` : null;

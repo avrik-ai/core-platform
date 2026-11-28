@@ -21,6 +21,7 @@ import {
   revokeBackend,
 } from "../server/trust/backends";
 import { trustedDatabase } from "../server/trust/database";
+import { extensionTableStatus, extensionTablesProblem } from "../server/trust/extension-tables";
 import type { KeyServiceResolver } from "../server/trust/key-services";
 import { KEY_SERVICE_IDS } from "../server/trust/key-services";
 import {
@@ -603,6 +604,10 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
       context.error(mismatch);
       return EXIT_CODES.refused;
     }
+    const tables = await extensionTableStatus(db, keys);
+    if (tables.recorded.length) context.log(`Extension tables under seal: ${tables.recorded.join(", ")}`);
+    const tablesProblem = extensionTablesProblem(tables);
+    if (tablesProblem) context.error(tablesProblem);
     if (state.protectedAt) {
       const counts = await sealsByVersion(db);
       context.log(

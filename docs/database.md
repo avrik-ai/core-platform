@@ -199,6 +199,7 @@ CREATE ROLE notes_backend LOGIN PASSWORD '...' IN ROLE core_platform_backend;
 | Sign-in | `sessions`, `accounts`, `verifications`, `jwks`, `rate_limits`, `sign_in_failures`, `sign_in_requirements` |
 | Authorization | `roles`, `role_assignments`, `policies`, `permission_sets`, `permission_set_versions`, `role_permission_sets`, `authz_versions`, `backend_credentials` |
 | Backends | `backend_identities`, `published_manifest`, `published_bundles`, `published_keys`, `audit_inbox`, `inbox_streams` |
+| Extensions | `sealed_extension_tables` |
 | Modules and licensing | `module_registry`, `entitlements`, `installation`, `licenses`, `module_seats`, `license_notices` |
 | Cloud accounts | `cloud_accounts`, `cloud_account_apps`, `cloud_connections`, `cloud_account_checks` |
 | Service accounts, keys and audit | `service_accounts`, `api_keys`, `api_key_rate`, `api_key_refusals`, `audit_log`, `installation_settings` |

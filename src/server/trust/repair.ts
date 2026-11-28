@@ -15,7 +15,8 @@ import { auditLog } from "../../db/schema/audit";
 import { authzVersions } from "../../db/schema/authz";
 import { TAMPER_RESOLVED } from "./alerts";
 import { plainDatabase } from "./database";
-import { keyCondition, SEALED_TABLES } from "./registry";
+import { loadRecordedTables } from "./recorded-tables";
+import { keyCondition, presentTables, SEALED_TABLES, tableName } from "./registry";
 import { checkSeal, type KeyCache, sealRow } from "./seal";
 import { databaseIdentity, seenFile } from "./seen";
 import { loadVerifiedState, type VerifiedState } from "./state";
@@ -49,9 +50,11 @@ export async function repairState(
     // The operator, with the key: the sealing triggers stand aside, and built-in rows take their seals.
     await tx.execute(sql`select set_config('core_platform.trust_bypass', 'on', true)`);
     await tx.execute(sql`select set_config('core_platform.builtin_sync', 'on', true)`);
+    await loadRecordedTables(tx, keys);
+    const present = await presentTables(tx as never);
     for (const table of SEALED_TABLES) {
       const condition = keyCondition(table, key);
-      if (!condition) continue;
+      if (!condition || !present.has(tableName(table))) continue;
       const rows = (await tx
         .select()
         .from(table.table as never)

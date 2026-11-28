@@ -91,6 +91,40 @@ export const backendIdentities = corePlatform.table(
   ],
 );
 
+/** How a table outside the platform's own is sealed, as it was when it came under seal (src/server/trust/extension-tables.ts). */
+export type SealedTableRecord = {
+  /** Every column in order, the seal included. `type` is Drizzle's column type. */
+  columns: { property: string; name: string; type: string; timeZone?: boolean }[];
+  primaryKey: string[];
+  /** Property names the seal leaves out, sorted. */
+  excluded: string[];
+  scope: string;
+  restricts: boolean;
+  orgProperty?: string;
+};
+
+/**
+ * The tables outside the platform's own that are under seal, such as an extension's. A table joins when
+ * `core-platform trust upgrade` seals its records; from then on a record of it without a valid seal is a change made
+ * outside the platform, never one to seal as it is. The shape lets commands that load no extension check its records.
+ */
+export const sealedExtensionTables = corePlatform.table(
+  "sealed_extension_tables",
+  {
+    /** The table's name, unique among sealed tables whatever its schema. */
+    name: text("name").primaryKey(),
+    schema: text("schema").notNull(),
+    definition: jsonb("definition").$type<SealedTableRecord>().notNull(),
+    createdAt: createdAt(),
+    seal: seal(),
+  },
+  (t) => [
+    maxLengthCheck("sealed_extension_tables_name_length", t.name, 63, 1),
+    maxLengthCheck("sealed_extension_tables_schema_length", t.schema, 63, 1),
+    check("sealed_extension_tables_not_platform", sql`${t.schema} <> 'core_platform'`),
+  ],
+);
+
 /**
  * What backends read (src/server/trust/publish.ts): each org's bundle, encrypted under the bundle read key and signed
  * with the publishing key. Text columns hold exactly the bytes signed, base64url where binary.

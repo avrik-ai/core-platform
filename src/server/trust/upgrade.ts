@@ -19,8 +19,15 @@ import { sealAuditLog } from "../audit/segments";
 import { canonicalColumnValue } from "./canonical";
 import { bindingOf, encryptPolicy, isEncrypted } from "./cipher";
 import { computeDigest, trustedDatabase } from "./database";
+import {
+  ExtensionTablesError,
+  extensionTableStatus,
+  extensionTablesProblem,
+  sealPendingTables,
+} from "./extension-tables";
 import { checkValue, KeyUnavailableError, rootPublicValue } from "./keys";
-import { SEALED_TABLES, type SealedTable } from "./registry";
+import { loadRecordedTables } from "./recorded-tables";
+import { presentTables, SEALED_TABLES, type SealedTable, tableName } from "./registry";
 import type { TrustRuntime } from "./runtime";
 import {
   checkSeal,
@@ -105,6 +112,19 @@ export async function assertTrustReady(
       );
     }
     await markSeenProtected(db, keys);
+    // An extension's tables join the seal through its migrate command, never as a side effect of starting.
+    const tables = await extensionTableStatus(db, keys);
+    const tablesProblem = extensionTablesProblem(tables);
+    if (tablesProblem) throw new TrustNotReadyError(`[core-platform] ${tablesProblem}`);
+    if (tables.pending.length > 0) {
+      if (production) {
+        const names = tables.pending.map(tableName);
+        throw new TrustNotReadyError(
+          `[core-platform] ${names.join(", ")} ${names.length === 1 ? "isn't" : "aren't"} under seal yet. Run the migrate command of the extension ${names.length === 1 ? "it belongs" : "they belong"} to, then start the console again.`,
+        );
+      }
+      await bringUnderSeal(db, runtime, options.log ?? ((line) => console.info(`[core-platform] trust: ${line}`)));
+    }
     return;
   }
   if (production) {
@@ -123,6 +143,16 @@ export async function assertTrustReady(
     log: options.log ?? ((line) => console.info(`[core-platform] trust: ${line}`)),
     acceptChanges: true,
   });
+}
+
+/** Seals the declared extension tables that aren't under seal yet, with a refusal as the operator's message. */
+async function bringUnderSeal(db: CorePlatformDatabase, runtime: TrustRuntime, log: UpgradeLog): Promise<number> {
+  try {
+    return (await sealPendingTables(db, runtime, log)).sealed;
+  } catch (error) {
+    if (error instanceof ExtensionTablesError) throw new TrustNotReadyError(error.message);
+    throw error;
+  }
 }
 
 async function setProgress(db: CorePlatformDatabase, step: string, value: unknown) {
@@ -240,7 +270,7 @@ export async function upgradeTrust(
   if (state.protectedAt) {
     // Steps added after the installation was protected, each safe to run on verified records.
     await encryptStoredPolicies(db, runtime, log);
-    return { alreadyProtected: true, sealed: 0 };
+    return { alreadyProtected: true, sealed: await bringUnderSeal(db, runtime, log) };
   }
 
   // Key versions are recorded only when an upgrade finishes, so recorded versions with no protection mean someone
@@ -267,8 +297,13 @@ export async function upgradeTrust(
 
   await db.insert(trustMeta).values({ id: true }).onConflictDoNothing();
 
+  // Extension tables are recorded as sealed first, so the records are sealed and signed with everything else.
+  await bringUnderSeal(db, runtime, log);
+  const present = await presentTables(db as never);
   let sealed = 0;
-  for (const table of SEALED_TABLES) sealed += await sealTable(db, keys, table, log);
+  for (const table of SEALED_TABLES) {
+    if (present.has(tableName(table))) sealed += await sealTable(db, keys, table, log);
+  }
   await setProgress(db, "sealed", true);
   await encryptStoredPolicies(db, runtime, log);
   await setProgress(db, "policies", true);
@@ -378,7 +413,10 @@ export async function unverifiedRows(
   tables: SealedTable[] = SEALED_TABLES,
 ): Promise<{ table: string; primaryKey: unknown[]; check: string }[]> {
   const failures: { table: string; primaryKey: unknown[]; check: string }[] = [];
+  await loadRecordedTables(db, keys);
+  const present = await presentTables(db as never);
   for (const table of tables) {
+    if (!present.has(tableName(table))) continue;
     const rows = (await db.select().from(table.table as never)) as Row[];
     for (const row of rows) {
       const check = checkSeal(keys, table, row);

@@ -62,7 +62,7 @@ An extension can contribute:
 | API routes | Routes under `/api/core-platform/v1`, described like the platform's own ([api.md](api.md)) |
 | Platform actions | `platform:<noun>:<verb>` actions that join built-in roles, and audit actions it records as admin changes |
 | A licensed feature | One feature, such as `enterprise`, gated by the platform's license checks like a paid module |
-| Sealed tables | The extension's own records that grant or restrict access, sealed and counted in their org's statement like the platform's ([security.md](security.md)) |
+| Sealed tables | The extension's own records that grant or restrict access, sealed and counted in their org's statement like the platform's. Its migrate command calls `sealExtensionTables` with them after its migrations, which brings them under seal on an installation that's already protected ([security.md](security.md), section 3) |
 
 What an extension can and can't do:
 

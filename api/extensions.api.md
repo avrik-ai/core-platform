@@ -153,6 +153,12 @@ export function extensionServices(options: {
     extensions: readonly Extension[];
 }): Map<string, ExtensionServices>;
 
+// @public
+export class ExtensionTablesError extends Error {
+    // (undocumented)
+    name: string;
+}
+
 // @public (undocumented)
 export type ProvisioningApi = {
     addMember(orgId: string, userId: string, connection: string, audit?: ProvisioningAudit): Promise<void>;
@@ -190,10 +196,21 @@ export type SealedTableDefinition = {
     excluded: Record<string, string>;
     scope: SealScope;
     restricts: boolean;
+    orgProperty?: string;
 };
 
 // @public
 export function sealedTableTriggersSql(definitions: readonly SealedTableDefinition[]): string;
+
+// @public
+export function sealExtensionTables(options: {
+    database: CorePlatformDatabase;
+    tables?: readonly SealedTableDefinition[];
+    log?: (line: string) => void;
+}): Promise<{
+    tables: string[];
+    sealed: number;
+}>;
 
 // @public
 export type SealScope = "org" | "org-self" | "org-or-builtins" | "org-or-install" | "org-or-cred" | "install" | "cred-user" | "cred-owner" | "none";
