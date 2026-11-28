@@ -34,6 +34,8 @@ verifications, and the token-signing keys.
   production console doesn't start when it can't check any of this, for example because the database is down. If
   that record is removed anyway, `core-platform trust upgrade` refuses to run while any record changed since,
   or has no seal, or any state key has no statement: it names them, and seals and signs nothing.
+  A console's own record of what it has seen (section 5) counts as that record too, so removing every trace from
+  the database, key versions included, doesn't make the installation look new to a console that has run against it.
 
 The limit: these protections hold against **database access alone**. Someone who holds the installation key as well as
 the database can do anything the platform can. Keep the key and the database apart (section 4).
