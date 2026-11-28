@@ -112,6 +112,46 @@ describe("guardrails", () => {
     ).toBe("ok");
   });
 
+  // Whoever holds an exempt role is past the guardrail, so giving the role is the owner-level decision too.
+  it("lets only an Org Owner give out a role that a guardrail exempts", async () => {
+    const { owner, org, appA, member } = await ownerWorld();
+    const dbaSet = await savePermissionSet(owner, {
+      kind: "role",
+      name: "Delete projects again",
+      rules: [demoRule({ actions: ["demo:project:delete"] })],
+      baseVersion: null,
+    });
+    const dba = await createRole(owner, { name: "Exempt DBA", scope: "app", permissionSetIds: [dbaSet.id] });
+    const plain = await createRole(owner, { name: "Plain deleter", scope: "app", permissionSetIds: [dbaSet.id] });
+    await savePermissionSet(owner, {
+      kind: "guardrail",
+      name: "No production deletes, except exempt DBAs",
+      rules: [noProdDeletes],
+      guardrail: { apps: "all", exemptRoleIds: [dba.id] },
+      baseVersion: null,
+    });
+    // An App Admin holds deleting projects in the App, and may assign roles there, but the guardrail binds them.
+    const appAdmin = await member();
+    await assign({ org: org.id, role: builtInRole("platform:app-admin"), user: appAdmin.id, app: appA.id });
+    await assign({ org: org.id, role: builtInRole("demo:admin"), user: appAdmin.id, app: appA.id });
+    const admin = asUser(setup.authz, appAdmin, org.id);
+    const production = project("p", appA.id, { environment: "production" });
+    expect(await admin.check("demo:project:delete", production)).toBe(false);
+
+    const give = (as: typeof admin, roleId: string, userId: unknown) =>
+      assignRole(as, { roleId, principal: { type: "user", id: String(userId) }, appId: String(appA.id) });
+    const other = await member();
+    for (const target of [appAdmin, other]) {
+      const refused = await give(admin, dba.id, target.id).catch((error) => error);
+      expect(refused.code).toBe("escalation");
+      expect(refused.message).toContain("No production deletes, except exempt DBAs");
+    }
+    expect(await admin.check("demo:project:delete", production)).toBe(false);
+    // The same access in a role no guardrail exempts is theirs to give, and the owner can give the exempt one.
+    expect(await outcome(give(admin, plain.id, other.id))).toBe("ok");
+    expect(await outcome(give(owner, dba.id, other.id))).toBe("ok");
+  });
+
   it("refuses a guardrail that would leave no one able to manage access (FR-027)", async () => {
     const { owner } = await ownerWorld();
     const lockout = demoRule({

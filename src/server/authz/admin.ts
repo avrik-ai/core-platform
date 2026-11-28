@@ -134,6 +134,40 @@ export async function checkGrants(
   }
 }
 
+/**
+ * Refuses giving out a role that a guardrail exempts, unless the admin may change exemptions (an owner-level
+ * decision): whoever holds the role is past the guardrail, so giving it is the same decision as exempting them. For
+ * every way of giving a role: assigning it, inviting with it, adding to a team that holds it, and a key for a service
+ * account that holds it.
+ */
+export async function checkExemptRoles(actor: AdminActor, tx: CorePlatformDatabase, orgId: string, roleIds: string[]) {
+  if (actor.kind === "operator" || roleIds.length === 0) return;
+  const guardrails = await tx
+    .select({ name: permissionSets.name, guardrail: permissionSetVersions.guardrail })
+    .from(permissionSets)
+    .innerJoin(
+      permissionSetVersions,
+      and(
+        eq(permissionSetVersions.permissionSetId, permissionSets.id),
+        eq(permissionSetVersions.version, permissionSets.currentVersion),
+      ),
+    )
+    .where(
+      and(eq(permissionSets.orgId, orgId), eq(permissionSets.kind, "guardrail"), isNull(permissionSets.removedAt)),
+    );
+  const exempting = guardrails.filter((row) => {
+    const exempt = (row.guardrail as { exemptRoleIds?: unknown } | null)?.exemptRoleIds;
+    return Array.isArray(exempt) && exempt.some((id) => roleIds.includes(String(id)));
+  });
+  if (exempting.length === 0) return;
+  if (await actor.access.check("platform:guardrail:exempt", { type: "platform::Org" })) return;
+  throw new CorePlatformAdminError(
+    "escalation",
+    `Only an Org Owner can give a role that a guardrail exempts: ${exempting.map((row) => row.name).join(", ")}.`,
+    { missing: [{ action: "platform:guardrail:exempt", scope: "whole org" }] },
+  );
+}
+
 /** Refuses a change that would lock the org out (FR-027). */
 export function checkLockout(after: AuthzBundle) {
   const problem = lockoutProblem(after);
@@ -241,6 +275,7 @@ export async function assignRoleAs(
       throw new CorePlatformAdminError("invalid", `${role.name} can only be assigned for one App.`);
     const bundle = await freshBundle(internals, db, orgId);
     await checkGrants(actor, db, bundle, [{ rules: await rulesOfRole(db, role.id), scope: input.appId }]);
+    await checkExemptRoles(actor, db, orgId, [role.id]);
     const id = newId();
     const inserted = await db
       .insert(roleAssignments)
