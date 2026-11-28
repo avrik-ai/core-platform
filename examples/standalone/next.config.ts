@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
  * `transpilePackages: ["@avrik-ai/core-platform"]` (contracts/console.md).
  */
 const nextConfig: NextConfig = {
+  // No reason to tell clients what serves the console.
+  poweredByHeader: false,
   turbopack: { root: fileURLToPath(new URL("../..", import.meta.url)) },
   // The repository's AGENTS.md covers this app.
   agentRules: false,
