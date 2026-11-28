@@ -25,6 +25,7 @@ GO_SAMPLE = DATA / "go-spool-sample.spool"
 def test_python_delivers_a_spool_file_go_left(tmp_path: Path) -> None:
     leftover = tmp_path / f"{PREFIX}go-host-4242-0123456789ab.spool"
     shutil.copy(GO_SAMPLE, leftover)
+    leftover.chmod(0o600)  # as both SDKs create their spool files
     console = FakeConsole()
     a = Authorizer(BASE, CREDENTIAL, spool_dir=str(tmp_path), http=console.http())
     assert a._spool is not None

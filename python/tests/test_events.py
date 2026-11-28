@@ -410,6 +410,26 @@ def test_an_event_outage_is_retried_with_the_chunk(tmp_path: Path) -> None:
     a._bundles.close()
 
 
+def test_a_leftover_file_others_can_write_is_left_alone(tmp_path: Path) -> None:
+    # Another local user may have put it in a shared folder, to be delivered as this backend's records.
+    planted = tmp_path / f"{PREFIX}other-host-4242-0123456789ab.spool"
+    planted.write_text("")
+    planted.chmod(0o666)
+    mine = tmp_path / f"{PREFIX}other-host-4243-0123456789ab.spool"
+    mine.write_text("")
+    mine.chmod(0o600)
+    console = FakeConsole()
+    backend = make(console, tmp_path)
+    assert backend._spool is not None
+    backend._spool.current()  # starts the sender, which adopts leftovers at once
+    deadline = time.monotonic() + 10
+    while mine.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    backend.close()
+    assert not mine.exists()
+    assert planted.exists()
+
+
 def test_a_mixed_leftover_file_is_adopted(tmp_path: Path) -> None:
     writer = FakeConsole()
     writer.decisions_down = writer.events_down = True
