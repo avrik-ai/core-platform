@@ -216,6 +216,40 @@ func TestSetAsideEventsCountTowardTheLimit(t *testing.T) {
 	}
 }
 
+// A file others can write may have been put in a shared folder by another local user: it's never delivered.
+func TestLeavesALeftoverFileOthersCanWrite(t *testing.T) {
+	c := newConsole(t)
+	dir := t.TempDir()
+	planted := filepath.Join(dir, spoolPrefix+"other-host-4242-0123456789ab.spool")
+	if err := os.WriteFile(planted, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(planted, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	mine := filepath.Join(dir, spoolPrefix+"other-host-4243-0123456789ab.spool")
+	if err := os.WriteFile(mine, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestAuthorizer(t, c, dir, nil)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(mine); err != nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err := a.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(mine); err == nil {
+		t.Fatal("expected this user's own leftover file to be adopted and removed")
+	}
+	if _, err := os.Stat(planted); err != nil {
+		t.Fatalf("expected the file others can write to be left alone: %v", err)
+	}
+}
+
 // A leftover file with both kinds, from a process that exited, is adopted and delivered.
 func TestAdoptsALeftoverMixedFile(t *testing.T) {
 	c := newConsole(t)

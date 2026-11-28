@@ -212,12 +212,14 @@ type spoolSink struct {
 	// deny when refusals persist (FR-032a). asideSeen holds those already there, so a resent chunk adds none twice.
 	aside     int64
 	asideSeen map[string]bool
-	queue     chan *pending
-	stop      chan struct{}
-	stopped   chan struct{}
-	syncs     int // fsync calls, for tests
-	closed    bool
-	failed    error
+	// refused holds leftover files already reported as not this user's; only the send loop touches it.
+	refused map[string]bool
+	queue   chan *pending
+	stop    chan struct{}
+	stopped chan struct{}
+	syncs   int // fsync calls, for tests
+	closed  bool
+	failed  error
 }
 
 type pending struct {
@@ -272,6 +274,7 @@ func newSpoolSink(dir string, max int64, every time.Duration, send sender, logge
 		stop:      make(chan struct{}),
 		stopped:   make(chan struct{}),
 		asideSeen: map[string]bool{},
+		refused:   map[string]bool{},
 	}
 	if info, err := os.Stat(s.path + ".rejected"); err == nil {
 		s.aside = info.Size()
@@ -617,8 +620,17 @@ func (s *spoolSink) adopt(ctx context.Context) {
 		if path == s.path {
 			continue
 		}
-		file, err := os.OpenFile(path, os.O_RDWR, 0o600)
+		file, err := os.OpenFile(path, os.O_RDWR|openNoFollow, 0o600)
 		if err != nil {
+			continue
+		}
+		if !ownSpoolFile(file) {
+			// Not a file this user's process left: never delivered as this backend's records.
+			if !s.refused[path] {
+				s.refused[path] = true
+				s.logger.Printf("authz: %s isn't a spool file of this user's, or others can write it, so it's left alone", path)
+			}
+			_ = file.Close()
 			continue
 		}
 		if lockFile(file, false) != nil {

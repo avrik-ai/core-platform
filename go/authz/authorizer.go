@@ -31,8 +31,8 @@ type Options struct {
 	// MaxStale is how long after its last successful refresh a bundle is still used when refreshes fail: default and
 	// maximum 60s. After that, checks deny (FR-034, constitution Principle III).
 	MaxStale time.Duration
-	// SpoolDir is where decision records are spooled; default os.TempDir(). Use persistent storage on Lambda. It may be
-	// shared by several processes: each writes its own locked file. The 10 ms latency target assumes local SSD;
+	// SpoolDir is where decision records are spooled; default os.TempDir(). Use a folder only this backend's user can
+	// write, on persistent storage. It may be shared by several processes: each writes its own locked file. The 10 ms latency target assumes local SSD;
 	// network filesystems such as EFS add fsync time.
 	SpoolDir string
 	// SpoolMax is this process's spool limit in bytes; default 100 MB. Checks deny when it's full.

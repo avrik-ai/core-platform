@@ -489,7 +489,10 @@ if err != nil || !decision.Allowed {
   hours old after a long outage, is moved to `<spool file>.rejected` and logged, and the rest are sent. Nothing reads
   that file again; review it, then remove it. It counts toward the spool's limit, so checks deny if the console keeps
   refusing records, such as when the host's clock is over 10 minutes fast. A refusal that names no record is retried.
-- **Where to put the spool**: on persistent storage. On AWS Lambda, `/tmp` disappears with the instance, so use an EFS
+- **Where to put the spool**: in a folder only the backend's user can write, on persistent storage. A backend delivers
+  the files its earlier processes left there, and only those: a file another user owns, one that others can write,
+  or a symbolic link is left alone and logged, since in a shared folder such as the system's temporary one another
+  local user could have put it there. On AWS Lambda, `/tmp` disappears with the instance, so use an EFS
   mount; the authorizer warns when the spool is on a temporary filesystem. Network filesystems such as EFS add fsync
   time to each check. Several processes can share a directory: each writes its own locked file, and files left by
   exited processes are sent by the others. A custom `Audit` sink can send records to another durable store.

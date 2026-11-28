@@ -19,6 +19,7 @@ import glob
 import json
 import logging
 import os
+import stat
 import threading
 import time
 from collections.abc import Callable
@@ -94,6 +95,16 @@ def _post(http: _http.HttpClient, url: str, credential: str, what: str, missing:
     return send
 
 
+def _own_spool_file(fd: int) -> bool:
+    """Whether an open file is one this user's process could have left.
+
+    A regular file, owned by this user, that nobody else can write. In a shared folder such as the system's temporary
+    one, anything else may have been put there by another local user to be delivered as this backend's records.
+    """
+    info = os.fstat(fd)
+    return stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() and not info.st_mode & 0o022
+
+
 class Sender:
     """``send`` posts decisions, and ``send_events`` module events; without it, ``send`` posts both."""
 
@@ -103,6 +114,7 @@ class Sender:
         self.send_events = send_events or send
         self.every = every
         self.stop = threading.Event()
+        self.refused: set[str] = set()
         self.thread = _background.start_thread("sender", self._loop)
 
     def _loop(self) -> None:
@@ -202,10 +214,20 @@ class Sender:
             if path == self.spool.path:
                 continue
             try:
-                fd = os.open(path, os.O_RDWR)
+                fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW)
             except OSError:
                 continue
             try:
+                if not _own_spool_file(fd):
+                    # Not a file this user's process left: never delivered as this backend's records.
+                    if path not in self.refused:
+                        self.refused.add(path)
+                        logger.warning(
+                            "avrik_core_platform: %s isn't a spool file of this user's, or others can write it, "
+                            "so it's left alone",
+                            path,
+                        )
+                    continue
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except OSError:
