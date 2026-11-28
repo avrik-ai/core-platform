@@ -48,7 +48,7 @@ type Options struct {
 type Resource struct {
 	Type       string
 	ID         string
-	AppID      string // "" only for "org-or-app" types and platform::Org
+	AppID      string // "" only for "org-or-app" types; ignored for platform::Org and platform::App
 	Attributes map[string]string
 	Tags       map[string]string
 	CreatedBy  string // a user id, optional
@@ -372,11 +372,14 @@ func reasons(s *snapshot, policies []string, holdings []holding) []Reason {
 	return out
 }
 
+// resourceIn places the org and Apps as the console does, whatever the caller passed: the org is in no App, and an App
+// is in itself. Keeping a caller's AppID on the org would let roles assigned in that App decide an org-level action.
 func resourceIn(s *snapshot, r Resource) Resource {
 	if r.Type == "platform::Org" {
 		r.ID = s.bundle.Org
+		r.AppID = ""
 	}
-	if r.Type == "platform::App" && r.AppID == "" {
+	if r.Type == "platform::App" {
 		r.AppID = r.ID
 	}
 	return r
