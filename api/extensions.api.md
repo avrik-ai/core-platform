@@ -197,7 +197,14 @@ export type SealedTableDefinition = {
     scope: SealScope;
     restricts: boolean;
     orgProperty?: string;
+    schemaFingerprint?: string;
 };
+
+// @public
+export function sealedTableFingerprint(options: {
+    database: CorePlatformDatabase;
+    table: SealedTableDefinition;
+}): Promise<string>;
 
 // @public
 export function sealedTableTriggersSql(definitions: readonly SealedTableDefinition[]): string;

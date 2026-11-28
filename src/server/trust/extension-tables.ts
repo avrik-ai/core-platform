@@ -16,6 +16,7 @@ import { installationProtected } from "./protection";
 import { loadRecordedTables, recordOf } from "./recorded-tables";
 import {
   declaredExtensionTables,
+  describeTable,
   presentTables,
   registerSealedTables,
   type SealedTable,
@@ -23,6 +24,7 @@ import {
   tableName,
 } from "./registry";
 import { defaultTrustRuntime, type TrustRuntime } from "./runtime";
+import { tableFingerprint } from "./schema-guard";
 import type { KeyCache } from "./seal";
 import { loadVerifiedState } from "./state";
 
@@ -38,6 +40,8 @@ export type ExtensionTableStatus = {
   changed: string[];
   /** Recorded as under seal by a record that doesn't verify. */
   unverified: string[];
+  /** Whose triggers, rules, row policies or defaults aren't the ones the code says its migrations made. */
+  altered: string[];
   /** Every table under seal, declared here or not. */
   recorded: string[];
 };
@@ -48,9 +52,16 @@ export async function extensionTableStatus(db: CorePlatformDatabase, keys: KeyCa
   const present = await presentTables(db as never);
   const pending: SealedTable[] = [];
   const changed: string[] = [];
+  const altered: string[] = [];
   for (const table of declaredExtensionTables()) {
     // A table its extension's migrations haven't made yet has no records to seal.
     if (!present.has(tableName(table))) continue;
+    if (
+      table.schemaFingerprint &&
+      (await tableFingerprint(db as never, table.schema, table.name)) !== table.schemaFingerprint
+    ) {
+      altered.push(tableName(table));
+    }
     const row = byName.get(table.name);
     if (!row) pending.push(table);
     else if (row.schema !== table.schema || canonicalJson(row.definition) !== canonicalJson(recordOf(table))) {
@@ -60,6 +71,7 @@ export async function extensionTableStatus(db: CorePlatformDatabase, keys: KeyCa
   return {
     pending,
     changed,
+    altered,
     unverified: unverified.map((row) => `${row.schema}.${row.name}`),
     recorded: recorded.map((row) => `${row.schema}.${row.name}`),
   };
@@ -71,6 +83,9 @@ const list = (names: string[]) => names.join(", ");
 export function extensionTablesProblem(status: ExtensionTableStatus): string | null {
   if (status.unverified.length) {
     return `The record that ${list(status.unverified)} ${status.unverified.length === 1 ? "is" : "are"} under seal doesn't verify. Run \`core-platform trust verify install\`.`;
+  }
+  if (status.altered.length) {
+    return `A trigger, rule, row policy or default of ${list(status.altered)} isn't the one its extension's migrations made. Run the extension's migrate command if it's behind; otherwise someone changed the table.`;
   }
   if (status.changed.length) {
     return `The columns of ${list(status.changed)} changed since ${status.changed.length === 1 ? "it" : "they"} came under seal, which this version of core-platform can't carry over.`;
@@ -154,4 +169,16 @@ export async function sealExtensionTables(options: {
 }): Promise<{ tables: string[]; sealed: number }> {
   registerSealedTables(options.tables ?? []);
   return sealPendingTables(options.database, defaultTrustRuntime(), options.log);
+}
+
+/**
+ * A sealed table's fingerprint, for its definition's `schemaFingerprint`: an extension's test computes it on a
+ * database its migrations made, and fails when the definition's differs.
+ */
+export async function sealedTableFingerprint(options: {
+  database: CorePlatformDatabase;
+  table: SealedTableDefinition;
+}): Promise<string> {
+  const table = describeTable(options.table);
+  return tableFingerprint(options.database as never, table.schema, table.name);
 }

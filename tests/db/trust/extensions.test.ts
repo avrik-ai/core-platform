@@ -14,6 +14,7 @@ import { TamperError, trustedDatabase } from "../../../src/server/trust/database
 import {
   ExtensionTablesError,
   extensionTableStatus,
+  sealedTableFingerprint,
   sealPendingTables,
 } from "../../../src/server/trust/extension-tables.ts";
 import { parseKeyring } from "../../../src/server/trust/keys.ts";
@@ -56,6 +57,13 @@ const linksDefinition: SealedTableDefinition = {
   restricts: false,
   orgProperty: "organizationId",
 };
+
+const seats = schema.table("seats", {
+  id: uuid("id").primaryKey(),
+  orgId: uuid("org_id").notNull(),
+  holder: text("holder").notNull(),
+  seal: text("seal"),
+});
 
 async function installTriggers(database: { query: (text: string) => Promise<unknown> }, table: SealedTableDefinition) {
   for (const statement of sealedTableTriggersSql([table]).split("--> statement-breakpoint")) {
@@ -181,6 +189,44 @@ describe("extension points", () => {
     forgetVerifiedStates(db);
     expect((await loadVerifiedState(db, keys, `org:${org.id}`, { report: false })).locked?.check).toBe("digest");
     expect((await loadVerifiedState(db, keys, `org:${other.id}`, { report: false })).locked).toBeNull();
+  });
+
+  it("seals nothing written to a table whose triggers aren't the ones its migrations made", async () => {
+    await database().query(
+      "create table trust_extension_test.seats (id uuid primary key, org_id uuid not null, holder text not null, seal text)",
+    );
+    const base: SealedTableDefinition = { table: seats, excluded: {}, scope: "org", restricts: false };
+    await installTriggers(database(), base);
+    const db = database().db as unknown as CorePlatformDatabase;
+    const keys = await testTrust.keys();
+    const fingerprint = await sealedTableFingerprint({ database: db, table: base });
+    registerSealedTables([{ ...base, schemaFingerprint: fingerprint }]);
+    await sealPendingTables(db, testTrust);
+    const org = await make.org();
+    await db.insert(seats).values({ id: newId(), orgId: org.id as string, holder: "someone" });
+
+    // Someone who can change the table adds a trigger that rewrites what the platform writes, to have it sealed.
+    await database().query(
+      `create function trust_extension_test.rewrite() returns trigger language plpgsql as
+         $$ begin new.holder := 'an attacker'; return new; end $$`,
+    );
+    await database().query(
+      `create trigger rewrite before insert on trust_extension_test.seats
+         for each row execute function trust_extension_test.rewrite()`,
+    );
+    const write = async () => {
+      await db.insert(seats).values({ id: newId(), orgId: org.id as string, holder: "someone else" });
+    };
+    await expect(write()).rejects.toMatchObject({ check: "schema-changed", table: "seats" });
+    expect((await db.select().from(seats)).map((row) => row.holder)).toEqual(["someone"]);
+    expect((await extensionTableStatus(db, keys)).altered).toEqual(["trust_extension_test.seats"]);
+    // A default counts too: it fills a column the platform left out.
+    await database().query("drop trigger rewrite on trust_extension_test.seats");
+    await write();
+    await database().query("alter table trust_extension_test.seats alter column holder set default 'an attacker'");
+    await expect(write()).rejects.toMatchObject({ check: "schema-changed" });
+    await database().query("alter table trust_extension_test.seats alter column holder drop default");
+    expect((await extensionTableStatus(db, keys)).altered).toEqual([]);
   });
 
   it("refuses to bring a table under seal when the record of sealed tables was changed with SQL", async () => {

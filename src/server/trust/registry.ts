@@ -73,6 +73,13 @@ export type SealedTableDefinition = {
   restricts: boolean;
   /** The property that holds the row's org, for the scopes that read one. Default `orgId`. */
   orgProperty?: string;
+  /**
+   * For a table outside the platform's schema: the fingerprint of its triggers, rules, row policies and defaults as
+   * its own migrations make them (`sealedTableFingerprint`). The platform then seals nothing written to the table
+   * while they differ, as it does for its own schema: a trigger someone added could otherwise change a record as the
+   * platform writes it, and have it sealed. Without it, the table isn't checked.
+   */
+  schemaFingerprint?: string;
 };
 
 export type SealedTable = SealedTableDefinition & {
