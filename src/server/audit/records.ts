@@ -344,7 +344,7 @@ export async function recordIn(context: ReadContext, scope: AuditScope, id: stri
  * The Access an Org Owner reads their org's audit log with while its deletion is scheduled (spec edge case "An org
  * scheduled for deletion"). The same rule feature 005 uses for cancelling it: the org's deletion can still be
  * cancelled, and the person holds Org Owner for the whole org. The audit functions then check
- * `platform:audit:read` as usual. Not found otherwise.
+ * `platform:audit:read` as usual. Not found otherwise, and for anything but a session.
  */
 export async function scheduledDeletionAccess(
   authz: AuthzInternals,
@@ -352,6 +352,9 @@ export async function scheduledDeletionAccess(
   orgId: string,
 ): Promise<Access> {
   if (identity.principal.type !== "user" || !z.uuid().safeParse(orgId).success) throw notFound();
+  // A signed-in person only, as for cancelling the deletion: a key or token acts in the org and App it was made for,
+  // and this reads another org with no App limit.
+  if (identity.via !== "session") throw notFound();
   const [org] = await authz.db
     .select({ id: orgs.id, restorableUntil: orgs.restorableUntil })
     .from(orgs)

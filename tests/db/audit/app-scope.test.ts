@@ -136,6 +136,13 @@ describe("App-level audit readers", () => {
     expect(await code(scheduledDeletionAccess(setup.internals.authz, session(auditor), String(org.id)))).toBe(
       "not-found",
     );
+    // A personal token or short-lived token of the owner's, made for another org or one App, doesn't reach it.
+    for (const via of ["personal_token", "token"] as const) {
+      const identity = { ...session(owner), via, appId: null };
+      expect(await code(scheduledDeletionAccess(setup.internals.authz, identity as never, String(org.id)))).toBe(
+        "not-found",
+      );
+    }
     // Once the deletion is final, not even the Org Owners.
     await database().query("update core_platform.orgs set restorable_until = null where id = $1", [org.id]);
     expect(await code(scheduledDeletionAccess(setup.internals.authz, session(owner), String(org.id)))).toBe(
