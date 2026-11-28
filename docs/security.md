@@ -30,7 +30,8 @@ verifications, and the token-signing keys.
   their own during one of the platform's changes; instead the change is refused and an alert raised.
 - **Protection can't be switched off.** The record that an installation is protected, and of the key versions it has
   used, can't be cleared or removed, and a console that has seen the installation protected keeps treating it so. If
-  that record is removed anyway, `core-platform trust upgrade` refuses to run while any record changed since.
+  that record is removed anyway, `core-platform trust upgrade` refuses to run while any record changed since,
+  or has no seal, or any state key has no statement: it names them, and seals and signs nothing.
 
 The limit: these protections hold against **database access alone**. Someone who holds the installation key as well as
 the database can do anything the platform can. Keep the key and the database apart (section 4).

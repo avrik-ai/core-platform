@@ -96,6 +96,12 @@ export async function assertTrustReady(
   if (mismatch) throw new TrustNotReadyError(`[core-platform] ${mismatch} Nothing was changed.`);
   if (state.protectedAt) return;
   if (production) {
+    if (state.keyVersions.length > 0) {
+      // Not "run the upgrade once": the operator should look before anything is restored.
+      throw new TrustNotReadyError(
+        "[core-platform] This installation was protected, and its record of that is missing, which core-platform never does. Run `core-platform trust verify` to see what changed. `core-platform trust upgrade` restores the record only when nothing did.",
+      );
+    }
     throw new TrustNotReadyError(
       "[core-platform] This installation isn't protected yet. Run `core-platform trust upgrade` once, then start the console again.",
     );
@@ -230,6 +236,9 @@ export async function upgradeTrust(
   // protection, only when the operator says so.
   const changed = await changedSinceSigned(db, keys);
   if (state.keyVersions.length > 0) {
+    // Everything was sealed and signed when it was protected, so a record with no seal or a state key with no
+    // statement is a change too: sealing or signing it here would approve whatever was put there with SQL.
+    changed.push(...(await unsealedSinceProtected(db, keys)));
     if (changed.length > 0) {
       throw new TrustNotReadyError(
         `This installation was protected, and its record of that was removed. Records under ${changed.slice(0, 5).join(", ")}${changed.length > 5 ? ` and ${changed.length - 5} more` : ""} changed outside core-platform since. Run \`core-platform trust verify\` and \`core-platform trust repair\` first. Nothing was changed.`,
@@ -306,6 +315,25 @@ export async function changedSinceSigned(db: CorePlatformDatabase, keys: KeyCach
     if (digest !== row.digest || failures.some((failure) => failure.check !== "missing")) changed.push(row.key);
   }
   return changed;
+}
+
+/**
+ * What a protected installation never has: records with no valid seal, by table, and state keys with no statement.
+ * For an installation whose record of protection was removed, where the upgrade would otherwise seal and sign them.
+ */
+export async function unsealedSinceProtected(db: CorePlatformDatabase, keys: KeyCache): Promise<string[]> {
+  const found: string[] = [];
+  const unsealed = new Map<string, number>();
+  for (const row of await unverifiedRows(db, keys)) unsealed.set(row.table, (unsealed.get(row.table) ?? 0) + 1);
+  for (const [table, rows] of unsealed)
+    found.push(`${table} (${rows} record${rows === 1 ? "" : "s"} without a valid seal)`);
+  const signed = new Set(
+    (await db.select({ key: authzVersions.key }).from(authzVersions).where(isNotNull(authzVersions.statement))).map(
+      (row) => row.key,
+    ),
+  );
+  for (const key of await allStateKeys(db)) if (!signed.has(key)) found.push(`${key} (no statement)`);
+  return found;
 }
 
 /** Rows that don't verify, for `trust verify` and `trust status`. */
