@@ -7,6 +7,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { BodyTooLargeError, readBytes } from "../api/body";
 import type { ErrorCode } from "../api/errors";
 import { pageOf, pageQuery, wholeList } from "../api/paging";
 import { securityRoutes } from "../security/routes";
@@ -659,11 +660,13 @@ function teamRoutes(internals: DirectoryInternals) {
 
 /** An uploaded image's bytes, refused before reading when the declared length is over the limit (research R13). */
 export async function uploadedBytes(request: Request): Promise<Uint8Array> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > IMAGE_MAX_BYTES) throw invalidMessage("Upload a PNG, JPEG or WebP image of at most 512 KB.");
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.length > IMAGE_MAX_BYTES) throw invalidMessage("Upload a PNG, JPEG or WebP image of at most 512 KB.");
-  return bytes;
+  // Counted as it arrives: a declared length is only the sender's claim, and a body can come with none.
+  try {
+    return await readBytes(request, IMAGE_MAX_BYTES);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) throw invalidMessage("Upload a PNG, JPEG or WebP image of at most 512 KB.");
+    throw error;
+  }
 }
 
 function orgRoutes(internals: DirectoryInternals, directory: Directory) {

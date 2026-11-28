@@ -12,6 +12,7 @@ import { z } from "zod";
 import { serviceAccounts } from "../../db/schema/access";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { teams } from "../../db/schema/teams";
+import { BodyTooLargeError, readJsonBody } from "../api/body";
 import type { RouteApi } from "../api/describe";
 import { type ErrorCode, errorResponse } from "../api/errors";
 import { limitOf, pageOf, wholeList } from "../api/paging";
@@ -122,10 +123,13 @@ export function refusal(error: unknown): Response {
 
 export async function readJson(request: Request): Promise<Record<string, unknown>> {
   try {
-    const body = await request.json();
+    const body = await readJsonBody(request);
     if (body && typeof body === "object" && !Array.isArray(body)) return body as Record<string, unknown>;
-  } catch {
-    // Fall through.
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      throw new CorePlatformAdminError("invalid", "The request body is too large.");
+    }
+    // Otherwise not JSON: fall through.
   }
   throw new CorePlatformAdminError("invalid", "The request body must be a JSON object.");
 }
@@ -304,7 +308,8 @@ function backendRoutes(internals: AuthzInternals): AuthzRoute[] {
         if (!credential) return unauthenticated();
         let body: unknown;
         try {
-          body = await request.json();
+          // A batch from a backend, read after its credential checks out: larger than other bodies, still bounded.
+          body = await readJsonBody(request, 16 << 20);
         } catch {
           return errorResponse("invalid", "The body must be JSON.", {
             problems: [{ index: -1, reason: "The body must be JSON." }],
@@ -338,7 +343,8 @@ function backendRoutes(internals: AuthzInternals): AuthzRoute[] {
         if (!credential) return unauthenticated();
         let body: unknown;
         try {
-          body = await request.json();
+          // A batch from a backend, read after its credential checks out: larger than other bodies, still bounded.
+          body = await readJsonBody(request, 16 << 20);
         } catch {
           return errorResponse("invalid", "The body must be JSON.", {
             problems: [{ index: -1, reason: "The body must be JSON." }],
