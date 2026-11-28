@@ -19,6 +19,7 @@ import {
   actorFor,
   checkExemptRoles,
   checkGrants,
+  checkLiftedDenies,
   freshBundle,
   requireAllowed,
   rulesOfRole,
@@ -262,7 +263,13 @@ const membersInput = z.object({ id: z.string(), userIds: z.array(z.uuid()).min(1
  * the same rule, checks and wording as assigning those roles. Org Owners, holders of platform:role:grant-any and the
  * operator skip it, as they do when assigning roles.
  */
-async function teamExceeds(actor: AdminActor, db: CorePlatformDatabase, orgId: string, teamId: string) {
+async function teamExceeds(
+  actor: AdminActor,
+  db: CorePlatformDatabase,
+  orgId: string,
+  teamId: string,
+  change: "join" | "leave" = "join",
+) {
   if (actor.kind === "operator") return;
   const held = await db
     .select({ roleId: roleAssignments.roleId, appId: roleAssignments.appId })
@@ -275,6 +282,8 @@ async function teamExceeds(actor: AdminActor, db: CorePlatformDatabase, orgId: s
   for (const assignment of held) {
     grants.push({ rules: await rulesOfRole(db, assignment.roleId), scope: assignment.appId });
   }
+  // Leaving a team takes its Deny rules off the person, which gives what they withheld.
+  if (change === "leave") return checkLiftedDenies(actor, db, bundle, grants);
   await checkGrants(actor, db, bundle, grants);
   await checkExemptRoles(
     actor,
@@ -327,7 +336,8 @@ export async function addTeamMembers(access: Access, input: z.input<typeof membe
 export async function removeTeamMember(access: Access, input: { id: string; userId: string }): Promise<TeamDetail> {
   const internals = directoryOfAccess(access);
   const orgId = orgOfAccess(access);
-  await requireAllowed(actorFor(access), "platform:team:manage");
+  const actor = actorFor(access);
+  await requireAllowed(actor, "platform:team:manage");
   if (await isManagedTeam(internals.db, input.id)) {
     throw managed("Your identity provider manages this team's members. Change them there.");
   }
@@ -335,6 +345,7 @@ export async function removeTeamMember(access: Access, input: { id: string; user
     const db = tx as unknown as CorePlatformDatabase;
     const row = await teamRow(db, orgId, input.id, true);
     if (!row || !z.uuid().safeParse(input.userId).success) throw notFound();
+    await teamExceeds(actor, db, orgId, row.id, "leave");
     const removed = await db
       .delete(teamMembers)
       .where(and(eq(teamMembers.teamId, row.id), eq(teamMembers.userId, input.userId)))

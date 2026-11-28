@@ -8,7 +8,16 @@ import { CorePlatformAdminError } from "../../../src/server/auth/admin.ts";
 import { assignRole, unassignRole } from "../../../src/server/authz/admin.ts";
 import { outcome } from "../factories.ts";
 import { migratedDatabase } from "../helpers.ts";
-import { asUser, builtInRole, createTestAuthz, demoRule, storeSet, type TestAuthz, worlds } from "./helpers.ts";
+import {
+  asUser,
+  builtInRole,
+  createTestAuthz,
+  demoRule,
+  project,
+  storeSet,
+  type TestAuthz,
+  worlds,
+} from "./helpers.ts";
 
 const rethrow = <T>(value: T): T => {
   if (value instanceof Error) throw value;
@@ -236,6 +245,43 @@ describe("granting and lockout", () => {
     const many = await assigning((await grant(["sandbox"], [13, 13, 13])).roleId);
     expect((many as CorePlatformAdminError).code).toBe("escalation");
     expect((many as CorePlatformAdminError).message).toContain("every combination");
+  });
+
+  // Taking a Deny away gives what it withheld, so it's checked as granting that.
+  it("refuses lifting a Deny the admin couldn't grant past, however it's lifted", async () => {
+    const base = await orgWithOwner();
+    const { org, appA, member } = base;
+    const owner = asUser(setup.authz, base.user, org.id);
+    const production = { kind: "attribute" as const, name: "environment", values: ["production"] };
+    const read = await storeSet(database, setup.authz, org.id, { rules: [demoRule()] });
+    const noProduction = await storeSet(database, setup.authz, org.id, {
+      rules: [demoRule({ effect: "deny", conditions: [production] })],
+    });
+    // Held back from production themselves, and able to assign roles and manage teams.
+    const admin = await member();
+    await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: admin.id });
+    await assign({ org: org.id, role: read.roleId as string, user: admin.id });
+    const own = await assign({ org: org.id, role: noProduction.roleId as string, user: admin.id });
+    const access = asUser(setup.authz, admin, org.id);
+    const other = await member();
+    await assign({ org: org.id, role: read.roleId as string, user: other.id });
+    const others = await assign({ org: org.id, role: noProduction.roleId as string, user: other.id });
+    const inProduction = project("p", appA.id, { environment: "production" });
+
+    for (const assignment of [own, others]) {
+      const refused = await unassignRole(access, { id: String(assignment.id) }).catch((e) => e);
+      expect((refused as CorePlatformAdminError).code).toBe("escalation");
+    }
+    expect(await access.check("demo:project:read", inProduction)).toBe(false);
+    // An admin who reads production can lift it for someone else, and an Org Owner for anyone.
+    const free = await member();
+    await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: free.id });
+    await assign({ org: org.id, role: read.roleId as string, user: free.id });
+    expect(await outcome(unassignRole(asUser(setup.authz, free, org.id), { id: String(others.id) }))).toBe("ok");
+    expect(await outcome(unassignRole(owner, { id: String(own.id) }))).toBe("ok");
+    // An assignment with no Deny rules is unassigned as before.
+    const plain = await assign({ org: org.id, role: read.roleId as string, user: (await member()).id });
+    expect(await outcome(unassignRole(access, { id: String(plain.id) }))).toBe("ok");
   });
 
   it("counts the admin's own Deny rules as access they don't hold", async () => {
