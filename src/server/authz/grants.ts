@@ -34,9 +34,10 @@ export type Missing = { action: string; scope: string };
 export type HeldDeny = { rule: PermissionRule; apps: string[] | null };
 
 type Combo = { attributes: Record<string, string>; tags: Record<string, string>; createdBy: string | null };
-const MAX_COMBOS = 64;
 /** The most resources one grant is checked against (R11). A grant needing more is refused, never checked in part. */
 const MAX_WITNESSES = 2_000;
+/** A rule's conditions have more combinations of values than can be checked: the grant is refused, not sampled. */
+class TooManyCombinations extends Error {}
 
 /** Serializes authorization changes in one org, so two changes can't each leave the last owner (R18). */
 export async function lockOrg(tx: CorePlatformDatabase, orgId: string) {
@@ -89,8 +90,9 @@ function combine(
     const options = conditionWitnesses(definition, condition);
     combos = combos
       .flatMap((combo) => options.map((witness) => merge(combo, witness, creator)))
-      .filter((combo): combo is Combo => combo !== null)
-      .slice(0, MAX_COMBOS);
+      .filter((combo): combo is Combo => combo !== null);
+    // Never cut short: the combinations left out would be granted without the admin holding them.
+    if (combos.length > MAX_WITNESSES) throw new TooManyCombinations();
   }
   return combos;
 }
@@ -241,6 +243,13 @@ export function missingGrants(
   const missing = new Map<string, Missing>();
   const scopeLabel = (app: string | null) => (app === null ? "whole org" : (snapshot.bundle.labels.apps[app] ?? app));
 
+  // Refused rather than checked in part: too many combinations to prove the admin holds them all.
+  const tooMany = (location: string | null) =>
+    missing.set(`combinations@${location}`, {
+      action: "every combination of these rules' conditions (narrow the conditions or scope)",
+      scope: scopeLabel(location),
+    });
+
   for (const { rules, scope } of grants) {
     for (const rule of rules) {
       if (rule.effect !== "allow") continue;
@@ -270,7 +279,15 @@ export function missingGrants(
         const witnesses = new Map<string, { app: string | null; id: string; values: Combo }>();
         const add = (witnessApp: string | null, id: string, values: Combo) =>
           witnesses.set(JSON.stringify([witnessApp, id, values]), { app: witnessApp, id, values });
-        const combos = witnessValues(definition, rule);
+        let combos: Combo[];
+        try {
+          combos = witnessValues(definition, rule);
+        } catch (error) {
+          if (!(error instanceof TooManyCombinations)) throw error;
+          tooMany(location);
+          continue;
+        }
+        let denyTooMany = false;
         for (const values of combos) for (const id of idsIn(app)) add(app, id, values);
         // And the ones among them each of the admin's Deny rules reaches, which an Allow alone doesn't show (R11).
         for (const { rule: deny, apps } of denies) {
@@ -291,20 +308,21 @@ export function missingGrants(
             type.cedarType === "platform::App" && denyIds && rule.scope.kind !== "resources"
               ? denyIds.filter((id) => live(id) && (location === null || id === location))
               : null;
-          for (const combo of combos) {
-            for (const values of denyCombos(definition, combo, deny.conditions, principal.id)) {
-              if (denyAppIds) for (const id of denyAppIds) add(id, id, values);
-              else for (const denyApp of denyApps) for (const id of idsIn(denyApp, denyIds)) add(denyApp, id, values);
+          try {
+            for (const combo of combos) {
+              for (const values of denyCombos(definition, combo, deny.conditions, principal.id)) {
+                if (denyAppIds) for (const id of denyAppIds) add(id, id, values);
+                else for (const denyApp of denyApps) for (const id of idsIn(denyApp, denyIds)) add(denyApp, id, values);
+              }
             }
+          } catch (error) {
+            if (!(error instanceof TooManyCombinations)) throw error;
+            denyTooMany = true;
           }
-          if (witnesses.size > MAX_WITNESSES) break;
+          if (denyTooMany || witnesses.size > MAX_WITNESSES) break;
         }
-        if (witnesses.size > MAX_WITNESSES) {
-          // Refused rather than checked in part: too many combinations to prove the admin holds them all.
-          missing.set(`combinations@${location}`, {
-            action: "every combination of these rules' conditions (narrow the conditions or scope)",
-            scope: scopeLabel(location),
-          });
+        if (denyTooMany || witnesses.size > MAX_WITNESSES) {
+          tooMany(location);
           continue;
         }
         for (const witness of witnesses.values()) {
