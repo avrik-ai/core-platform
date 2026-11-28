@@ -60,5 +60,16 @@ describe("the console proxy (feature 007, research R6)", () => {
     expect(response.headers.get("x-frame-options")).toBe("DENY");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(response.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    expect(response.headers.get("permissions-policy")).toContain("camera=()");
+  });
+
+  it("asks browsers to keep to https only when the request came over https", async () => {
+    const plain = await consoleProxy(internals, request("/demo", SESSION));
+    expect(plain.headers.get("strict-transport-security")).toBeNull();
+    const direct = await consoleProxy(internals, new NextRequest("https://console.example.com/demo"));
+    expect(direct.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
+    const forwarded = new NextRequest("http://localhost:3000/demo", { headers: { "x-forwarded-proto": "https" } });
+    expect((await consoleProxy(internals, forwarded)).headers.get("strict-transport-security")).not.toBeNull();
   });
 });

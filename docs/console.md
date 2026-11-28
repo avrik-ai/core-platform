@@ -432,6 +432,8 @@ reads the database, and it's never the only check.
   and files.
 - It adds `x-frame-options: DENY`, `x-content-type-options: nosniff` and
   `referrer-policy: strict-origin-when-cross-origin`.
+  It also adds `cross-origin-opener-policy: same-origin`, a `permissions-policy` that turns off device features
+  the console doesn't use, and, on requests that came over https, `strict-transport-security`.
 - It forwards the query string as `x-core-platform-search`, because layouts get no search params, and the path as
   `x-core-platform-path`, for the not-found page. Its matcher must therefore cover every page. It always replaces
   these headers, so a client can't send its own.
