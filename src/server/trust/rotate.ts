@@ -18,7 +18,8 @@ import { trustKeys } from "../../db/schema/trust";
 import { bindingOf, decryptPolicy, encryptPolicy, isEncrypted } from "./cipher";
 import { computeDigest, plainDatabase, trustedDatabase } from "./database";
 import { checkValue, rootPublicValue } from "./keys";
-import { keyCondition, SEALED_TABLES } from "./registry";
+import { loadRecordedTables } from "./recorded-tables";
+import { keyCondition, presentTables, SEALED_TABLES, tableName } from "./registry";
 import type { TrustRuntime } from "./runtime";
 import { checkSeal, checkStatement, sealRow, signStatement, statementVersion, ZERO_DIGEST } from "./seal";
 import { allStateKeys, readTrustState, TrustNotReadyError, type UpgradeLog } from "./upgrade";
@@ -70,6 +71,8 @@ export async function rotateTrust(
   let resealed = 0;
   let skipped = 0;
   const plain = plainDatabase(db);
+  await loadRecordedTables(plain, keys);
+  const present = await presentTables(plain as never);
   const reseal = async (tx: typeof plain, rows: Row[], table: (typeof SEALED_TABLES)[number]) => {
     for (const row of rows) {
       const where = table.primaryKey.map((property) => eq(table.columns[property] as never, row[property]));
@@ -99,7 +102,7 @@ export async function rotateTrust(
         if (!agrees) throw new Error("changed");
         for (const table of SEALED_TABLES) {
           const condition = keyCondition(table, key);
-          if (!condition) continue;
+          if (!condition || !present.has(tableName(table))) continue;
           const rows = (await tx
             .select()
             .from(table.table as never)
@@ -127,7 +130,9 @@ export async function rotateTrust(
     }
   }
   // Records in no statement: sessions and verifications.
-  for (const table of SEALED_TABLES.filter((candidate) => candidate.scope === "none")) {
+  for (const table of SEALED_TABLES.filter(
+    (candidate) => candidate.scope === "none" && present.has(tableName(candidate)),
+  )) {
     const rows = ((await plain.select().from(table.table as never)) as Row[]).filter(
       (row) => sealVersion(row.seal) !== current.version && checkSeal(keys, table, row) === "ok",
     );
@@ -185,7 +190,9 @@ export async function sealsByVersion(db: CorePlatformDatabase): Promise<Map<numb
       counts.set(version, (counts.get(version) ?? 0) + row.count);
     }
   };
+  const present = await presentTables(plain as never);
   for (const table of SEALED_TABLES) {
+    if (!present.has(tableName(table))) continue;
     const { rows } = await plain.execute(
       sql`select split_part(seal, '.', 2) as version, count(*)::int as count from ${table.table} where seal is not null group by 1`,
     );

@@ -19,7 +19,9 @@ import type { CorePlatformDatabase } from "../../db/migrate";
 import { authzVersions } from "../../db/schema/authz";
 import { canonicalColumnValue } from "./canonical";
 import { installationProtected } from "./protection";
+import { loadRecordedTables } from "./recorded-tables";
 import {
+  declaredExtensionTables,
   keyCondition,
   presentTables,
   primaryKeyOf,
@@ -212,6 +214,7 @@ function setsOnlyExcluded(table: SealedTable, calls: [PropertyKey, unknown[]][])
 }
 
 type Touched = { tbl: string; pk: unknown[]; old: Row | null };
+const RECORD_TABLE = "sealed_extension_tables";
 type Change = { key: string; sign: 1 | -1; table: string; primaryKey: unknown[]; seal: string };
 
 /** Seals every row this transaction touched, and updates the statements of the state keys they're under. */
@@ -220,7 +223,10 @@ export async function sealTouched(tx: Transaction, keys: KeyCache): Promise<void
   if (touched.length === 0) return;
   await assertTriggerFunction(tx);
   const isProtected = await protectedNow(tx);
-  if (isProtected) await assertSchema(tx);
+  if (isProtected) {
+    await assertSchema(tx);
+    await assertUnderSeal(tx, keys, touched);
+  }
   const changes: Change[] = [];
   const byTable = new Map<string, Touched[]>();
   for (const entry of touched) {
@@ -229,6 +235,8 @@ export async function sealTouched(tx: Transaction, keys: KeyCache): Promise<void
     byTable.set(entry.tbl, list);
   }
   for (const [name, entries] of byTable) {
+    // A table this process's code doesn't declare may be one the installation has under seal (recorded-tables.ts).
+    if (!sealedTableNamed(name)) await loadRecordedTables(tx, keys);
     const table = sealedTableNamed(name);
     if (!table) continue;
     const current = await readRows(
@@ -276,6 +284,30 @@ async function assertTriggerFunction(tx: Transaction) {
       null,
       null,
       "The database's sealing trigger isn't core-platform's own, so nothing was saved.",
+    );
+  }
+}
+
+/**
+ * An extension's table takes records from the platform only once it's under seal (extension-tables.ts). Before that,
+ * the records it already holds are in no statement, so a new one couldn't be told from them later.
+ */
+async function assertUnderSeal(tx: Transaction, keys: KeyCache, touched: Touched[]) {
+  const names = new Set(touched.map((entry) => entry.tbl));
+  const declared = declaredExtensionTables().filter((table) => names.has(table.name));
+  if (declared.length === 0) return;
+  const recorded = new Set((await loadRecordedTables(tx, keys)).recorded.map((row) => row.name));
+  // The transaction that brings a table under seal records it and seals its records together.
+  for (const entry of touched) {
+    if (entry.tbl === RECORD_TABLE && entry.old === null) recorded.add(String(entry.pk[0]));
+  }
+  const missing = declared.find((table) => !recorded.has(table.name));
+  if (missing) {
+    throw new TamperError(
+      "not-under-seal",
+      null,
+      missing.name,
+      `${tableName(missing)} isn't under seal yet, so nothing was saved. Run the migrate command of the extension it belongs to.`,
     );
   }
 }
@@ -434,6 +466,8 @@ export async function computeDigest(
   failures: { table: string; primaryKey: unknown[]; check: SealCheck }[] = [],
 ): Promise<string> {
   let digest = ZERO_DIGEST;
+  // Tables under seal that this process's code doesn't declare count too (recorded-tables.ts).
+  await loadRecordedTables(tx, keys);
   const present = await presentTables(tx as never);
   for (const table of SEALED_TABLES) {
     const condition = keyCondition(table, key);

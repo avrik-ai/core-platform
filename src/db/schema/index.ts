@@ -20,6 +20,7 @@ import {
   publishedBundles,
   publishedKeys,
   publishedManifest,
+  sealedExtensionTables,
   trustKeys,
   trustMeta,
 } from "./trust";
@@ -64,6 +65,7 @@ export {
   roleAssignments,
   rolePermissionSets,
   roles,
+  sealedExtensionTables,
   serviceAccounts,
   sessions,
   signInFailures,

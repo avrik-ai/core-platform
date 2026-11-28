@@ -188,6 +188,7 @@ export const PLATFORM_TABLES = [
   "role_assignments",
   "role_permission_sets",
   "roles",
+  "sealed_extension_tables",
   "service_accounts",
   "sessions",
   "sign_in_failures",

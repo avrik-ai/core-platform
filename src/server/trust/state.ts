@@ -17,6 +17,7 @@ import { recordTamper } from "./alerts";
 import { canonicalColumnValue } from "./canonical";
 import { sealTouched } from "./database";
 import { installationProtected } from "./protection";
+import { loadRecordedTables } from "./recorded-tables";
 import { keyCondition, presentTables, SEALED_TABLES, type SealedTable, tableName } from "./registry";
 import {
   addDigest,
@@ -172,6 +173,8 @@ async function readState(
   const failures: VerifiedState["failures"] = [];
   let digest = ZERO_DIGEST;
   let restrictingFailure: StateLock | null = null;
+  // Tables under seal that this process's code doesn't declare count too (recorded-tables.ts).
+  if (!options.tables) await loadRecordedTables(db, keys);
   const present = await presentTables(db as never);
   for (const table of options.tables ?? SEALED_TABLES) {
     const condition = keyCondition(table, key);

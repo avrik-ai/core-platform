@@ -198,6 +198,26 @@ configured, and `core-platform trust public` prints the root public value again.
 **Fixing data with SQL stops working.** A record changed with SQL no longer verifies. Use the operator commands
 (`core-platform org …`, `authz …`, `keys …` and the others), which seal what they change.
 
+### An extension's tables
+
+An extension can declare tables of its own as sealed ([editions.md](editions.md)). Before protection,
+`core-platform trust upgrade` seals them with everything else when it runs where the extension is loaded. On an
+installation that's already protected, the extension's migrate command brings them under seal: it seals the records
+each table holds then, counts them in their groups' statements, and records the table and its columns in
+`sealed_extension_tables`, all in one transaction.
+
+- **What a table holds when it joins is accepted as it is.** Run the extension's migrate command as part of the same
+  upgrade that adds the table's seal, so nothing can be put in it in between.
+- **After that, nothing is sealed as it is.** A record of that table with no valid seal was put there outside the
+  platform. It doesn't verify, and its group is locked until it's repaired (section 5).
+- **The record is itself sealed**, under the installation's statement. Removing it with SQL doesn't make the table look
+  new: the installation's records then don't add up, and nothing is brought under seal until that's repaired.
+- **Commands that load no extension check these tables too.** `core-platform trust verify`, `repair` and `rotate` read
+  each table's columns from the record.
+- A production console refuses to start while a table its extensions declare isn't under seal, and the platform
+  writes nothing to such a table. Outside production, the console's start brings it under seal.
+- A sealed table's columns can't change yet once it's under seal: the console refuses to start, saying which table.
+
 ### Writing with SQL
 
 Records that grant access are sealed, so SQL that writes them directly is refused. Test fixtures, and data fixes an

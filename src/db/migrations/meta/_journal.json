@@ -197,6 +197,13 @@
       "when": 1795585014936,
       "tag": "0027_published-data",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795882037224,
+      "tag": "0028_sealed-extension-tables",
+      "breakpoints": true
     }
   ]
 }

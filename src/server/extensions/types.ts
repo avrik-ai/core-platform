@@ -196,8 +196,8 @@ export type ExtensionDeclaration = {
   connect?: (services: ExtensionServices) => void;
   /**
    * The extension's own tables whose rows grant, shape or restrict access, sealed like the platform's
-   * (docs/security.md). Each needs a `seal` text column and the triggers `trustTriggersSql` writes, in the extension's
-   * own migrations.
+   * (docs/security.md). Each needs a `seal` text column and the triggers `sealedTableTriggersSql` writes, in the
+   * extension's own migrations, and the extension's migrate command calls `sealExtensionTables` after them.
    */
   sealedTables?: SealedTableDefinition[];
 };
