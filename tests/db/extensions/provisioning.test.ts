@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { createProvisioningApi } from "../../../src/server/directory/provisioning.ts";
 import { testExtension } from "../../extensions/test-extension.ts";
+import { builtInRole, createTestAuthz, worlds } from "../authz/helpers.ts";
 import { factories } from "../factories.ts";
 import { migratedDatabase } from "../helpers.ts";
 
@@ -53,6 +54,30 @@ describe("the provisioning API", () => {
       { action: "platform:provisioning:member-added", source: CONNECTION, actor_type: "system" },
       { action: "platform:provisioning:member-ended", source: CONNECTION, actor_type: "system" },
     ]);
+  });
+
+  // The console refuses removing the last Org Owner; a provisioning connection is refused too.
+  it("refuses ending the membership of the org's last Org Owner", async () => {
+    const org = await make.org();
+    const owner = await make.user();
+    await make.orgMember(org.id, owner.id);
+    await createTestAuthz(database()).authz.syncBuiltIns();
+    const assignOwner = (userId: unknown) =>
+      worlds(database).assign({ org: org.id, role: builtInRole("platform:org-owner"), user: userId });
+    await assignOwner(owner.id);
+    await expect(api().endMember(String(org.id), String(owner.id), CONNECTION)).rejects.toThrow(/last Org Owner/);
+    expect(
+      await database().query("select 1 from core_platform.org_members where org_id = $1 and user_id = $2", [
+        org.id,
+        owner.id,
+      ]),
+    ).toHaveLength(1);
+    // With a second active owner, the first can go.
+    const second = await make.user();
+    await make.orgMember(org.id, second.id);
+    await assignOwner(second.id);
+    await api().endMember(String(org.id), String(owner.id), CONNECTION);
+    await expect(api().endMember(String(org.id), String(second.id), CONNECTION)).rejects.toThrow(/last Org Owner/);
   });
 
   it("keeps a team's members as given, removes it, and releases the connection's marks", async () => {

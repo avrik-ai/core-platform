@@ -13,6 +13,7 @@ import "server-only";
 import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
+import { roleAssignments, roles } from "../../db/schema/access";
 import { auditLog } from "../../db/schema/audit";
 import { sessions } from "../../db/schema/auth";
 import { orgMembers, users } from "../../db/schema/identity";
@@ -170,6 +171,31 @@ export function createProvisioningApi(db: CorePlatformDatabase, extension: Exten
 
     async endMember(orgId, userId, connection, audit) {
       check(connection);
+      // As in the console (docs/directory.md): the org's last Org Owner stays, whoever asks. Ending them would delete
+      // their roles and could leave nobody able to manage the org.
+      const owners = await db
+        .select({ userId: roleAssignments.userId })
+        .from(roleAssignments)
+        // The built-in Org Owner role, by its key: this file stays free of the authorization engine's imports.
+        .innerJoin(
+          roles,
+          and(eq(roles.id, roleAssignments.roleId), isNull(roles.orgId), eq(roles.builtinKey, "platform:org-owner")),
+        )
+        .innerJoin(
+          orgMembers,
+          and(
+            eq(orgMembers.orgId, roleAssignments.orgId),
+            eq(orgMembers.userId, roleAssignments.userId),
+            eq(orgMembers.status, "active"),
+          ),
+        )
+        .where(and(eq(roleAssignments.orgId, orgId), isNull(roleAssignments.appId)));
+      if (owners.some((row) => row.userId === userId) && !owners.some((row) => row.userId !== userId)) {
+        throw new ProvisioningError(
+          "invalid",
+          "this person is the org's last Org Owner; assign another Org Owner before ending their membership",
+        );
+      }
       const seats = (
         await db
           .select({ moduleId: moduleSeats.moduleId })
