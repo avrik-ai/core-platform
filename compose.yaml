@@ -99,7 +99,8 @@ services:
       # Sign-in and invitation links in the console's log, for local use only (docs/auth.md).
       CORE_PLATFORM_ALLOW_CONSOLE_MAILER: "1"
     ports:
-      - "3000:3000"
+      # This machine only: the stack signs in a seeded admin with a published password.
+      - "127.0.0.1:3000:3000"
     depends_on:
       seed-example:
         condition: service_completed_successfully
@@ -122,7 +123,7 @@ services:
     image: core-platform-dev:local
     command: [ "pnpm", "start", "-p", "3001" ]
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     healthcheck:
       test:
         [ "CMD", "node", "-e", "fetch('http://localhost:3001').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))" ]

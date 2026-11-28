@@ -112,7 +112,8 @@ services:
       # Sign-in and invitation links in the console's log, for local use only. A real deployment uses sesMailer().
       CORE_PLATFORM_ALLOW_CONSOLE_MAILER: "1"
     ports:
-      - "${CONSOLE_PORT:-3000}:3000"
+      # This machine only: the stack signs in a seeded admin with a published password.
+      - "127.0.0.1:${CONSOLE_PORT:-3000}:3000"
     depends_on:
       product-seed:
         condition: service_completed_successfully
@@ -139,7 +140,7 @@ services:
       CORE_PLATFORM_BASE_URL: http://localhost:${CONSOLE_PORT:-3000}
       CORE_PLATFORM_JWKS_URL: http://console:3000/api/core-platform/v1/auth/jwks
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:
       console:
         condition: service_healthy

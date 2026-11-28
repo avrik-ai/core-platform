@@ -28,7 +28,11 @@ python/.ruff_cache/
 python/tests/data/_generated/
 
 # local env files
-.env*.local
+.env
+.env.*
+!.env.example
+*.pem
+.npmrc
 
 # misc
 .DS_Store
