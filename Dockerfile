@@ -66,7 +66,12 @@ COPY --from=build --chown=node:node /app/src/db/migrations ./src/db/migrations
 COPY --from=build --chown=node:node /app/LICENSE /app/THIRD_PARTY_NOTICES.md /app/THIRD_PARTY_NOTICES-image.md ./
 RUN ln -s "/app/$(ls -d node_modules/.pnpm/@cedar-policy+cedar-wasm@*/node_modules/@cedar-policy)" node_modules/@cedar-policy \
   && printf '#!/bin/sh\nexec node /app/dist/cli.mjs "$@"\n' > /usr/local/bin/core-platform \
-  && chmod +x /usr/local/bin/core-platform
+  && chmod +x /usr/local/bin/core-platform \
+  && mkdir -p /var/lib/core-platform && chown node:node /var/lib/core-platform
+# What each console instance has seen of the database, which is how it notices one put back from an older copy
+# (docs/security.md). Mount a volume here that outlasts the container.
+ENV CORE_PLATFORM_STATE_DIR=/var/lib/core-platform
+VOLUME /var/lib/core-platform
 USER node
 EXPOSE 3000
 CMD ["node", "examples/console/server.js"]

@@ -16,7 +16,7 @@ import { describeError } from "../shared/log-error";
 import { canonicalJson } from "./canonical";
 import type { KeyCache } from "./seal";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 type Counters = Record<string, Record<string, number>>;
@@ -138,6 +138,23 @@ export class SeenFile {
     } catch (error) {
       console.error("[core-platform] trust: couldn't write", this.path, describeError(error));
     }
+  }
+}
+
+/**
+ * Why the state folder can't hold what this instance has seen, or null. A console that can't write it starts every
+ * time with no memory, so a database put back from an older copy would go unnoticed.
+ */
+export function stateFolderProblem(directory = stateDirectory()): string | null {
+  const probe = join(directory, `.write-check.${process.pid}`);
+  try {
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(probe, "", { mode: 0o600 });
+    rmSync(probe, { force: true });
+    return null;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return `The state folder ${directory} can't be written${code ? ` (${code})` : ""}.`;
   }
 }
 

@@ -8,6 +8,9 @@ import { consoleInternalsOf } from "../../../src/server/console/internals.ts";
 import { startConsole } from "../../../src/server/console/start.ts";
 import { migratedDatabase } from "../helpers.ts";
 import { createTestConsole } from "./helpers.ts";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 describe("the installation's recorded mode", () => {
   const database = migratedDatabase();
@@ -48,6 +51,25 @@ describe("the installation's recorded mode", () => {
     vi.stubEnv("NODE_ENV", "production");
     try {
       await expect(startConsole(failing, log)).rejects.toThrow(/isn't starting: connection refused/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  // What an instance has seen is how it notices a database put back from an older copy, so it must be able to keep it.
+  it("doesn't start in production when the state folder can't be written", async () => {
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const internals = consoleInternalsOf(createTestConsole(database()).cp);
+    const folder = mkdtempSync(join(tmpdir(), "cp-state-"));
+    // A file where the folder should be: nothing can be created under it.
+    writeFileSync(join(folder, "blocked"), "");
+    vi.stubEnv("CORE_PLATFORM_STATE_DIR", join(folder, "blocked", "state"));
+    try {
+      await startConsole(internals, log);
+      vi.stubEnv("NODE_ENV", "production");
+      await expect(startConsole(internals, log)).rejects.toThrow(/state folder .* can't be written/);
+      vi.stubEnv("CORE_PLATFORM_STATE_DIR", join(folder, "state"));
+      await startConsole(internals, log);
     } finally {
       vi.unstubAllEnvs();
     }

@@ -31,6 +31,7 @@ import {
   signStatement,
   statementVersion,
 } from "./seal";
+import { stateFolderProblem } from "./seen";
 
 type Row = Record<string, unknown>;
 export type UpgradeLog = (line: string) => void;
@@ -94,7 +95,17 @@ export async function assertTrustReady(
   const state = await readTrustState(db);
   const mismatch = keyMismatch(keys, state);
   if (mismatch) throw new TrustNotReadyError(`[core-platform] ${mismatch} Nothing was changed.`);
-  if (state.protectedAt) return;
+  if (state.protectedAt) {
+    // What this instance has seen is how it notices a database put back from an older copy (docs/security.md,
+    // section 5). In production it must be able to keep that, on a disk that outlasts the process.
+    const problem = production ? stateFolderProblem() : null;
+    if (problem) {
+      throw new TrustNotReadyError(
+        `[core-platform] ${problem} Mount a writable folder that outlasts restarts and name it in CORE_PLATFORM_STATE_DIR.`,
+      );
+    }
+    return;
+  }
   if (production) {
     if (state.keyVersions.length > 0) {
       // Not "run the upgrade once": the operator should look before anything is restored.

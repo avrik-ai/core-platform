@@ -261,7 +261,9 @@ purpose. Each console instance remembers, on its own disk, the change counters i
 `CORE_PLATFORM_STATE_DIR`, by default the key file's folder, which an HMAC under the key protects). A database behind
 them is refused, since that's what putting back an old copy looks like; run this on each instance that refuses it.
 An instance that starts with an empty folder accepts what the database has, so keep that folder on a disk that
-survives restarts.
+survives restarts. The published image and the product starter's image keep it in `/var/lib/core-platform`: mount a
+volume there, as the starter's `compose.yaml` does, or a new container starts with no memory. A production console
+doesn't start when it can't write the folder.
 
 ## 6. The audit log's chain
 
