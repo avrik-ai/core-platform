@@ -255,6 +255,7 @@ over what it describes.
 - **Granting**: an admin can grant only what they hold, where they hold it. Org Owners can grant anything. The admin's
   own Deny rules count: an admin denied production projects can't grant reading every project, but can grant reading
   the ones the Deny doesn't reach, or a role that has the same Deny.
+  Adding someone to a team counts as granting the team's roles, so it follows the same rule.
 - **Lockout**: no change can leave an org without an Org Owner, or without anyone able to manage roles and permissions.
 - **History**: every save is a new version, and rolling back saves the earlier rules as a new version.
 

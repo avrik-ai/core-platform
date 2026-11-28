@@ -95,6 +95,41 @@ describe("teams", () => {
     expect(await code(getTeam(owner, { id: team.id }))).toBe("not-found");
   });
 
+  // Joining a team gives its roles, so adding to one follows the rule for assigning them.
+  it("refuses adding people to a team that holds access the admin doesn't", async () => {
+    const { org, owner, appA } = await setupOrg();
+    const owners = await createTeam(owner, { name: "Owners" });
+    await assignRoleAs(actorFor(owner), {
+      roleId: builtInRole("platform:org-owner"),
+      principal: { type: "team", id: owners.id },
+      appId: null,
+    });
+    const viewers = await createTeam(owner, { name: "Viewers" });
+    await assignRoleAs(actorFor(owner), {
+      roleId: builtInRole("demo:viewer"),
+      principal: { type: "team", id: viewers.id },
+      appId: String(appA.id),
+    });
+    const plain = await createTeam(owner, { name: "No roles" });
+    const admin = await member(org.id);
+    await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: admin.id });
+    const asAdmin = accessFor(setup, admin, org.id);
+    const other = await member(org.id);
+
+    for (const target of [admin, other]) {
+      const error = await addTeamMembers(asAdmin, { id: owners.id, userIds: [String(target.id)] }).catch((e) => e);
+      expect(error).toBeInstanceOf(CorePlatformAdminError);
+      expect((error as CorePlatformAdminError).code).toBe("escalation");
+    }
+    expect((await getTeam(owner, { id: owners.id })).people).toEqual([]);
+    expect(await asAdmin.check("platform:org:delete", { type: "platform::Org" })).toBe(false);
+    // A User Admin holds no demo access either, but a team with no roles is theirs to fill.
+    expect(await code(addTeamMembers(asAdmin, { id: viewers.id, userIds: [String(other.id)] }))).toBe("escalation");
+    expect(await code(addTeamMembers(asAdmin, { id: plain.id, userIds: [String(other.id)] }))).toBe("ok");
+    // An Org Owner can add to any team.
+    expect(await code(addTeamMembers(owner, { id: owners.id, userIds: [String(other.id)] }))).toBe("ok");
+  });
+
   it("only adds members of the org", async () => {
     const { owner } = await setupOrg();
     const team = await createTeam(owner, { name: "Closed" });

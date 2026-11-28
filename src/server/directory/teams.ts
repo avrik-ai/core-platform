@@ -13,8 +13,8 @@ import { roleAssignments, roles } from "../../db/schema/access";
 import { apps } from "../../db/schema/apps";
 import { orgMembers, users } from "../../db/schema/identity";
 import { teamMembers, teams } from "../../db/schema/teams";
-import type { Access } from "../authz/access";
-import { actorFor, requireAllowed } from "../authz/admin";
+import { type Access, ensureReady } from "../authz/access";
+import { type AdminActor, actorFor, checkGrants, freshBundle, requireAllowed, rulesOfRole } from "../authz/admin";
 import {
   actorOfIdentity,
   decodeCursor,
@@ -249,10 +249,32 @@ export async function removeTeam(access: Access, input: { id: string; base: stri
 
 const membersInput = z.object({ id: z.string(), userIds: z.array(z.uuid()).min(1).max(100) });
 
+/**
+ * Refuses adding people to a team that holds access the admin doesn't: joining a team gives its roles, so it follows
+ * the same rule, checks and wording as assigning those roles. Org Owners, holders of platform:role:grant-any and the
+ * operator skip it, as they do when assigning roles.
+ */
+async function teamExceeds(actor: AdminActor, db: CorePlatformDatabase, orgId: string, teamId: string) {
+  if (actor.kind === "operator") return;
+  const held = await db
+    .select({ roleId: roleAssignments.roleId, appId: roleAssignments.appId })
+    .from(roleAssignments)
+    .where(and(eq(roleAssignments.orgId, orgId), eq(roleAssignments.teamId, teamId)));
+  if (held.length === 0) return;
+  await ensureReady(actor.internals);
+  const bundle = await freshBundle(actor.internals, db, orgId);
+  const grants = [];
+  for (const assignment of held) {
+    grants.push({ rules: await rulesOfRole(db, assignment.roleId), scope: assignment.appId });
+  }
+  await checkGrants(actor, db, bundle, grants);
+}
+
 export async function addTeamMembers(access: Access, input: z.input<typeof membersInput>): Promise<TeamDetail> {
   const internals = directoryOfAccess(access);
   const orgId = orgOfAccess(access);
-  await requireAllowed(actorFor(access), "platform:team:manage");
+  const actor = actorFor(access);
+  await requireAllowed(actor, "platform:team:manage");
   const data = parse(membersInput, input);
   if (await isManagedTeam(internals.db, data.id)) {
     throw managed("Your identity provider manages this team's members. Change them there.");
@@ -261,6 +283,7 @@ export async function addTeamMembers(access: Access, input: z.input<typeof membe
     const db = tx as unknown as CorePlatformDatabase;
     const row = await teamRow(db, orgId, data.id, true);
     if (!row) throw notFound();
+    await teamExceeds(actor, db, orgId, row.id);
     const members = await db
       .select({ userId: orgMembers.userId })
       .from(orgMembers)
