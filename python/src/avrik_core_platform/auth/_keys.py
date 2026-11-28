@@ -14,7 +14,6 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-import httpx
 import jwt
 
 from .. import _background, _http
@@ -43,6 +42,7 @@ class KeyCache:
         self._keys: dict[str, jwt.PyJWK] = {}
         self._loaded = False
         self._last_unknown_fetch: float | None = None
+        self._last_cold_fetch: float | None = None
         self._timer_generation = -1
         self._stop = threading.Event()
         _background.reset_after_fork(self)
@@ -61,7 +61,18 @@ class KeyCache:
         if key is not None:
             return key
         if not loaded:
-            self.fetch(unless_loaded=True)
+            # Until the first set loads, one fetch every few seconds, not one per request: with the console down,
+            # each fetch waits for its timeout, and requests nobody authenticated would tie up every worker.
+            now = self._clock()
+            with self._lock:
+                recent = self._last_cold_fetch is not None and now - self._last_cold_fetch < UNKNOWN_KEY_REFETCH
+                if not recent:
+                    self._last_cold_fetch = now
+            if recent:
+                with self._fetch_lock:  # a fetch already under way answers this request too
+                    pass
+            else:
+                self.fetch(unless_loaded=True)
             with self._lock:
                 return self._keys.get(kid)
         now = self._clock()
@@ -104,8 +115,15 @@ class KeyCache:
                         keys[str(entry["kid"])] = jwt.PyJWK(entry, algorithm="EdDSA")
                     except (jwt.PyJWKError, jwt.InvalidKeyError):
                         continue  # a key of another kind can't verify EdDSA tokens
-            except (httpx.HTTPError, ValueError, ConnectionError) as error:
-                logger.warning("avrik_core_platform: fetching the console's signing keys failed: %s", error)
+            except Exception as error:
+                # Whatever the source raised, a database driver's errors included: the last good set stays, and the
+                # refresh thread lives to try again. An error escaping here would end that thread for good, leaving
+                # a removed signing key trusted until the process restarts.
+                logger.warning(
+                    "avrik_core_platform: fetching the console's signing keys failed: %s: %s",
+                    type(error).__name__,
+                    error,
+                )
                 return False
             with self._lock:
                 self._keys = keys
