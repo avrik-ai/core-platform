@@ -114,6 +114,7 @@ The examples in this repository read these variables. `createCorePlatformAuth` i
 | `CORE_PLATFORM_BASE_URL` | The console |
 | `CORE_PLATFORM_AUTH_SECRET` | The console. It signs cookies and encrypts signing keys, so keep it stable and secret |
 | `CORE_PLATFORM_MAIL_FILE` | `consoleMailer`, which also appends each email to this file as one JSON line |
+| `CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS` | A production build, which refuses the auth secrets and the installation key published in core-platform's compose files and examples unless this is `1`. Use it only for a local demonstration |
 | `CORE_PLATFORM_ALLOW_CONSOLE_MAILER` | `consoleMailer` in a production build. It refuses to send there unless this is `1`, because it logs sign-in and reset links. Use it only for tests and local demos |
 
 ### Sign-in methods

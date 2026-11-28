@@ -14,7 +14,7 @@ import {
   rootPublicValue,
 } from "../../../src/server/trust/keys";
 import { TEST_MASTER_KEY } from "../../fixtures/trust/test-key";
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -61,6 +61,31 @@ describe("installation keys", () => {
     expect(checkValue(key)).toBe(checkValue(key));
     expect(rootPublicValue(key)).toMatch(/^cpp1\.1\.[A-Za-z0-9_-]{43}$/);
     expect(rootPublicValue(generateInstallationKey(1))).not.toBe(rootPublicValue(key));
+  });
+
+  // The key in core-platform's own compose files is public, so a real installation must never run on it.
+  it("refuses the published development key in production, unless it's said to be a demonstration", async () => {
+    const published = "cpk1.1.BzxxptsQRXqv5BlOg7jtIleMwfYrYJXK_zRpntMIPXI";
+    await expect(environmentKeys({ CORE_PLATFORM_MASTER_KEY: published }).load()).resolves.toHaveLength(1);
+    await expect(
+      environmentKeys({ CORE_PLATFORM_MASTER_KEY: published, NODE_ENV: "production" }).load(),
+    ).rejects.toThrow(/development key published/);
+    // Also as an older version in a keyring, and from a file.
+    const dir = mkdtempSync(join(tmpdir(), "cp-keys-"));
+    writeFileSync(join(dir, "keys"), `${published}\n${TEST_MASTER_KEY.replace("cpk1.1.", "cpk1.2.")}\n`);
+    await expect(
+      environmentKeys({ CORE_PLATFORM_MASTER_KEY_FILE: join(dir, "keys"), NODE_ENV: "production" }).load(),
+    ).rejects.toThrow(/development key published/);
+    await expect(
+      environmentKeys({
+        CORE_PLATFORM_MASTER_KEY: published,
+        NODE_ENV: "production",
+        CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS: "1",
+      }).load(),
+    ).resolves.toHaveLength(1);
+    await expect(
+      environmentKeys({ CORE_PLATFORM_MASTER_KEY: TEST_MASTER_KEY, NODE_ENV: "production" }).load(),
+    ).resolves.toHaveLength(1);
   });
 
   it("reads the environment, then the file, and never generates a key in production", async () => {

@@ -79,7 +79,10 @@ set, the platform creates `./.core-platform/master.key` the first time and uses 
 production console never creates a key; it refuses to start without one and names both settings.
 
 Every process that shares a database needs the same key: the console, every console instance, and the CLI. The
-starter's `compose.yaml` sets a fixed development key for this; a deployment creates its own.
+starter's `compose.yaml` sets a fixed development key for this; a deployment creates its own. That key and the
+compose files' auth secrets are published, so a production console refuses them unless
+`CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS=1` is set, which the compose files do for a local demonstration. Never set it
+in a deployment.
 
 A console can take its key from somewhere else, such as a secrets service, with a key provider:
 

@@ -143,6 +143,27 @@ export async function readKeyring(
 }
 
 /**
+ * Installation keys published with core-platform's own compose files, for running them locally. Anyone can read them,
+ * so a production console refuses them unless `CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS=1` says this is a demonstration.
+ */
+const PUBLISHED_DEVELOPMENT_KEYS = ["BzxxptsQRXqv5BlOg7jtIleMwfYrYJXK_zRpntMIPXI"];
+
+/** Whether published development keys and secrets are accepted: always outside production, and there on request. */
+export function developmentSecretsAllowed(env: Record<string, string | undefined> = process.env): boolean {
+  return env.NODE_ENV !== "production" || env.CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS === "1";
+}
+
+function refusePublishedKey(keyring: Keyring, env: Record<string, string | undefined>): Keyring {
+  if (developmentSecretsAllowed(env)) return keyring;
+  if (keyring.some((key) => PUBLISHED_DEVELOPMENT_KEYS.includes(Buffer.from(key.key).toString("base64url")))) {
+    throw new KeyUnavailableError(
+      "The installation key is the development key published with core-platform's examples, which anyone can read. Create your own with `core-platform trust init`. For a local demonstration only, set CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS=1.",
+    );
+  }
+  return keyring;
+}
+
+/**
  * The default provider: `CORE_PLATFORM_MASTER_KEY`, then `CORE_PLATFORM_MASTER_KEY_FILE`, then (outside production
  * only) a development key file it creates. Wrapped keys are unwrapped with their key service, once.
  */
@@ -159,7 +180,7 @@ export function environmentKeys(
   const read = async (text: string, name: string, plain: string) => {
     const result = await readKeyring(text, name, options);
     source = result.wrappedBy ?? plain;
-    return result.keyring;
+    return refusePublishedKey(result.keyring, env);
   };
   return {
     id: "environment",
