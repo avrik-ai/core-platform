@@ -131,4 +131,46 @@ describe("rollback", () => {
       expect.arrayContaining(["platform:trust:repaired", "platform:trust:tamper-resolved"]),
     );
   });
+
+  // Repairing one state key mustn't accept another that was put back from an older copy.
+  it("repairing one state key leaves another that went back still refused", async () => {
+    forgetRecentTamper();
+    process.env.CORE_PLATFORM_STATE_DIR = mkdtempSync(join(tmpdir(), "cp-seen-"));
+    const keys = await testTrust.keys();
+    const { authz } = createTestAuthz(database());
+    await authz.syncBuiltIns();
+    // One org goes back to an earlier copy.
+    const back = await world();
+    const backKey = `org:${back.org.id}`;
+    const [saved] = await database().query(
+      "select seq, digest, statement from core_platform.authz_versions where key = $1",
+      [backKey],
+    );
+    const team = await make.team(back.org.id);
+    expect((await loadVerifiedState(database().db as never, keys, backKey)).locked).toBeNull();
+    await database().tamper("delete from core_platform.teams where id = $1", [team.id], { triggersOff: true });
+    await database().tamper(
+      "update core_platform.authz_versions set seq = $2, digest = $3, statement = $4 where key = $1",
+      [backKey, saved?.seq, saved?.digest, saved?.statement],
+      { triggersOff: true },
+    );
+    // Another org has a record added with SQL, which the operator repairs.
+    const other = await world();
+    const otherKey = `org:${other.org.id}`;
+    expect((await loadVerifiedState(database().db as never, keys, otherKey)).locked).toBeNull();
+    await database().tamper("insert into core_platform.org_members (id, org_id, user_id) values ($1, $2, $3)", [
+      newId(),
+      other.org.id,
+      (await make.user()).id,
+    ]);
+    await repairState(database().db as never, keys, otherKey, "Test Operator", "remove");
+    restart(database());
+    expect((await loadVerifiedState(database().db as never, keys, otherKey, { report: false })).locked).toBeNull();
+    expect((await loadVerifiedState(database().db as never, keys, backKey, { report: false })).locked?.check).toBe(
+      "behind",
+    );
+    expect((await behindKeys(database().db as never, keys)).map((entry) => entry.key)).toEqual([backKey]);
+    await acceptRestore(database().db as never, keys, "Test Operator");
+    seenFile().flush();
+  });
 });

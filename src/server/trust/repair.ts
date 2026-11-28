@@ -75,8 +75,12 @@ export async function repairState(
   });
   await signState(db, keys, key);
   const [state] = await db.select({ seq: authzVersions.seq }).from(authzVersions).where(eq(authzVersions.key, key));
-  seenFile().replace(keys, await databaseIdentity(db), {
-    ...(await currentCounters(db)),
+  // Only the repaired key's counter is accepted. Every other key keeps what this instance has seen, so repairing one
+  // doesn't also accept another that was put back from an older copy: that takes `accept-restore`.
+  const identity = await databaseIdentity(db);
+  const seen = seenFile();
+  seen.replace(keys, identity, {
+    ...Object.fromEntries(seen.keysOf(keys, identity).map((other) => [other, seen.get(keys, identity, other)])),
     [key]: state?.seq ?? 0,
   });
   const details = { by, stateKey: key, mode, resealed, removed };
