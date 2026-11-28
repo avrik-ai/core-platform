@@ -10,6 +10,11 @@ import { outcome } from "../factories.ts";
 import { migratedDatabase } from "../helpers.ts";
 import { asUser, builtInRole, createTestAuthz, demoRule, storeSet, type TestAuthz, worlds } from "./helpers.ts";
 
+const rethrow = <T>(value: T): T => {
+  if (value instanceof Error) throw value;
+  return value;
+};
+
 describe("granting and lockout", () => {
   const database = migratedDatabase();
   const { make, world, assign } = worlds(database);
@@ -187,6 +192,50 @@ describe("granting and lockout", () => {
         }),
       ),
     ).toBe("escalation");
+  });
+
+  // Every combination of a grant's condition values is checked. Checking only the first few would pass a grant whose
+  // later combinations the admin doesn't hold.
+  it("checks every combination of a grant's conditions, and refuses one with too many to check", async () => {
+    const { org, appA, member } = await orgWithOwner();
+    const admin = await member();
+    await assign({ org: org.id, role: builtInRole("platform:user-admin"), user: admin.id });
+    const sandbox = await storeSet(database, setup.authz, org.id, {
+      rules: [
+        demoRule({
+          actions: ["demo:project:update"],
+          conditions: [{ kind: "attribute", name: "environment", values: ["sandbox"] }],
+        }),
+      ],
+    });
+    await assign({ org: org.id, role: sandbox.roleId as string, user: admin.id });
+    const values = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}${index}`);
+    const tags = (sizes: number[]) =>
+      sizes.map((size, index) => ({ kind: "tag" as const, key: `k${index}`, values: values(`v${index}-`, size) }));
+    const grant = (environments: string[], sizes: number[]) =>
+      storeSet(database, setup.authz, org.id, {
+        rules: [
+          demoRule({
+            actions: ["demo:project:update"],
+            conditions: [{ kind: "attribute", name: "environment", values: environments }, ...tags(sizes)],
+          }),
+        ],
+      });
+    const access = asUser(setup.authz, admin, org.id);
+    const target = user((await member()).id);
+    const assigning = async (roleId: unknown) =>
+      assignRole(access, { roleId: roleId as string, principal: target, appId: String(appA.id) }).catch((e) => e);
+
+    // 72 combinations, all in the sandbox: held.
+    expect(await outcome(assigning((await grant(["sandbox"], [8, 9])).roleId).then(rethrow))).toBe("ok");
+    // 144, the sandbox ones first: the production ones aren't held.
+    const wider = await assigning((await grant(["sandbox", "production"], [8, 9])).roleId);
+    expect((wider as CorePlatformAdminError).code).toBe("escalation");
+    expect((wider as CorePlatformAdminError).message).toContain("Edit projects");
+    // More than can be checked: refused as such, even though every one is in the sandbox.
+    const many = await assigning((await grant(["sandbox"], [13, 13, 13])).roleId);
+    expect((many as CorePlatformAdminError).code).toBe("escalation");
+    expect((many as CorePlatformAdminError).message).toContain("every combination");
   });
 
   it("counts the admin's own Deny rules as access they don't hold", async () => {
