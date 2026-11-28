@@ -10,10 +10,19 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
+import { roleAssignments } from "../../db/schema/access";
 import { orgMembers } from "../../db/schema/identity";
 import type { RequestIdentity } from "../auth/identity";
 import { type Access, ensureReady } from "../authz/access";
-import { actorFor, checkLockout, freshBundle, requireAllowed } from "../authz/admin";
+import {
+  type AdminActor,
+  actorFor,
+  checkGrants,
+  checkLockout,
+  freshBundle,
+  requireAllowed,
+  rulesOfRole,
+} from "../authz/admin";
 import { lockOrg } from "../authz/grants";
 import type { AuthzBundle } from "../authz/snapshot";
 import { seatsOf } from "../license/seats";
@@ -317,7 +326,12 @@ async function changeMembership(
   orgId: string,
   userId: string,
   change: Change,
-  input: { base?: string; actor: Parameters<typeof recordChange>[1]["actor"] },
+  input: {
+    base?: string;
+    actor: Parameters<typeof recordChange>[1]["actor"];
+    /** The admin suspending or removing someone else, checked against the target's own administrative access. */
+    admin?: AdminActor;
+  },
 ) {
   if (!uuid.safeParse(userId).success) throw notFound();
   if (await isManagedMember(internals.db, orgId, userId)) {
@@ -338,7 +352,25 @@ async function changeMembership(
     if (change === "suspend" && member.status !== "active") throw stale();
     if (change === "reactivate" && member.status !== "suspended") throw stale();
     if (change !== "reactivate") {
-      checkLockout(without(await freshBundle(internals.authz, db, orgId), userId, change !== "suspend"));
+      const bundle = await freshBundle(internals.authz, db, orgId);
+      // Managing people doesn't reach above yourself: an admin can't suspend or remove someone whose roles manage the
+      // platform in ways the admin couldn't grant, such as a User Admin acting on an Org Owner. Roles for a product's
+      // modules don't count, or nobody but their holders could manage ordinary members.
+      if (input.admin) {
+        const held = await db
+          .select({ roleId: roleAssignments.roleId, appId: roleAssignments.appId })
+          .from(roleAssignments)
+          .where(and(eq(roleAssignments.orgId, orgId), eq(roleAssignments.userId, userId)));
+        const grants = [];
+        for (const assignment of held) {
+          const rules = (await rulesOfRole(db, assignment.roleId)).filter(
+            (rule) => rule.module === "platform" || rule.module === "*",
+          );
+          if (rules.length > 0) grants.push({ rules, scope: assignment.appId });
+        }
+        if (grants.length > 0) await checkGrants(input.admin, db, bundle, grants);
+      }
+      checkLockout(without(bundle, userId, change !== "suspend"));
     }
     if (change === "suspend" || change === "reactivate") {
       await db
@@ -369,11 +401,13 @@ const changeInput = z.object({ userId: z.string(), base: z.string().max(20) });
 export async function suspendMember(access: Access, input: z.input<typeof changeInput>) {
   const internals = directoryOfAccess(access);
   const orgId = orgOfAccess(access);
-  await requireAllowed(actorFor(access), "platform:user:manage");
+  const admin = actorFor(access);
+  await requireAllowed(admin, "platform:user:manage");
   const data = parse(changeInput, input);
   await changeMembership(internals, orgId, data.userId, "suspend", {
     base: data.base,
     actor: actorOfIdentity(access.identity),
+    admin,
   });
   return getMember(access, { userId: data.userId });
 }
@@ -393,11 +427,13 @@ export async function reactivateMember(access: Access, input: z.input<typeof cha
 export async function removeMember(access: Access, input: z.input<typeof changeInput>): Promise<void> {
   const internals = directoryOfAccess(access);
   const orgId = orgOfAccess(access);
-  await requireAllowed(actorFor(access), "platform:user:manage");
+  const admin = actorFor(access);
+  await requireAllowed(admin, "platform:user:manage");
   const data = parse(changeInput, input);
   await changeMembership(internals, orgId, data.userId, "remove", {
     base: data.base,
     actor: actorOfIdentity(access.identity),
+    admin,
   });
 }
 
