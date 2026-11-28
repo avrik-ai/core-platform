@@ -37,6 +37,26 @@ describe("sessions", () => {
       expect(await resolveSessionIdentity(setup.auth, other.headers())).toBeNull();
     });
 
+    // Better Auth gives `rememberMe: false` a fixed session that never slides, which the idle limit can't measure.
+    it("ignores rememberMe, so a session without it times out for inactivity like any other", async () => {
+      const setup = createTestAuth(database(), { session: { maxHours: 12 } });
+      clock = withClock();
+      await signedIn(setup, "remember@example.com");
+      const person = browser(setup.auth);
+      const response = await person.post("/sign-in/email", {
+        email: "remember@example.com",
+        password: PASSWORD,
+        rememberMe: false,
+      });
+      expect(response.status).toBe(200);
+      clock.advance(7 * HOUR + 44 * MINUTE);
+      expect(await resolveSessionIdentity(setup.auth, person.headers())).not.toBeNull();
+      const idle = browser(setup.auth);
+      await idle.post("/sign-in/email", { email: "remember@example.com", password: PASSWORD, rememberMe: false });
+      clock.advance(8 * HOUR);
+      expect(await resolveSessionIdentity(setup.auth, idle.headers())).toBeNull();
+    });
+
     it("ends 24 hours after sign-in, even when active", async () => {
       const setup = createTestAuth(database());
       clock = withClock();

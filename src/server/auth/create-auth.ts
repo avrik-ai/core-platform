@@ -176,6 +176,16 @@ function buildParts(environment: AuthEnvironment): AuthParts {
     name: nameForUser(user.name, String(user.email ?? "")),
   }));
 
+  // Sessions slide forward with activity, which is how the idle limit is measured (session-limits.ts). Better Auth
+  // gives a sign-in with `rememberMe: false` a fixed day-long session that never slides, which the idle limit would
+  // misread, so the setting isn't a client's to choose.
+  parts.before.push(async (ctx) => {
+    if (ctx.path?.startsWith("/sign-in/") && ctx.body && "rememberMe" in ctx.body) {
+      // Set, not removed: Better Auth merges a hook's body into the request's, so a removed field would stay.
+      return { context: { body: { ...ctx.body, rememberMe: true } } };
+    }
+  });
+
   // A name is optional at sign-up; the hook above fills it in (research R7).
   parts.before.push(async (ctx) => {
     if (ctx.path === "/sign-up/email" && typeof ctx.body?.name !== "string") {
