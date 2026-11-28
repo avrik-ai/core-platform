@@ -70,6 +70,8 @@ services:
       <<: *database
       CORE_PLATFORM_ALLOW_SEED: "true"
       CORE_PLATFORM_MASTER_KEY: *dev-key
+      # The key and secret here are published, so a production build takes them only with this.
+      CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS: "1"
       NODE_ENV: development
     depends_on:
       product-migrate:
@@ -85,6 +87,8 @@ services:
       CORE_PLATFORM_AUTH_SECRET: example-product-secret-for-development-only
       CORE_PLATFORM_ALLOW_SEED: "true"
       CORE_PLATFORM_MASTER_KEY: *dev-key
+      # The key and secret here are published, so a production build takes them only with this.
+      CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS: "1"
       NODE_ENV: development
     depends_on:
       seed:
@@ -103,6 +107,8 @@ services:
       # Development only; a real deployment sets its own secret and key.
       CORE_PLATFORM_AUTH_SECRET: example-product-secret-for-development-only
       CORE_PLATFORM_MASTER_KEY: *dev-key
+      # The key and secret here are published, so a production build takes them only with this.
+      CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS: "1"
       # Sign-in and invitation links in the console's log, for local use only. A real deployment uses sesMailer().
       CORE_PLATFORM_ALLOW_CONSOLE_MAILER: "1"
     ports:

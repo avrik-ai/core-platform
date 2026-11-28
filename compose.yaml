@@ -61,6 +61,8 @@ services:
       DATABASE_URL: postgres://postgres:postgres@db:5432/core_platform
       CORE_PLATFORM_ALLOW_SEED: "true"
       CORE_PLATFORM_MASTER_KEY: *dev-key
+      # The key and secret here are published, so a production build takes them only with this.
+      CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS: "1"
     depends_on:
       migrate-notes:
         condition: service_completed_successfully
@@ -73,6 +75,8 @@ services:
       DATABASE_URL: postgres://postgres:postgres@db:5432/core_platform
       CORE_PLATFORM_ALLOW_SEED: "true"
       CORE_PLATFORM_MASTER_KEY: *dev-key
+      # The key and secret here are published, so a production build takes them only with this.
+      CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS: "1"
     depends_on:
       seed:
         condition: service_completed_successfully
@@ -88,6 +92,8 @@ services:
       CORE_PLATFORM_AUTH_SECRET: compose-console-secret-for-development-only
       # Development only: the installation key every task here shares (docs/security.md).
       CORE_PLATFORM_MASTER_KEY: *dev-key
+      # The key and secret here are published, so a production build takes them only with this.
+      CORE_PLATFORM_ALLOW_DEVELOPMENT_SECRETS: "1"
       # Cloud accounts with the simulated provider, which never calls AWS (docs/cloud.md).
       CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1"
       # Sign-in and invitation links in the console's log, for local use only (docs/auth.md).

@@ -27,6 +27,7 @@ import { linkParts } from "./links";
 import type { Mailer } from "./mailer";
 import { orgParts } from "./orgs";
 import { passwordParts } from "./passwords";
+import { publishedSecretProblem } from "./published-secrets";
 import { requirementParts } from "./requirement-parts";
 import { sessionExpired } from "./session-limits";
 import { resolveSignIn, type SignInOptions, type SocialProvidersOptions } from "./sign-in-methods";
@@ -107,6 +108,8 @@ function validate(options: CorePlatformAuthOptions) {
   if (!options.secret || options.secret.length < 32) {
     throw new Error("createCorePlatformAuth: `secret` must be at least 32 characters.");
   }
+  const published = publishedSecretProblem(options.secret);
+  if (published) throw new Error(`createCorePlatformAuth: ${published}`);
   const url = new URL(options.baseURL);
   if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
     throw new Error("createCorePlatformAuth: `baseURL` must use https outside local development (FR-032).");
