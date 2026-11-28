@@ -10,7 +10,7 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "dri
 import { roleAssignments } from "../../db/schema/access";
 import { apps } from "../../db/schema/apps";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
-import { teamMembers } from "../../db/schema/teams";
+import { teamMembers, teams } from "../../db/schema/teams";
 import { recordAuthEvent } from "../auth/audit";
 import type { RequestIdentity } from "../auth/identity";
 import { type Access, accessContext, createAccess, snapshotFor } from "../authz/access";
@@ -62,19 +62,27 @@ export async function myOrgs(identity: RequestIdentity, directory: CorePlatformD
 
 /** Orgs whose deletion can still be cancelled, where this person holds Org Owner directly or through a team. */
 export async function scheduledOrgsOwnedBy(internals: DirectoryInternals, userId: string) {
-  return internals.db
-    .selectDistinct({ id: orgs.id, name: orgs.name, slug: orgs.slug })
-    .from(orgs)
-    .innerJoin(roleAssignments, and(eq(roleAssignments.orgId, orgs.id), eq(roleAssignments.roleId, ORG_OWNER_ROLE())))
-    .leftJoin(teamMembers, and(eq(teamMembers.teamId, roleAssignments.teamId), eq(teamMembers.userId, userId)))
-    .where(
-      and(
-        isNotNull(orgs.removedAt),
-        gt(orgs.restorableUntil, new Date()),
-        isNull(roleAssignments.appId),
-        or(eq(roleAssignments.userId, userId), isNotNull(teamMembers.id)),
-      ),
-    );
+  return (
+    internals.db
+      .selectDistinct({ id: orgs.id, name: orgs.name, slug: orgs.slug })
+      .from(orgs)
+      .innerJoin(roleAssignments, and(eq(roleAssignments.orgId, orgs.id), eq(roleAssignments.roleId, ORG_OWNER_ROLE())))
+      // Only an active member, and through a team only while it exists (holdsOwner).
+      .innerJoin(
+        orgMembers,
+        and(eq(orgMembers.orgId, orgs.id), eq(orgMembers.userId, userId), eq(orgMembers.status, "active")),
+      )
+      .leftJoin(teamMembers, and(eq(teamMembers.teamId, roleAssignments.teamId), eq(teamMembers.userId, userId)))
+      .leftJoin(teams, and(eq(teams.id, teamMembers.teamId), isNull(teams.removedAt)))
+      .where(
+        and(
+          isNotNull(orgs.removedAt),
+          gt(orgs.restorableUntil, new Date()),
+          isNull(roleAssignments.appId),
+          or(eq(roleAssignments.userId, userId), isNotNull(teams.id)),
+        ),
+      )
+  );
 }
 
 export type MyApp = { id: string; name: string; slug: string; lastUsed: boolean };

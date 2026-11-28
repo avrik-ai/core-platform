@@ -133,6 +133,22 @@ describe("org settings and lifecycle", () => {
         new Request(`${BASE_URL}/x`, { headers: { authorization: `Bearer ${token}` } }),
       );
     expect(await viaToken()).not.toBeNull();
+    // Set up before the deletion: a suspended owner keeps the role, and a removed team keeps its assignments.
+    const suspended = await make.user();
+    await make.orgMember(org.id, suspended.id);
+    await assign({ org: org.id, role: builtInRole("platform:org-owner"), user: suspended.id });
+    await database().query(
+      "update core_platform.org_members set status = 'suspended' where org_id = $1 and user_id = $2",
+      [org.id, suspended.id],
+    );
+    const viaTeam = await make.user();
+    await make.orgMember(org.id, viaTeam.id);
+    const team = await make.team(org.id);
+    await make.teamMember(team.id, org.id, viaTeam.id);
+    await assign({ org: org.id, role: builtInRole("platform:org-owner"), team: team.id });
+    await database().query("update core_platform.teams set removed_at = now() where id = $1", [team.id]);
+    const cancelAs = (person: typeof suspended) =>
+      code(cancelOrgDeletion(identityFor(person, org.id), setup.directory, { orgId: String(org.id) }));
     expect(await code(scheduleOrgDeletion(owner, { confirmName: "wrong" }))).toBe("invalid");
     const { restorableUntil } = await scheduleOrgDeletion(owner, { confirmName: String(org.name) });
     expect(new Date(restorableUntil).getTime() - Date.now()).toBeGreaterThan(29 * 86_400_000);
@@ -149,6 +165,10 @@ describe("org settings and lifecycle", () => {
     expect(await code(cancelOrgDeletion(identityFor(member, org.id), setup.directory, { orgId: String(org.id) }))).toBe(
       "not-found",
     );
+    // A suspended owner, and one whose Owner came from a removed team, can't decide for the org.
+    expect(await cancelAs(suspended)).toBe("not-found");
+    expect(await cancelAs(viaTeam)).toBe("not-found");
+
     await cancelOrgDeletion(identityFor(ownerUser, org.id), setup.directory, { orgId: String(org.id) });
     expect(await viaToken()).not.toBeNull();
     expect(await auditActions(database, org.id)).toEqual(
