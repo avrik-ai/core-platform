@@ -223,6 +223,32 @@ describe("members", () => {
     expect(await code(leaveOrg(identityFor(ownerUser, org.id), setup.directory))).toBe("lockout");
   });
 
+  // Managing people doesn't reach above yourself.
+  it("refuses a User Admin suspending or removing an Org Owner or an Org Admin, but not ordinary members", async () => {
+    const { org, owner } = await setupOrg();
+    const person = async (role?: string) => {
+      const user = await make.user();
+      await make.orgMember(org.id, user.id);
+      if (role) await assign({ org: org.id, role: builtInRole(role), user: user.id });
+      return user;
+    };
+    const userAdmin = accessFor(setup, await person("platform:user-admin"), org.id);
+    const secondOwner = await person("platform:org-owner");
+    const orgAdmin = await person("platform:org-admin");
+    for (const target of [secondOwner, orgAdmin]) {
+      expect(await code(suspendMember(userAdmin, { userId: String(target.id), base: "active" }))).toBe("escalation");
+      expect(await code(removeMember(userAdmin, { userId: String(target.id), base: "active" }))).toBe("escalation");
+    }
+    // Someone with no administrative roles, with a product role the admin doesn't hold, and another User Admin.
+    const editor = await person("demo:editor");
+    const peer = await person("platform:user-admin");
+    expect(await code(suspendMember(userAdmin, { userId: String(editor.id), base: "active" }))).toBe("ok");
+    expect(await code(removeMember(userAdmin, { userId: String(peer.id), base: "active" }))).toBe("ok");
+    // An Org Owner manages anyone.
+    expect(await code(suspendMember(owner, { userId: String(orgAdmin.id), base: "active" }))).toBe("ok");
+    expect(await code(removeMember(owner, { userId: String(secondOwner.id), base: "active" }))).toBe("ok");
+  });
+
   it("refuses changes to members the identity provider manages", async () => {
     const { org, owner } = await setupOrg();
     const person = await member(org.id);

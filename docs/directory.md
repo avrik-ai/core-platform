@@ -164,6 +164,10 @@ console runs in, which `core-platform org status` shows, and logs it.
 | Remove | Access ends; the membership, team memberships, roles and personal tokens in the org go; the account and its history stay |
 | Managed | Members and teams that directory provisioning manages (`managed_by`) can't be changed here, except their roles |
 
+Suspending or removing someone needs `platform:user:manage`, and no more administrative access on their side than
+the admin could grant: a User Admin can't suspend an Org Owner, Org Admin or Security Admin. Roles for a product's
+modules don't count.
+
 Nobody can remove or suspend the org's last Org Owner, including themselves.
 
 ## 3. Apps and modules
