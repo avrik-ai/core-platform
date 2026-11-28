@@ -217,8 +217,9 @@ function buildParts(environment: AuthEnvironment): AuthParts {
 
   // US1: passwords, links, limits and audit.
   accountParts(environment, parts);
-  linkParts(environment, parts);
+  // Before the links, which are used up when checked: a password that's refused mustn't cost the person their link.
   passwordParts(parts);
+  linkParts(environment, parts);
   limitParts(environment, parts);
   auditParts(environment, parts);
 
