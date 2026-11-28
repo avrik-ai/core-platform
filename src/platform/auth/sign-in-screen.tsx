@@ -15,6 +15,7 @@ import {
   searchParam,
 } from "./client";
 import { ErrorAlert, SubmitButton, TextField, TextLink } from "./form-parts";
+import { webAddress } from "./safe-path";
 
 export type SignInScreenProps = AuthScreenProps & {
   /** Whether email and password sign-in is on: what getSignInMethods(auth) says. On by default. */
@@ -62,8 +63,10 @@ export function SignInScreen(props: SignInScreenProps) {
         body: JSON.stringify({ ...body, callbackURL, errorCallbackURL: paths.signIn }),
       });
       const result = (await response.json().catch(() => ({}))) as { url?: string };
-      if (response.ok && result.url) {
-        window.location.assign(result.url);
+      // The address comes from the provider's settings, which an org's admin wrote: only a web address is followed.
+      const address = response.ok ? webAddress(result.url) : undefined;
+      if (address) {
+        window.location.assign(address);
         return;
       }
       setError(

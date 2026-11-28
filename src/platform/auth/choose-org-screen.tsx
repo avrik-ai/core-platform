@@ -7,6 +7,7 @@ import { AuthLayout } from "./auth-layout";
 import { type AuthScreenProps, errorMessage, safePath, screenPaths, searchParam } from "./client";
 import { ErrorAlert, OrgUnavailableNotice } from "./form-parts";
 import { NoOrgMessage } from "./no-org-screen";
+import { webAddress } from "./safe-path";
 
 type Org = { id: string; name: string; slug: string; current: boolean };
 
@@ -57,7 +58,7 @@ export function ChooseOrgScreen(props: AuthScreenProps) {
     const body = (await response.json().catch(() => ({}))) as { code?: string; ssoUrl?: string | null };
     setChoosing(null);
     setError(errorMessage({ ...body, status: response.status }));
-    setSsoUrl(body.code === "SSO_REQUIRED" ? (body.ssoUrl ?? null) : null);
+    setSsoUrl(body.code === "SSO_REQUIRED" ? (webAddress(body.ssoUrl) ?? null) : null);
     if (response.status === 404) void load();
   }
 

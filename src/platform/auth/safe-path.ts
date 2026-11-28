@@ -22,3 +22,21 @@ export function sameOriginPath(path: string | null | undefined): string | undefi
     return undefined;
   }
 }
+
+/**
+ * An address the browser may be sent to when it comes from a sign-in provider's settings: a path on this site, or an
+ * absolute http or https address. Anything else is refused, since navigating to a `javascript:` or `data:` address
+ * would run it on this site.
+ */
+export function webAddress(address: string | null | undefined): string | undefined {
+  if (typeof address !== "string") return undefined;
+  if (address.startsWith("/")) return sameOriginPath(address);
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses.
+  if (/[\u0000-\u001f\u007f]/.test(address)) return undefined;
+  try {
+    const { protocol } = new URL(address);
+    return protocol === "https:" || protocol === "http:" ? address : undefined;
+  } catch {
+    return undefined;
+  }
+}
