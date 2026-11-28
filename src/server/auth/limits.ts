@@ -16,6 +16,14 @@ import type { AuthEnvironment, AuthParts } from "./internals";
 
 export const ACCOUNT_LIMIT = { failures: 10, windowMinutes: 10, lockMinutes: 15 };
 
+/**
+ * Lifts an address's lock and forgets its failures, once its owner has reset the password through the emailed link.
+ * Otherwise anyone could keep a person locked out by guessing, and resetting wouldn't let them back in.
+ */
+export async function clearSignInFailures(environment: AuthEnvironment, email: string): Promise<void> {
+  await environment.db.delete(signInFailures).where(eq(signInFailures.accountKey, emailKey(environment.secret, email)));
+}
+
 export function limitParts(environment: AuthEnvironment, parts: AuthParts) {
   parts.options.push({
     rateLimit: {
