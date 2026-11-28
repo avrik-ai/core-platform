@@ -219,3 +219,55 @@ def test_claims_have_no_token() -> None:
     claims = verifier.verify(case["token"])
     assert case["token"] not in repr(claims)
     assert case["token"] not in json.dumps(actual(claims))
+
+
+def test_any_error_from_the_key_source_keeps_the_last_keys_and_the_refresh_alive() -> None:
+    """A database driver's error isn't an HTTP error: it must not end the refresh thread."""
+    from typing import cast
+
+    from avrik_core_platform.auth._keys import KeyCache
+
+    class DriverError(Exception):
+        pass
+
+    answers: list[bytes | Exception] = [b'{"keys": []}', DriverError("connection lost"), b'{"keys": []}']
+
+    def source() -> bytes:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    cache = KeyCache("http://unused.invalid", cast("Any", None), 3600.0, source=source)
+    try:
+        assert cache.fetch() is True
+        assert cache.fetch() is False
+        assert cache.loaded
+        assert cache.fetch() is True
+    finally:
+        cache.close()
+
+
+def test_a_cold_cache_fetches_once_per_interval_while_the_console_is_down() -> None:
+    from typing import cast
+
+    from avrik_core_platform.auth._keys import KeyCache
+
+    calls = 0
+    now = [0.0]
+
+    def source() -> bytes:
+        nonlocal calls
+        calls += 1
+        raise ConnectionError("down")
+
+    cache = KeyCache("http://unused.invalid", cast("Any", None), 3600.0, clock=lambda: now[0], source=source)
+    try:
+        for _ in range(5):
+            assert cache.get("some-kid") is None
+        assert calls == 1
+        now[0] = 11.0
+        assert cache.get("some-kid") is None
+        assert calls == 2
+    finally:
+        cache.close()
