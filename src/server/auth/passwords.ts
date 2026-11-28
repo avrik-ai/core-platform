@@ -31,8 +31,16 @@ export function passwordParts(parts: AuthParts) {
   parts.before.push(async (ctx) => {
     const field = PASSWORD_FIELDS[ctx.path];
     const password = field ? ctx.body?.[field] : undefined;
-    // Better Auth reports a password of the wrong length; this only checks the ones it would accept.
-    if (typeof password !== "string" || password.length < 12 || password.length > 128) return;
+    if (typeof password !== "string") return;
+    // A reset's link is used up by the hook after this one, so a length Better Auth would refuse later is refused
+    // here, in its words. For the other routes Better Auth reports it.
+    if (ctx.path === "/reset-password" && (password.length < 12 || password.length > 128)) {
+      throw new APIError("BAD_REQUEST", {
+        code: password.length < 12 ? "PASSWORD_TOO_SHORT" : "PASSWORD_TOO_LONG",
+        message: password.length < 12 ? "Password too short" : "Password too long",
+      });
+    }
+    if (password.length < 12 || password.length > 128) return;
     if (await isCommonPassword(password)) {
       throw new APIError("BAD_REQUEST", {
         code: "PASSWORD_TOO_COMMON",

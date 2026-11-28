@@ -46,6 +46,13 @@ describe("passwords", () => {
     const token = new URL(setup.mail.lastTo("change@example.com")?.links[0] ?? "").pathname.split("/").at(-1);
     const reset = await browser(setup.auth).post("/reset-password", { token, newPassword: "qwerty123456" });
     expect(await reset.json()).toMatchObject({ code: "PASSWORD_TOO_COMMON" });
+    // A refused password doesn't use the link up: the same link still resets, once.
+    const short2 = await browser(setup.auth).post("/reset-password", { token, newPassword: "tiny" });
+    expect(await short2.json()).toMatchObject({ code: "PASSWORD_TOO_SHORT" });
+    const done = await browser(setup.auth).post("/reset-password", { token, newPassword: `${GOOD}-after-reset` });
+    expect(done.status).toBe(200);
+    const again = await browser(setup.auth).post("/reset-password", { token, newPassword: `${GOOD}-once-more` });
+    expect(await again.json()).toMatchObject({ code: "INVALID_TOKEN" });
   });
 
   it("stores only a keyed scrypt hash", async () => {
