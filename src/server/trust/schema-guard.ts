@@ -57,6 +57,51 @@ export async function schemaFingerprint(db: Executor): Promise<string> {
   return createHash("sha256").update(text).digest("hex");
 }
 
+/**
+ * The same facts for one table outside the platform's schema, such as an extension's sealed table, with every column
+ * default. Functions in `core_platform` are named but not hashed: the platform's own fingerprint covers them, so a
+ * new platform version doesn't change an extension's.
+ */
+function tableFacts(schema: string, name: string) {
+  return sql`
+  with rels as (
+    select c.oid, c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = ${schema} and c.relname = ${name}
+  )
+  select line from (
+    select 1 as part, format('trigger %s.%s type=%s enabled=%s args=%s fn=%s.%s', r.relname, t.tgname, t.tgtype,
+                             t.tgenabled, encode(t.tgargs, 'hex'), fn.nspname, p.proname) as line
+      from pg_trigger t join rels r on r.oid = t.tgrelid
+      join pg_proc p on p.oid = t.tgfoid join pg_namespace fn on fn.oid = p.pronamespace
+     where not t.tgisinternal
+    union all
+    select 2, format('function %s.%s body=%s config=%s definer=%s', n.nspname, p.proname, md5(p.prosrc),
+                     coalesce(array_to_string(p.proconfig, ','), ''), p.prosecdef)
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname <> 'core_platform'
+       and p.oid in (select t.tgfoid from pg_trigger t join rels r on r.oid = t.tgrelid where not t.tgisinternal)
+    union all
+    select 3, format('rule %s.%s', r.relname, w.rulename)
+      from pg_rewrite w join rels r on r.oid = w.ev_class where w.rulename <> '_RETURN'
+    union all
+    select 4, format('policy %s.%s', r.relname, p.polname) from pg_policy p join rels r on r.oid = p.polrelid
+    union all
+    select 5, format('row security %s', c.relname) from pg_class c join rels r on r.oid = c.oid where c.relrowsecurity
+    union all
+    select 6, format('default %s.%s = %s generated=%s', r.relname, a.attname, pg_get_expr(d.adbin, d.adrelid),
+                     a.attgenerated)
+      from pg_attrdef d join rels r on r.oid = d.adrelid
+      join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+  ) facts order by part, line`;
+}
+
+/** The fingerprint of one table's triggers, their functions, rules, row policies and column defaults. */
+export async function tableFingerprint(db: Executor, schema: string, name: string): Promise<string> {
+  const { rows } = await db.execute(tableFacts(schema, name));
+  const text = (rows as { line: string }[]).map((row) => row.line).join("\n");
+  return createHash("sha256").update(text).digest("hex");
+}
+
 export type SchemaProblem = { reason: "changed" | "unknown-migration" | "search-path"; detail: string };
 
 /** Why the platform mustn't seal in this database now, or null when it may. */

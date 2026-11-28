@@ -217,6 +217,12 @@ each table holds then, counts them in their groups' statements, and records the 
 - A production console refuses to start while a table its extensions declare isn't under seal, and the platform
   writes nothing to such a table. Outside production, the console's start brings it under seal.
 - A sealed table's columns can't change yet once it's under seal: the console refuses to start, saying which table.
+- **Its triggers are checked, when the extension says what they are.** A table declared with a `schemaFingerprint`
+  must have exactly the triggers, rules, row policies and column defaults its extension's migrations made. While it
+  doesn't, the platform seals nothing written to it and a production console refuses to start. Someone who can
+  change the table could otherwise add a trigger that rewrites a record as the platform writes it. Tables an
+  extension doesn't seal, and a product's own, aren't checked: keep the right to change them as close as the right
+  to change `core_platform`.
 
 ### Writing with SQL
 

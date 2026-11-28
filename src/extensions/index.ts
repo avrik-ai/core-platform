@@ -23,6 +23,10 @@ export type {
   ExtensionDeclaration,
   ExtensionServices,
 } from "../server/extensions/types";
-export { ExtensionTablesError, sealExtensionTables } from "../server/trust/extension-tables";
+export {
+  ExtensionTablesError,
+  sealExtensionTables,
+  sealedTableFingerprint,
+} from "../server/trust/extension-tables";
 export type { SealedTableDefinition, SealScope } from "../server/trust/registry";
 export { sealedTableTriggersSql } from "../server/trust/triggers";

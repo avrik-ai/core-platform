@@ -34,7 +34,7 @@ import {
   tableName,
 } from "./registry";
 import { defaultTrustRuntime, type TrustRuntime } from "./runtime";
-import { schemaProblem } from "./schema-guard";
+import { schemaProblem, tableFingerprint } from "./schema-guard";
 import {
   addDigest,
   checkSeal,
@@ -226,6 +226,7 @@ export async function sealTouched(tx: Transaction, keys: KeyCache): Promise<void
   if (isProtected) {
     await assertSchema(tx);
     await assertUnderSeal(tx, keys, touched);
+    await assertTableSchemas(tx, new Set(touched.map((entry) => entry.tbl)));
   }
   const changes: Change[] = [];
   const byTable = new Map<string, Touched[]>();
@@ -309,6 +310,22 @@ async function assertUnderSeal(tx: Transaction, keys: KeyCache, touched: Touched
       missing.name,
       `${tableName(missing)} isn't under seal yet, so nothing was saved. Run the migrate command of the extension it belongs to.`,
     );
+  }
+}
+
+/** An extension's sealed table has the triggers, rules, row policies and defaults its own migrations made. */
+async function assertTableSchemas(tx: Transaction, names: Set<string>) {
+  for (const name of names) {
+    const table = sealedTableNamed(name);
+    if (!table?.schemaFingerprint) continue;
+    if ((await tableFingerprint(tx as never, table.schema, table.name)) !== table.schemaFingerprint) {
+      throw new TamperError(
+        "schema-changed",
+        null,
+        name,
+        `A trigger, rule, row policy or default of ${tableName(table)} isn't the one its migrations made. Nothing was saved.`,
+      );
+    }
   }
 }
 
