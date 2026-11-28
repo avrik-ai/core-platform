@@ -31,6 +31,7 @@ import {
 } from "../authz/admin";
 import type { ResourceRef } from "../authz/declarations";
 import { lockOrg } from "../authz/grants";
+import { describeError } from "../shared/log-error";
 import {
   actorOfIdentity,
   directoryOfAccess,
@@ -197,7 +198,7 @@ async function sendEmails(
         .set({ emailSentAt: new Date(), emailFailedAt: null })
         .where(eq(invitations.id, invite.id));
     } catch (error) {
-      console.error("[core-platform] invitation email failed", error);
+      console.error("[core-platform] invitation email failed", describeError(error));
       failed.add(invite.id);
       await internals.db.update(invitations).set({ emailFailedAt: new Date() }).where(eq(invitations.id, invite.id));
       await recordChange(internals.db, {

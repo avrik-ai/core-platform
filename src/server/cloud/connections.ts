@@ -16,6 +16,7 @@ import { CorePlatformAdminError } from "../auth/admin";
 import type { Access } from "../authz/access";
 import { lockOrg } from "../authz/grants";
 import { actorOfIdentity, parse, recordChange } from "../directory/common";
+import { describeError } from "../shared/log-error";
 import { type CheckResult, recordCheck } from "./checks";
 import {
   type CloudAccountSummary,
@@ -106,10 +107,7 @@ async function setupFor(internals: CloudInternals, connection: CloudConnectionRo
         externalId: connection.roleExternalId,
       });
     } catch (error) {
-      console.error(
-        "[core-platform] publishing a cloud template failed",
-        error instanceof Error ? error.message : error,
-      );
+      console.error("[core-platform] publishing a cloud template failed", describeError(error));
     }
   }
   const [summary] = await connectionSummaries(internals.db, [connection]);

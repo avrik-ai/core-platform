@@ -7,6 +7,7 @@ import "server-only";
 
 import type { AuthParts } from "../auth/internals";
 import { type AuthzRoute, matchRoute } from "../authz/internals";
+import { describeError } from "../shared/log-error";
 import { listRoutes } from "./describe";
 import { errorResponse, RateLimitedError } from "./errors";
 
@@ -28,7 +29,7 @@ export function mountRoutes(
     } catch (error) {
       // A service account key over its request limit (feature 008, FR-013a).
       if (error instanceof RateLimitedError) return error.response();
-      console.error(`[core-platform] ${options.label} route failed`, error instanceof Error ? error.message : error);
+      console.error(`[core-platform] ${options.label} route failed`, describeError(error));
       return errorResponse("internal");
     }
   };

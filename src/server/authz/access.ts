@@ -10,6 +10,7 @@ import { newId } from "../../db/ids";
 import { errorResponse, RateLimitedError } from "../api/errors";
 import { recordModuleEvents } from "../audit/write";
 import { authenticateRequest, type RequestIdentity, requireSession, unauthenticated } from "../auth/identity";
+import { describeError } from "../shared/log-error";
 import { type AuditActor, AuditWriteError, BATCH_LIMIT, type DecisionReason, recordDecisions } from "./audit";
 import { syncBuiltIns } from "./builtins";
 import type { ResourceRef } from "./declarations";
@@ -332,7 +333,10 @@ export function createAccess(
       });
     } catch (error) {
       if (error instanceof AuditWriteError) {
-        console.error("[core-platform] authorization refused: the audit record couldn't be written", error.cause);
+        console.error(
+          "[core-platform] authorization refused: the audit record couldn't be written",
+          describeError(error.cause),
+        );
         return false;
       }
       throw error;
@@ -393,7 +397,10 @@ export function createAccess(
         ]);
       } catch (error) {
         if (error instanceof AuditWriteError) {
-          console.error("[core-platform] authorization refused: the audit record couldn't be written", error.cause);
+          console.error(
+            "[core-platform] authorization refused: the audit record couldn't be written",
+            describeError(error.cause),
+          );
           results.push(...chunk.map(() => false));
           continue;
         }

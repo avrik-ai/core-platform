@@ -9,6 +9,7 @@ import "server-only";
 import { type SQL, sql } from "drizzle-orm";
 
 import { auditLog } from "../../db/schema/audit";
+import { describeError } from "../shared/log-error";
 
 export type TamperFailure = {
   /** Which check failed, such as `seal-mismatch`, `digest` or `statement-missing`. */
@@ -69,7 +70,7 @@ export function recordTamper(db: unknown, failure: TamperFailure, now = Date.now
       details,
     }),
   ).catch((error: unknown) => {
-    console.error("[core-platform] couldn't record a tamper alert", error instanceof Error ? error.message : error);
+    console.error("[core-platform] couldn't record a tamper alert", describeError(error));
   });
 }
 

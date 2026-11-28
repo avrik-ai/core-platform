@@ -14,6 +14,7 @@ import type { AuthzInternals, AuthzRoute } from "../authz/internals";
 import { cedarTypeOf } from "../authz/schema";
 import type { AppModuleCloud } from "../directory/create-directory";
 import type { DirectoryInternals } from "../directory/internals";
+import { describeError } from "../shared/log-error";
 import type { ProviderImplementation } from "./providers/provider";
 
 /** A module that uses cloud accounts: its resource type, the actions on it, and the permissions it needs. */
@@ -81,7 +82,7 @@ export function cloudOfAccess(access: Access): CloudInternals {
 export function inBackground(internals: CloudInternals, work: () => Promise<unknown>) {
   const run = () => {
     const pending = work()
-      .catch((error) => console.error("[core-platform] background cloud account check failed", error))
+      .catch((error) => console.error("[core-platform] background cloud account check failed", describeError(error)))
       .finally(() => internals.background.delete(pending));
     internals.background.add(pending);
     return pending;

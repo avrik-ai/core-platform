@@ -20,6 +20,7 @@ import { compareSemver } from "../authz/builtins";
 import { authzInternalsOf } from "../authz/internals";
 import { directoryInternalsOf } from "../directory/internals";
 import { InstallationModeError, orgCreationWarning } from "../directory/org-mode";
+import { describeError } from "../shared/log-error";
 import { collectInbox } from "../trust/inbox";
 import { KeyUnavailableError } from "../trust/keys";
 import { DEFAULT_PUBLISH_EXPIRY_SECONDS, publishForBackends } from "../trust/publish";
@@ -43,13 +44,16 @@ export async function startConsole(internals: ConsoleInternals, log: StartLog = 
         `[core-platform] Couldn't check the installation's protection, so the console isn't starting: ${error instanceof Error ? error.message.split("\n")[0] : "unknown error"}`,
       );
     }
-    log.error("[core-platform] couldn't check the installation's protection at startup.", error);
+    log.error("[core-platform] couldn't check the installation's protection at startup.", describeError(error));
     return;
   }
   try {
     await ensureReady(authz);
   } catch (error) {
-    log.error("[core-platform] couldn't record the console's modules at startup; the first request retries.", error);
+    log.error(
+      "[core-platform] couldn't record the console's modules at startup; the first request retries.",
+      describeError(error),
+    );
     return;
   }
   // Background work, done by one instance at a time under an advisory lock (docs/security.md, docs/authz.md): the
@@ -76,7 +80,7 @@ export async function startConsole(internals: ConsoleInternals, log: StartLog = 
       .values({ id: true, orgMode: mode, orgModeRecordedAt: now })
       .onConflictDoUpdate({ target: installationSettings.id, set: { orgMode: mode, orgModeRecordedAt: now } });
   } catch (error) {
-    log.error("[core-platform] couldn't record the installation's mode at startup.", error);
+    log.error("[core-platform] couldn't record the installation's mode at startup.", describeError(error));
   }
   try {
     const registered = await authz.db.select().from(moduleRegistry);
@@ -109,7 +113,7 @@ export async function startConsole(internals: ConsoleInternals, log: StartLog = 
       );
     }
   } catch (error) {
-    log.error("[core-platform] couldn't check the registry and addresses at startup.", error);
+    log.error("[core-platform] couldn't check the registry and addresses at startup.", describeError(error));
   }
 }
 
@@ -119,7 +123,7 @@ function every(milliseconds: number, task: () => Promise<unknown>, failure: stri
     if (running) return;
     running = true;
     task()
-      .catch((error: unknown) => log.error(`[core-platform] ${failure}; the next run retries.`, error))
+      .catch((error: unknown) => log.error(`[core-platform] ${failure}; the next run retries.`, describeError(error)))
       .finally(() => {
         running = false;
       });
@@ -133,7 +137,7 @@ function startTimers(internals: ConsoleInternals, log: StartLog) {
   const publish = () =>
     internals.trust.keys().then((keys) => publishForBackends(authz.db, authz.definition, keys, { expirySeconds }));
   void publish().catch((error: unknown) =>
-    log.error("[core-platform] couldn't publish for backends at startup; the next run retries.", error),
+    log.error("[core-platform] couldn't publish for backends at startup; the next run retries.", describeError(error)),
   );
   // Changes reach backends within seconds; the manifest is re-signed at least every third of its lifetime.
   every(5_000, publish, "couldn't publish for backends", log);

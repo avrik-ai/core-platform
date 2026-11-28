@@ -12,6 +12,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 
+import { describeError } from "../shared/log-error";
 import { canonicalJson } from "./canonical";
 import type { KeyCache } from "./seal";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -135,7 +136,7 @@ export class SeenFile {
       renameSync(temporary, this.path);
       this.#stamp = statSync(this.path).mtimeMs;
     } catch (error) {
-      console.error("[core-platform] trust: couldn't write", this.path, error instanceof Error ? error.message : error);
+      console.error("[core-platform] trust: couldn't write", this.path, describeError(error));
     }
   }
 }

@@ -14,6 +14,7 @@ import { CLOUD_CHECK_HISTORY, CLOUD_CHECK_WARNINGS_LIMIT } from "../../db/schema
 import { orgs } from "../../db/schema/identity";
 import type { AuditActor } from "../authz/audit";
 import { recordChange } from "../directory/common";
+import { describeError } from "../shared/log-error";
 import {
   type CloudAccountRow,
   type CloudCheck,
@@ -156,7 +157,7 @@ export async function recordCheck(
   const pending = email as { account: CloudAccountRow; kind: "failure" | "recovery" } | null;
   if (pending) {
     await sendStatusEmail(internals, pending.account, pending.kind).catch((error) =>
-      console.error("[core-platform] cloud account email failed", error instanceof Error ? error.message : error),
+      console.error("[core-platform] cloud account email failed", describeError(error)),
     );
   }
   return toCheck(check);

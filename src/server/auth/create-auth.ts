@@ -16,6 +16,7 @@ import { users } from "../../db/schema/identity";
 import { errorResponse, RateLimitedError } from "../api/errors";
 import { registerOpenApiRoute } from "../api/openapi-route";
 import type { Extension } from "../extensions/types";
+import { describeError } from "../shared/log-error";
 import { trustedDatabase } from "../trust/database";
 import { accountParts } from "./accounts";
 import { auditParts } from "./auth-audit";
@@ -447,7 +448,7 @@ export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePl
       } catch (error) {
         // A service account key over its request limit, from a route without its own dispatcher (feature 008).
         if (error instanceof RateLimitedError) return error.response();
-        console.error("[core-platform] API route failed", error instanceof Error ? error.message : error);
+        console.error("[core-platform] API route failed", describeError(error));
         return errorResponse("internal");
       }
     }),
