@@ -29,7 +29,9 @@ verifications, and the token-signing keys.
   database session finds Postgres's own functions first. Otherwise someone could add a trigger that writes a record of
   their own during one of the platform's changes; instead the change is refused and an alert raised.
 - **Protection can't be switched off.** The record that an installation is protected, and of the key versions it has
-  used, can't be cleared or removed, and a console that has seen the installation protected keeps treating it so. If
+  used, can't be cleared or removed, and a console that has seen the installation protected keeps treating it so.
+  Recorded key versions count as that record too, for a console or an operator's command that starts later. A
+  production console doesn't start when it can't check any of this, for example because the database is down. If
   that record is removed anyway, `core-platform trust upgrade` refuses to run while any record changed since,
   or has no seal, or any state key has no statement: it names them, and seals and signs nothing.
 

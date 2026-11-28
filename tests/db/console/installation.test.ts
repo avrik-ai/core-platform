@@ -30,6 +30,29 @@ describe("the installation's recorded mode", () => {
     expect(log.error).not.toHaveBeenCalled();
   });
 
+  // Nothing checks protection again after startup, so a production console that couldn't check doesn't serve.
+  it("doesn't start in production when the installation's protection can't be checked", async () => {
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const internals = consoleInternalsOf(createTestConsole(database()).cp);
+    const failing = {
+      ...internals,
+      trust: {
+        ...internals.trust,
+        keys: async () => {
+          throw new Error("connection refused");
+        },
+      },
+    } as typeof internals;
+    await startConsole(failing, log);
+    expect(log.error).toHaveBeenCalledTimes(1);
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      await expect(startConsole(failing, log)).rejects.toThrow(/isn't starting: connection refused/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("follows CORE_PLATFORM_ORG_MODE when the console doesn't choose", () => {
     expect(createTestConsole(database()).cp.orgMode).toBe("multi");
   });
