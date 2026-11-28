@@ -114,6 +114,8 @@ services:
     ports:
       # This machine only: the stack signs in a seeded admin with a published password.
       - "127.0.0.1:${CONSOLE_PORT:-3000}:3000"
+    volumes:
+      - console-state:/var/lib/core-platform
     depends_on:
       product-seed:
         condition: service_completed_successfully
@@ -152,3 +154,5 @@ services:
 
 volumes:
   db-data:
+  # What the console has seen of the database: it must outlast the container (docs/products.md).
+  console-state:

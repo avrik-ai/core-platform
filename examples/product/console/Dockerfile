@@ -40,6 +40,11 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     pnpm_config_verify_deps_before_run=false
 COPY --from=build --chown=node:node /app ./
+# What each console instance has seen of the database, which is how it notices one put back from an older copy
+# (docs/security.md in @avrik-ai/core-platform). Mount a volume here that outlasts the container.
+RUN mkdir -p /var/lib/core-platform && chown node:node /var/lib/core-platform
+ENV CORE_PLATFORM_STATE_DIR=/var/lib/core-platform
+VOLUME /var/lib/core-platform
 USER node
 EXPOSE 3000
 CMD ["pnpm", "start"]

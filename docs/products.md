@@ -148,6 +148,9 @@ then the product's, then the new console and backend. Never seed a production da
   database, and give every console instance and every CLI run the same one.
 - **Protecting the installation**: after the first deploy's migrations, run `core-platform trust upgrade` once, with
   the key. A production console refuses to start until the installation is protected.
+- **The state folder**: mount a volume that outlasts the container at `/var/lib/core-platform`
+  (`CORE_PLATFORM_STATE_DIR`), one per console instance. The console keeps there what it has seen of the database,
+  and refuses to start in production when it can't write it ([security.md](security.md), section 5).
 - **Email**: replace `consoleMailer()` with `sesMailer()` ([directory.md](directory.md)). In production,
   `consoleMailer()` refuses to send unless `CORE_PLATFORM_ALLOW_CONSOLE_MAILER=1`, which only the starter's
   `compose.yaml` sets.
