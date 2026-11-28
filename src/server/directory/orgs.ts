@@ -26,6 +26,7 @@ import { type AdminActor, actorFor, assignRoleAs, requireAllowed } from "../auth
 import type { AuditActor } from "../authz/audit";
 import { ORG_OWNER_ROLE } from "../authz/grants";
 import type { AuthzInternals } from "../authz/internals";
+import { describeError } from "../shared/log-error";
 import { accentProblem } from "./accent";
 import {
   actorOfIdentity,
@@ -363,7 +364,7 @@ export async function scheduleOrgDeletion(access: Access, input: { confirmName: 
         ),
       );
     } catch (error) {
-      console.error("[core-platform] deletion email failed", error);
+      console.error("[core-platform] deletion email failed", describeError(error));
     }
   }
   return { restorableUntil: restorableUntil.toISOString() };
