@@ -15,11 +15,11 @@ import { newId } from "../../db/ids";
 import { apiKeys, serviceAccounts } from "../../db/schema/access";
 import { apps } from "../../db/schema/apps";
 import { jwks } from "../../db/schema/auth";
-import { users } from "../../db/schema/identity";
+import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { ERROR_STATUS, type ErrorCode, errorResponse } from "../api/errors";
 import { consumeKeyRate } from "../keys/rate";
 import { loadVerifiedState } from "../trust/state";
-import { keysOf, verifiedRows } from "../trust/verify";
+import { keysOf, rowVerifies, verifiedRows } from "../trust/verify";
 import { recordAuthEvent } from "./audit";
 import { bearerKey, resolveKeyIdentity, verifyCredential } from "./credentials";
 import { type RequestIdentity, resolveSessionIdentityWith } from "./identity";
@@ -341,11 +341,23 @@ export function tokenParts(environment: AuthEnvironment, parts: AuthParts) {
     }
     const fromCredential = claims.cid ? { credentialId: claims.cid } : {};
     if (claims.sub_type === "user") {
-      const [user] = await environment.db
-        .select({ email: users.email, name: users.name })
-        .from(users)
-        .where(eq(users.id, claims.sub));
-      if (!user) return null;
+      // As for a key or a session: the person is active, still a member of the token's org, and the org is live.
+      // Backends accept the token until `exp`; the console refuses it at once.
+      const { db } = environment;
+      const [user] = await db.select().from(users).where(eq(users.id, claims.sub));
+      if (!(await rowVerifies(db, users, user)) || !user || user.removedAt || user.status !== "active") return null;
+      const [membership] = await db
+        .select()
+        .from(orgMembers)
+        .where(and(eq(orgMembers.userId, claims.sub), eq(orgMembers.orgId, claims.org)));
+      if (!(await rowVerifies(db, orgMembers, membership)) || !membership || membership.status !== "active")
+        return null;
+      const [org] = await db.select().from(orgs).where(eq(orgs.id, claims.org));
+      if (!(await rowVerifies(db, orgs, org)) || !org || org.removedAt) return null;
+      if (claims.app) {
+        const [app] = await db.select().from(apps).where(eq(apps.id, claims.app));
+        if (!(await rowVerifies(db, apps, app)) || !app || app.removedAt) return null;
+      }
       return {
         principal: { type: "user", userId: claims.sub, email: user.email, name: user.name },
         orgId: claims.org,

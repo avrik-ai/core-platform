@@ -236,7 +236,8 @@ requirement is recorded in the audit log as `platform:signin:requirement-lifted`
   The token is an EdDSA JWT with these claims: `iss` and `aud` (the base URL), `sub`, `sub_type` (`user` or
   `service_account`), `org`, `app`, `modules` (the App's enabled modules), `via`, `iat`, `exp` and `jti`, and for a
   token exchanged for a key or a personal token, `cid`, the credential's id. The console refuses such a token as soon
-  as its key is revoked, expired or past a rotation's overlap, or its service account is disabled or removed. Backends
+  as its key is revoked, expired or past a rotation's overlap, its service account is disabled or removed, or its
+  person is suspended, removed or no longer an active member of the token's org. Backends
   verifying it themselves accept it until `exp`, at most 15 minutes.
 
   The public keys are at `/api/core-platform/v1/auth/jwks`, with no credential. Cache them for up to 5 minutes, and
