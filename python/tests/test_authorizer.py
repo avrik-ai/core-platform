@@ -183,3 +183,18 @@ async def test_many_concurrent_async_checks() -> None:
     assert all(d.allowed for d in decisions)
     assert len(sink.records) == 200
     await a.aclose()
+
+
+def test_the_org_is_in_no_app_and_an_app_is_in_itself_whatever_was_passed() -> None:
+    """As the console places them: a caller's App on the org would let roles assigned in that App decide for the org."""
+    from types import SimpleNamespace
+    from typing import Any
+
+    from avrik_core_platform.authz import _resource_in
+
+    snapshot: Any = SimpleNamespace(org=ORG)
+    org = _resource_in(snapshot, Resource("platform::Org", "anything", APP))
+    assert (org.id, org.app_id) == (ORG, None)
+    for given in (None, "another-app"):
+        assert _resource_in(snapshot, Resource("platform::App", APP, given)).app_id == APP
+    assert _resource_in(snapshot, Resource("compliance::Policy", "p1", APP)).app_id == APP

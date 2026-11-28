@@ -690,7 +690,8 @@ def _has_org(caller: object) -> bool:
 def _resource_in(snapshot: Snapshot, resource: Resource) -> Resource:
     if resource.type == "platform::Org":
         return Resource(resource.type, snapshot.org, None, resource.attributes, resource.tags, resource.created_by)
-    if resource.type == "platform::App" and not resource.app_id:
+    # An App is in itself, whatever the caller passed, as the console places it.
+    if resource.type == "platform::App":
         return Resource(
             resource.type, resource.id, resource.id, resource.attributes, resource.tags, resource.created_by
         )
