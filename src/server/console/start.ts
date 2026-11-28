@@ -36,11 +36,14 @@ export async function startConsole(internals: ConsoleInternals, log: StartLog = 
     await assertTrustReady(authz.db, internals.trust, { log: (line) => log.info(`[core-platform] trust: ${line}`) });
   } catch (error) {
     if (error instanceof TrustNotReadyError || error instanceof KeyUnavailableError) throw error;
-    // The database is down: every read is checked against its seal anyway, so nothing unchecked is served.
-    log.error(
-      "[core-platform] couldn't check the installation's protection at startup; the first request retries.",
-      error,
-    );
+    // The check couldn't run, usually because the database is down. In production the console doesn't start without
+    // it: nothing checks again later, and someone who can make the check fail mustn't get a console that skipped it.
+    if (process.env.NODE_ENV === "production") {
+      throw new TrustNotReadyError(
+        `[core-platform] Couldn't check the installation's protection, so the console isn't starting: ${error instanceof Error ? error.message.split("\n")[0] : "unknown error"}`,
+      );
+    }
+    log.error("[core-platform] couldn't check the installation's protection at startup.", error);
     return;
   }
   try {
