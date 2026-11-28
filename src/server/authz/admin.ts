@@ -135,6 +135,27 @@ export async function checkGrants(
 }
 
 /**
+ * Refuses lifting a Deny the admin couldn't grant past (FR-021a): taking a Deny rule away, by unassigning or removing
+ * its role, taking its permission set out of a role, rewriting the set, or removing someone from a team that holds
+ * it, gives what the rule withheld. So each Deny rule is checked as granting the same rule as an Allow, in the same
+ * place. An admin the Deny applies to doesn't hold that, and can't lift it for themselves or anyone else.
+ */
+export async function checkLiftedDenies(
+  actor: AdminActor,
+  tx: CorePlatformDatabase,
+  bundle: AuthzBundle,
+  lifted: { rules: PermissionRule[]; scope: string | null }[],
+) {
+  const grants = lifted
+    .map(({ rules, scope }) => ({
+      rules: rules.filter((rule) => rule.effect === "deny").map((rule) => ({ ...rule, effect: "allow" as const })),
+      scope,
+    }))
+    .filter((grant) => grant.rules.length > 0);
+  if (grants.length > 0) await checkGrants(actor, tx, bundle, grants);
+}
+
+/**
  * Refuses giving out a role that a guardrail exempts, unless the admin may change exemptions (an owner-level
  * decision): whoever holds the role is past the guardrail, so giving it is the same decision as exempting them. For
  * every way of giving a role: assigning it, inviting with it, adding to a team that holds it, and a key for a service
@@ -339,6 +360,9 @@ export async function unassignRoleAs(actor: AdminActor, input: { id: string }): 
     await lockOrg(db, orgId);
     const bundle = await freshBundle(internals, db, orgId);
     if (!bundle.assignments.some((assignment) => assignment.id === input.id)) throw notFound();
+    await checkLiftedDenies(actor, db, bundle, [
+      { rules: await rulesOfRole(db, existing.roleId), scope: existing.appId },
+    ]);
     checkLockout({ ...bundle, assignments: bundle.assignments.filter((assignment) => assignment.id !== input.id) });
     await db.delete(roleAssignments).where(eq(roleAssignments.id, input.id));
     await recordAdminChange(db, {

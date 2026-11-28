@@ -257,6 +257,8 @@ over what it describes.
   own Deny rules count: an admin denied production projects can't grant reading every project, but can grant reading
   the ones the Deny doesn't reach, or a role that has the same Deny.
   Adding someone to a team counts as granting the team's roles, so it follows the same rule.
+  Taking a Deny away counts as granting what it withheld: unassigning or removing its role, taking its permission
+  set out of a role, changing or removing the set, or removing someone from a team that holds it.
 - **Lockout**: no change can leave an org without an Org Owner, or without anyone able to manage roles and permissions.
 - **History**: every save is a new version, and rolling back saves the earlier rules as a new version.
 

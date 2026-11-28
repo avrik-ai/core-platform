@@ -22,11 +22,13 @@ import {
   auditActorOf,
   canGrantAnything,
   checkGrants,
+  checkLiftedDenies,
   checkLockout,
   freshBundle,
   notFound,
   orgOf,
   requireAllowed,
+  rulesOfRole,
   sourceOf,
 } from "./admin";
 import { recordAdminChange } from "./audit";
@@ -380,6 +382,22 @@ export async function updateRoleAs(
           scopes.map((scope) => ({ rules: addedRules, scope })),
         );
       }
+      // Taking a set with Deny rules out of the role lifts them wherever the role is assigned.
+      const taken = before.permissionSets.filter((existing) => !sets.some((set) => set.id === existing.id));
+      if (taken.length > 0 && scopes.length > 0) {
+        const takenRules: PermissionRule[] = [];
+        for (const set of taken) {
+          const row = await setRow(db, orgId, set.id);
+          const version = row ? await versionRow(db, row.id, row.currentVersion) : undefined;
+          if (version) takenRules.push(...parseRules(version.rules));
+        }
+        await checkLiftedDenies(
+          actor,
+          db,
+          bundle,
+          scopes.map((scope) => ({ rules: takenRules, scope })),
+        );
+      }
       checkLockout({ ...bundle, roles: { ...bundle.roles, [before.id]: sets.map((set) => set.id) } });
       await db.delete(rolePermissionSets).where(eq(rolePermissionSets.roleId, before.id));
       await db
@@ -435,6 +453,15 @@ export async function removeRoleAs(
       );
     }
     const bundle = await freshBundle(actor.internals, db, orgId);
+    if (assigned.length > 0) {
+      const roleRules = await rulesOfRole(db, role.id);
+      await checkLiftedDenies(
+        actor,
+        db,
+        bundle,
+        [...new Set(assigned.map((assignment) => assignment.appId))].map((scope) => ({ rules: roleRules, scope })),
+      );
+    }
     const { [role.id]: _removed, ...rest } = bundle.roles;
     checkLockout({ ...bundle, roles: rest, assignments: bundle.assignments.filter((a) => a.role !== role.id) });
     for (const assignment of assigned) {
@@ -749,11 +776,16 @@ async function grantProblems(
   }
   const snapshot = indexBundle(prepared.bundle);
   const identity = actor.access.identity;
+  // A Deny rule the set had and the draft doesn't, as it was, is lifted: checked as granting it as an Allow.
+  const kept = new Set(prepared.draft.rules.map((rule) => JSON.stringify(rule)));
+  const lifted = (prepared.currentRules ?? [])
+    .filter((rule) => rule.effect === "deny" && !kept.has(JSON.stringify(rule)))
+    .map((rule) => ({ ...rule, effect: "allow" as const }));
   const missing = missingGrants(
     actor.internals,
     snapshot,
     identity,
-    prepared.scopes.map((scope) => ({ rules: prepared.draft.rules, scope })),
+    prepared.scopes.map((scope) => ({ rules: [...prepared.draft.rules, ...lifted], scope })),
     await heldDenies(db, snapshot, identity),
   );
   return {
@@ -986,6 +1018,19 @@ export async function removePermissionSetAs(actor: AdminActor, input: { id: stri
     const db = tx as unknown as CorePlatformDatabase;
     await lockOrg(db, orgId);
     const bundle = await freshBundle(actor.internals, db, orgId);
+    if (set.kind === "role") {
+      const version = await versionRow(db, set.id, set.currentVersion);
+      const { scopes } = assignedScopes(bundle, set.id);
+      if (version && scopes.length > 0) {
+        const setRules = parseRules(version.rules);
+        await checkLiftedDenies(
+          actor,
+          db,
+          bundle,
+          scopes.map((scope) => ({ rules: setRules, scope })),
+        );
+      }
+    }
     const { [set.id]: _gone, ...restSets } = bundle.permissionSets;
     const rolesAfter = Object.fromEntries(
       Object.entries(bundle.roles).map(([role, sets]) => [role, sets.filter((s) => s !== set.id)]),
