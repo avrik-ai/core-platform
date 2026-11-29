@@ -14,18 +14,36 @@ import "server-only";
 import { describeTable, SEALED_TABLES, type SealedTable, type SealedTableDefinition } from "./registry";
 import { createHash } from "node:crypto";
 
-/** The trigger function's body, exactly as the migration writes it. Its hash is checked before every seal. */
+/**
+ * The trigger function's body, exactly as the latest migration writes it. Its hash is checked before every seal.
+ *
+ * Inside a platform transaction it records the row only when the write came from the platform: the statement the
+ * platform ran, a foreign key's own action, or one of the platform's trigger functions. A write that a trigger, a
+ * default or any other function outside `core_platform` made is refused, so code someone added to another table
+ * can't have a record of its own sealed during one of the platform's changes. The function runs with only
+ * `pg_catalog` on its search path, so every other function in the call stack is named with its schema.
+ */
 export const TOUCH_FUNCTION_BODY = `
+DECLARE
+  stack text;
 BEGIN
   IF coalesce(current_setting('core_platform.trust', true), '') <> 'on' THEN
     IF coalesce(current_setting('core_platform.trust_bypass', true), '') = 'on' THEN
       RETURN NULL;
     END IF;
     IF EXISTS (SELECT 1 FROM "core_platform"."trust_meta" WHERE protected_at IS NOT NULL) THEN
-      RAISE EXCEPTION 'core_platform.% is sealed: change it through core-platform, not with SQL', TG_TABLE_NAME
+      RAISE EXCEPTION '%.% is sealed: change it through core-platform, not with SQL', TG_TABLE_SCHEMA, TG_TABLE_NAME
         USING ERRCODE = 'insufficient_privilege';
     END IF;
     RETURN NULL;
+  END IF;
+  GET DIAGNOSTICS stack = PG_CONTEXT;
+  IF position(E'\\n' in stack) > 0 AND EXISTS (
+    SELECT 1 FROM regexp_split_to_table(stack, E'\\n') AS frame
+     WHERE frame !~ '^(PL/pgSQL function core_platform\\.[a-z_]+\\(\\) line [0-9]+ at [A-Za-z ]+|SQL statement ".*")$'
+  ) THEN
+    RAISE EXCEPTION '%.% is sealed: a trigger or function outside core-platform tried to change it', TG_TABLE_SCHEMA, TG_TABLE_NAME
+      USING ERRCODE = 'insufficient_privilege';
   END IF;
   INSERT INTO pg_temp.trust_touched (tbl, pk, old)
     SELECT TG_TABLE_NAME,
@@ -37,7 +55,22 @@ BEGIN
 END;
 `;
 
+/** The function's own settings: with only Postgres's schema on its path, the call stack names every other schema. */
+export const TOUCH_FUNCTION_CONFIG = "search_path=pg_catalog, pg_temp";
+
+/** The statement that installs the function, as the migration writes it. */
+export const TOUCH_FUNCTION_SQL = `CREATE OR REPLACE FUNCTION "core_platform"."trust_touch"() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$${TOUCH_FUNCTION_BODY}$$;`;
+
 export const TOUCH_FUNCTION_MD5 = createHash("md5").update(TOUCH_FUNCTION_BODY).digest("hex");
+
+/**
+ * The function as each migration that wrote it left it: body hash and settings. A database that hasn't run the latest
+ * migration yet has an earlier one, and the schema guard ties each to the migration it came with.
+ */
+export const TOUCH_FUNCTION_VERSIONS: readonly { md5: string; config: string }[] = [
+  { md5: "f7f4a736b7e1997c63985f3fb4bf74b3", config: "" },
+  { md5: TOUCH_FUNCTION_MD5, config: TOUCH_FUNCTION_CONFIG },
+];
 
 /** The temporary table the trigger writes to, created at the start of every platform transaction. */
 export const TOUCHED_TABLE_SQL =
@@ -63,13 +96,9 @@ function tableTriggers(table: SealedTable): string {
   ].join("\n");
 }
 
-/** The SQL that installs the function and every table's triggers. */
+/** The SQL that installs every table's triggers. The function itself is `TOUCH_FUNCTION_SQL`. */
 export function trustTriggersSql(tables: SealedTable[] = SEALED_TABLES): string {
-  return [
-    `CREATE OR REPLACE FUNCTION "core_platform"."trust_touch"() RETURNS trigger LANGUAGE plpgsql AS $$${TOUCH_FUNCTION_BODY}$$;`,
-    `--> statement-breakpoint`,
-    ...tables.map(tableTriggers),
-  ].join("\n");
+  return tables.map(tableTriggers).join("\n");
 }
 
 /** Per-table indexes that load a credential group's rows. */

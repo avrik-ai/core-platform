@@ -49,7 +49,7 @@ import {
   ZERO_DIGEST,
 } from "./seal";
 import { databaseIdentity, seenFile } from "./seen";
-import { TOUCH_FUNCTION_MD5, TOUCHED_TABLE_SQL } from "./triggers";
+import { TOUCH_FUNCTION_VERSIONS, TOUCHED_TABLE_SQL } from "./triggers";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 type Row = Record<string, unknown>;
@@ -277,9 +277,11 @@ export async function sealTouched(tx: Transaction, keys: KeyCache): Promise<void
 
 async function assertTriggerFunction(tx: Transaction) {
   const { rows } = await tx.execute(
-    sql`select md5(prosrc) as hash from pg_proc where oid = 'core_platform.trust_touch()'::regprocedure`,
+    sql`select md5(prosrc) as hash, coalesce(array_to_string(proconfig, ','), '') as config
+          from pg_proc where oid = 'core_platform.trust_touch()'::regprocedure`,
   );
-  if ((rows[0] as { hash?: string } | undefined)?.hash !== TOUCH_FUNCTION_MD5) {
+  const found = rows[0] as { hash?: string; config?: string } | undefined;
+  if (!TOUCH_FUNCTION_VERSIONS.some((known) => known.md5 === found?.hash && known.config === found.config)) {
     throw new TamperError(
       "trigger",
       null,

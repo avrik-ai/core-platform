@@ -28,6 +28,12 @@ verifications, and the token-signing keys.
   schema's triggers, rules, row policies, column defaults and functions are the ones its migrations made, and that the
   database session finds Postgres's own functions first. Otherwise someone could add a trigger that writes a record of
   their own during one of the platform's changes; instead the change is refused and an alert raised.
+- **Only the platform's own writes are sealed.** Code added to any other table, a product's or an extension's, can't
+  have a record sealed during one of the platform's changes. The sealing trigger looks at what made each write, and
+  accepts the platform's statement, a foreign key's own action and the platform's own trigger functions. It refuses a
+  write that a trigger, a column default or any other function outside `core_platform` made. A rewrite rule leaves no
+  such trace, so the platform seals nothing while a table outside `core_platform` has one: keep rules off the tables
+  the platform's transactions write to, your own included.
 - **Protection can't be switched off.** The record that an installation is protected, and of the key versions it has
   used, can't be cleared or removed, and a console that has seen the installation protected keeps treating it so.
   Recorded key versions count as that record too, for a console or an operator's command that starts later. A
@@ -220,9 +226,9 @@ each table holds then, counts them in their groups' statements, and records the 
 - **Its triggers are checked, when the extension says what they are.** A table declared with a `schemaFingerprint`
   must have exactly the triggers, rules, row policies and column defaults its extension's migrations made. While it
   doesn't, the platform seals nothing written to it and a production console refuses to start. Someone who can
-  change the table could otherwise add a trigger that rewrites a record as the platform writes it. Tables an
-  extension doesn't seal, and a product's own, aren't checked: keep the right to change them as close as the right
-  to change `core_platform`.
+  change the table could otherwise add a trigger that rewrites a record as the platform writes it.
+- **An extension's own triggers can't write sealed records.** A trigger function outside `core_platform` that
+  changes a sealed table is refused (section 1). Write those records from the extension's code instead.
 
 ### Writing with SQL
 

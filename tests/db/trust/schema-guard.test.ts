@@ -69,7 +69,7 @@ describe("the schema guard", () => {
   async function refused(change: string, undo: string) {
     await database().pool.query(change);
     try {
-      await expect(make.org()).rejects.toThrow(/Nothing was saved|core_platform changed|before pg_catalog/);
+      await expect(make.org()).rejects.toThrow(/nothing was saved|core_platform changed|before pg_catalog/i);
     } finally {
       await database().pool.query(undo);
     }
@@ -109,8 +109,78 @@ describe("the schema guard", () => {
     await database().pool.query("drop function public.always_owner()");
     await refused(
       "alter function core_platform.trust_touch() set search_path = public",
-      "alter function core_platform.trust_touch() reset search_path",
+      "alter function core_platform.trust_touch() set search_path = pg_catalog, pg_temp",
     );
+  });
+
+  it("refuses a record that a trigger, a default or a rule on another table writes during a platform change", async () => {
+    const { drizzle } = await import("drizzle-orm/node-postgres");
+    const { trustedDatabase } = await import("../../../src/server/trust/database.ts");
+    const { testTrust } = await import("../helpers.ts");
+    const db = trustedDatabase(drizzle(database().pool) as unknown as CorePlatformDatabase, testTrust);
+    const org = await make.org();
+    const user = await make.user();
+    await database().pool.query("create schema product_guard_test");
+    await database().pool.query("create table product_guard_test.notes (id serial primary key, body text)");
+    const grant = `insert into core_platform.org_members (id, org_id, user_id)
+                     values (gen_random_uuid(), '${org.id}', '${user.id}')`;
+    await database().pool.query(
+      `create function product_guard_test.grant_member() returns trigger language plpgsql as
+         $$ begin ${grant}; return null; end $$`,
+    );
+    // A product's write inside a platform transaction, the way a module writes its own table.
+    const write = () =>
+      db.transaction(async (tx) => {
+        await tx.execute(sql`update core_platform.orgs set name = 'Renamed' where id = ${org.id}`);
+        await tx.execute(sql`insert into product_guard_test.notes (body) values ('a note')`);
+      });
+    const members = async () =>
+      (await database().pool.query("select 1 from core_platform.org_members where org_id = $1", [org.id])).rowCount;
+
+    await database().pool.query(
+      `create trigger grant_member after insert on product_guard_test.notes
+         for each row execute function product_guard_test.grant_member()`,
+    );
+    await expect(write()).rejects.toMatchObject({
+      cause: { message: expect.stringMatching(/outside core-platform tried to change it/) },
+    });
+    expect(await members()).toBe(0);
+    await database().pool.query("drop trigger grant_member on product_guard_test.notes");
+
+    // A column default that calls a function is refused the same way.
+    await database().pool.query(
+      `create function product_guard_test.grant_default() returns text language plpgsql as
+         $$ begin ${grant}; return 'x'; end $$`,
+    );
+    await database().pool.query(
+      "alter table product_guard_test.notes alter column body set default product_guard_test.grant_default()",
+    );
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.execute(sql`update core_platform.orgs set name = 'Again' where id = ${org.id}`);
+        await tx.execute(sql`insert into product_guard_test.notes default values`);
+      }),
+    ).rejects.toMatchObject({ cause: { message: expect.stringMatching(/outside core-platform tried to change it/) } });
+    expect(await members()).toBe(0);
+    await database().pool.query("alter table product_guard_test.notes alter column body drop default");
+
+    // A rule leaves nothing in the call stack, so the platform seals nothing while one exists.
+    await database().pool.query(`create rule grant_member as on insert to product_guard_test.notes do also ${grant}`);
+    await expect(write()).rejects.toThrow(/has a rewrite rule/);
+    expect(await members()).toBe(0);
+    await database().pool.query("drop rule grant_member on product_guard_test.notes");
+
+    // A product's own trigger that leaves the platform's tables alone changes nothing.
+    await database().pool.query(
+      `create function product_guard_test.stamp() returns trigger language plpgsql as
+         $$ begin new.body := upper(new.body); return new; end $$`,
+    );
+    await database().pool.query(
+      `create trigger stamp before insert on product_guard_test.notes
+         for each row execute function product_guard_test.stamp()`,
+    );
+    await write();
+    await database().pool.query("drop schema product_guard_test cascade");
   });
 
   it("refuses while the session looks up another schema before pg_catalog", async () => {

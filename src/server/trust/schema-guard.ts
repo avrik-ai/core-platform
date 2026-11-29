@@ -6,7 +6,9 @@
  * The check compares a fingerprint of the `core_platform` schema with the one its migrations produce, read only from
  * catalog values that don't change between Postgres versions: names, trigger types, function bodies and settings,
  * and the count of rules and row policies. It also requires the session to find Postgres's own functions first, so a
- * function of the same name elsewhere can't stand in for one the trigger uses.
+ * function of the same name elsewhere can't stand in for one the trigger uses, and it refuses while any table outside
+ * the schema has a rewrite rule. Triggers and functions outside the schema need no check here: the sealing trigger
+ * refuses what they write (triggers.ts).
  */
 import "server-only";
 
@@ -102,7 +104,18 @@ export async function tableFingerprint(db: Executor, schema: string, name: strin
   return createHash("sha256").update(text).digest("hex");
 }
 
-export type SchemaProblem = { reason: "changed" | "unknown-migration" | "search-path"; detail: string };
+export type SchemaProblem = { reason: "changed" | "unknown-migration" | "search-path" | "rule"; detail: string };
+
+/**
+ * A rewrite rule on any table or view, outside Postgres's own schemas. A rule adds statements to the one the platform
+ * ran, with nothing in the call stack to tell them from the platform's, so the sealing trigger can't refuse them the
+ * way it refuses another trigger's or function's writes. Views' own `_RETURN` rules aren't counted.
+ */
+const FOREIGN_RULE = sql`
+  select format('%I.%I', n.nspname, c.relname) as relation
+    from pg_rewrite w join pg_class c on c.oid = w.ev_class join pg_namespace n on n.oid = c.relnamespace
+   where w.rulename <> '_RETURN' and n.nspname not in ('pg_catalog', 'information_schema', 'core_platform')
+   order by 1 limit 1`;
 
 /** Why the platform mustn't seal in this database now, or null when it may. */
 export async function schemaProblem(db: Executor): Promise<SchemaProblem | null> {
@@ -126,7 +139,11 @@ export async function schemaProblem(db: Executor): Promise<SchemaProblem | null>
     };
   }
   const actual = await schemaFingerprint(db);
-  return actual === expected
-    ? null
-    : { reason: "changed", detail: "A trigger, rule, row policy, default or function in core_platform changed." };
+  if (actual !== expected) {
+    return { reason: "changed", detail: "A trigger, rule, row policy, default or function in core_platform changed." };
+  }
+  const rule = (await db.execute(FOREIGN_RULE)).rows[0] as { relation?: string } | undefined;
+  return rule?.relation
+    ? { reason: "rule", detail: `${rule.relation} has a rewrite rule, which could add changes to the platform's own.` }
+    : null;
 }
