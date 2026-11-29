@@ -107,6 +107,13 @@ class Snapshot:
         self.app_modules = {app: frozenset(mods) for app, mods in _string_lists(bundle.get("appModules")).items()}
         paid = bundle.get("paidModules")
         self.paid_modules: frozenset[str] | None = frozenset(_strings(paid)) if paid is not None else None
+        # An extension's actions that need a licensed feature: action id to (feature, use).
+        self.extension_actions: dict[str, tuple[str, str]] = {}
+        for action_id, raw in _mapping(bundle.get("extensionActions")).items():
+            extension = _mapping(raw)
+            feature = extension.get("feature")
+            if isinstance(feature, str) and feature:
+                self.extension_actions[str(action_id)] = (feature, str(extension.get("use") or "change"))
         self.entitlements: dict[str, datetime | None] = {
             str(module): parse_time(expires, f"the entitlement for {module}")
             for module, expires in _mapping(bundle.get("entitlements")).items()

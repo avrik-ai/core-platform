@@ -67,13 +67,18 @@ func (s *snapshot) locationProblem(in loadInput) string {
 // module has a seat limit; and an App over a lowered App limit is refused. Enablement (feature 005): a module's action
 // on a resource in an App where the module isn't on is not found. Platform actions aren't gated.
 func (s *snapshot) moduleProblem(in loadInput) string {
-	module, _, found := strings.Cut(in.Action, ":")
-	if !found || module == "platform" || module == "" {
-		return ""
-	}
 	now := in.Now
 	if now.IsZero() {
 		now = time.Now()
+	}
+	// An extension's action is gated by its licensed feature, as the console gates it: without the license, what the
+	// feature set up stays readable and removable, and only changing it is refused.
+	if extension, declared := s.bundle.ExtensionActions[in.Action]; declared {
+		return s.featureProblem(extension, now)
+	}
+	module, _, found := strings.Cut(in.Action, ":")
+	if !found || module == "platform" || module == "" {
+		return ""
 	}
 	if s.paidModules[module] {
 		expires, entitled := s.entitlements[module]
@@ -107,6 +112,25 @@ func (s *snapshot) moduleProblem(in loadInput) string {
 		return ""
 	}
 	return "module-off"
+}
+
+// featureProblem is the license refusal for an extension's action, or "". Reading and removing always work.
+func (s *snapshot) featureProblem(extension BundleExtensionAction, now time.Time) string {
+	if extension.Use != "change" || s.paidModules == nil {
+		return ""
+	}
+	if _, entitled := s.entitlements[extension.Feature]; !entitled {
+		return "module-not-entitled"
+	}
+	if terms, licensed := s.licensing[extension.Feature]; licensed {
+		if !terms.lockedAt.IsZero() && !now.Before(terms.lockedAt) {
+			return "module-not-entitled"
+		}
+		if !terms.readOnlyAt.IsZero() && !now.Before(terms.readOnlyAt) {
+			return "module-read-only"
+		}
+	}
+	return ""
 }
 
 // holdings are loader steps 2 to 4: the roles that apply to the principal where the resource is.
