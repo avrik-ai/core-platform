@@ -15,8 +15,7 @@ Report privately, in one of these ways:
 
 Please include:
 
-- the affected component (the npm package, the Go module, the Python package or the container image) and version or
-  commit;
+- the affected component (the npm package, the Go module or the Python package) and version or commit;
 - what an attacker can do, and what they need first (an account, a role, network access);
 - steps to reproduce, or a proof of concept;
 - any suggested fix or mitigation.
@@ -45,8 +44,8 @@ each supported major version does. Security fixes are never limited to the comme
 
 In scope:
 
-- the `@avrik-ai/core-platform` npm package, the Go module `github.com/avrik-ai/core-platform/go`, the Python package
-  `avrik-core-platform` and the published container image;
+- the `@avrik-ai/core-platform` npm package, the Go module `github.com/avrik-ai/core-platform/go` and the Python
+  package `avrik-core-platform`;
 - the reference console and examples in this repository, where an issue affects products built from them.
 
 Out of scope:
@@ -68,7 +67,7 @@ have permission to use, and reporting the issue to us promptly and privately.
 The guides in [docs/](docs/README.md) describe each area. These settings matter most in production:
 
 - **Secrets:** set `CORE_PLATFORM_AUTH_SECRET` to a long random value from your secret store; never reuse a
-  development value. The reference console and image refuse to start without it.
+  development value. The reference console refuses to start without it.
 - **Behind a proxy:** set the auth `ipAddress` option to your proxy's header or its trusted proxies, so per-source
   sign-in limits can't be bypassed with a forged `X-Forwarded-For` ([docs/auth.md](docs/auth.md)).
 - **Outbound requests:** the platform refuses private and link-local addresses before connecting to an

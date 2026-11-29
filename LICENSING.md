@@ -1,6 +1,7 @@
 # Licensing
 
-core-platform is source-available under the [Business Source License 1.1](LICENSE) (BSL, SPDX `BUSL-1.1`). This page
+core-platform is source-available under the [Business Source License 1.1](LICENSE) (BSL, SPDX `BUSL-1.1`). The
+licensor and copyright holder is Avrik AI, Inc. ("Avrik"). This page
 explains the license in plain language. It's a summary, not legal advice; if the two ever differ, [LICENSE](LICENSE)
 is what applies.
 
@@ -54,7 +55,9 @@ in production, get a commercial license from Avrik.
 
 ## Commercial licenses
 
-Contact Avrik for a commercial license. The contact address is added here before the first public release.
+For a commercial license, email Avrik at [avriktech.ai@gmail.com](mailto:avriktech.ai@gmail.com) with "Commercial
+license" in the subject. An agreement for the enterprise edition includes a commercial license for the core-platform
+it runs on.
 
 ## What else to know
 
@@ -64,7 +67,8 @@ Contact Avrik for a commercial license. The contact address is added here before
   stay under the BSL until their own date.
 - **Contributions** are accepted under the Apache License, Version 2.0, with a DCO sign-off
   ([CONTRIBUTING.md](CONTRIBUTING.md)). That lets Avrik include them in core-platform under the BSL, and they stay
-  available under Apache-2.0 from their authors.
+  available under Apache-2.0 from their authors. [CONTRIBUTORS.md](CONTRIBUTORS.md) lists the maintainer and
+  contributors.
 - **The enterprise edition**, core-platform-ee, is a separate commercial product under its own license
   ([docs/editions.md](docs/editions.md)). The BSL covers core-platform only.
 - **Products' license keys** are a separate thing: they turn on paid modules and enterprise features inside a console

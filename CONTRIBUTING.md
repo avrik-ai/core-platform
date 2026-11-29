@@ -50,11 +50,22 @@ together. The rules reviews catch most often:
    change or have the right to submit it under the project's license. Pull requests with unsigned commits can't be
    merged; `git rebase --signoff main` adds the line to commits you've already made.
 2. **Record the version impact** with `pnpm changeset` when you change anything in the contract: the package entry
-   points, the module API, the REST API, the Go module, the Python package, action names or the `core_platform` schema
+   points, the module API, the REST API, the Go module, the Python package, action names or the `core_platform` schema.
    Minor versions are additive only; a breaking change needs a major version.
 3. **Run `pnpm ci:local`** and say in the pull request that it passed. The project has no hosted CI, so a maintainer
    runs it again before merging. `pnpm ci:local --only=check,db` runs part of it while you work.
 
-core-platform is distributed under the Business Source License 1.1 ([LICENSING.md](LICENSING.md)). Contributions are
-accepted under the Apache License, Version 2.0, which lets Avrik include them in core-platform under the BSL; each
-contribution also stays available under Apache-2.0 from its author.
+## AI-assisted contributions
+
+You may use AI coding assistants. You're the author of what you submit: review and test every change, make sure it
+doesn't reproduce code under a license that's incompatible with this project's, and sign it off as your own under the
+DCO. If an assistant wrote a substantial part of a commit, you can say so with a `Co-Authored-By:` trailer, as the
+maintainers do for work done with Claude Code.
+
+## License of contributions
+
+core-platform is distributed under the Business Source License 1.1 ([LICENSING.md](LICENSING.md)), and Avrik AI, Inc.
+is its licensor. Contributions are accepted under the Apache License, Version 2.0, which lets Avrik include them in
+core-platform under the BSL; each contribution also stays available under Apache-2.0 from its author. Contributors
+keep the copyright in their contributions. [CONTRIBUTORS.md](CONTRIBUTORS.md) lists the maintainer and contributors;
+add yourself in your first pull request if you'd like to be listed.

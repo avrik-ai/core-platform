@@ -31,7 +31,8 @@ builds on this package ([docs/editions.md](docs/editions.md)).
 
 Bug reports and requests are welcome through [issues](https://github.com/avrik-ai/core-platform/issues), and pull
 requests with a DCO sign-off on every commit. [CONTRIBUTING.md](CONTRIBUTING.md) says how. Report security problems
-privately, as [SECURITY.md](SECURITY.md) describes.
+privately, as [SECURITY.md](SECURITY.md) describes. [CONTRIBUTORS.md](CONTRIBUTORS.md) lists the maintainer and
+contributors.
 
 ## Testing
 
@@ -360,7 +361,7 @@ The `@avrik-ai` npm scope is Avrik's. Before the first release, review the publi
 
 ## License
 
-[Business Source License 1.1](LICENSE). Non-production use is free for everyone, and production use is free for
+Copyright (c) 2026 Avrik AI, Inc. [Business Source License 1.1](LICENSE). Non-production use is free for everyone, and production use is free for
 organizations with under US$1M in annual revenue and under US$1M in funding; larger organizations need a commercial
 license for production use. Each version becomes Apache-2.0 four years after it's published. [LICENSING.md](LICENSING.md)
 explains the terms. Third-party code is credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

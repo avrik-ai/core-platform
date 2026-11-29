@@ -3,6 +3,13 @@
   "version": "0.1.0-next.1",
   "description": "Shared source-available platform layer for Avrik products: design system, theme tokens and data widgets.",
   "license": "BUSL-1.1",
+  "author": "Avrik AI, Inc. <avriktech.ai@gmail.com>",
+  "maintainers": ["avrikai <avriktech.ai@gmail.com> (https://github.com/avrikai)"],
+  "contributors": [
+    "rajeshK88 (https://github.com/rajeshK88)",
+    "shubh2020cs157 (https://github.com/shubh2020cs157)",
+    "Claude, Anthropic's AI model (https://claude.com/claude-code)"
+  ],
   "type": "module",
   "repository": {
     "type": "git",

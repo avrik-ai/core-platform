@@ -132,15 +132,16 @@ A deploy runs the same tasks as compose, as one-off jobs before the new version 
 then the product's, then the new console and backend. Never seed a production database.
 
 - **Pipelines that build the console's container** run `pnpm exec core-platform migrate` in it, as compose does.
-- **Pipelines that don't build a container**, such as AWS Amplify or Lambda, run the platform's migrations with the
-  published image at the same version:
+- **Pipelines that don't build a container**, such as AWS Amplify or Lambda, run the platform's migrations as a
+  one-off job from the product's repository, with its dependencies installed, so the CLI is exactly the version the
+  console pins:
 
   ```bash
-  docker run --rm -e DATABASE_URL=postgres://... ghcr.io/avrik-ai/core-platform:X.Y.Z core-platform migrate
+  pnpm install --frozen-lockfile
+  DATABASE_URL=postgres://... pnpm exec core-platform migrate
   ```
 
-  The image is published for linux/amd64 and linux/arm64, runs as the `node` user, and has no development credentials.
-  Its exit codes are the CLI's ([database.md](database.md#3-deploying)). Use exactly the version the console pins.
+  Its exit codes are the CLI's ([database.md](database.md#3-deploying)).
 - **Settings**: `DATABASE_URL`, `CORE_PLATFORM_BASE_URL` (the console's public URL, which is also the tokens' issuer),
   `CORE_PLATFORM_AUTH_SECRET` (at least 32 random characters) and the installation key, `CORE_PLATFORM_MASTER_KEY` or
   `CORE_PLATFORM_MASTER_KEY_FILE` ([security.md](security.md)). The starter's console refuses to start without them
