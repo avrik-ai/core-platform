@@ -517,7 +517,7 @@ class Authorizer:
         inputs: list[LoadInput] = []
         for index, resource in enumerate(resources):
             located = _resource_in(snapshot, resource)
-            problem = snapshot.input_problem(action, located.type, located.app_id or "")
+            problem = snapshot.input_problem(action, located.type, located.app_id or "", located.attributes, located.id)
             if problem:
                 answers[index] = Decided(Outcome("not-found", reason=problem), ())
                 continue

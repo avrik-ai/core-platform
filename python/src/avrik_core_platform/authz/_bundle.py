@@ -146,6 +146,10 @@ class Snapshot:
         self.resource_types: dict[str, str] = {
             str(k): v for k, v in _mapping(bundle.get("resourceTypes")).items() if isinstance(v, str)
         }
+        # The attributes every check on a resource type must pass. Absent when no module declares one.
+        self.required_attributes: dict[str, tuple[str, ...]] = {
+            str(k): tuple(_strings(v)) for k, v in _mapping(bundle.get("requiredAttributes")).items()
+        }
         # Module events (feature 011): each declared event's resource types. An older console's bundle has none, so
         # every event is undeclared and refused.
         self.events: dict[str, tuple[str, ...]] = {}
@@ -168,7 +172,14 @@ class Snapshot:
             str(k): v for k, v in _mapping(labels.get("roles")).items() if isinstance(v, str)
         }
 
-    def input_problem(self, action: str, resource_type: str, app_id: str) -> str:
+    def input_problem(
+        self,
+        action: str,
+        resource_type: str,
+        app_id: str,
+        attributes: Mapping[str, str] | None = None,
+        resource_id: str = "",
+    ) -> str:
         """What the console refuses before deciding (src/server/authz/access.ts), or "".
 
         An action no module declares, a resource type none declares, an App-scoped resource without its App, or an
@@ -187,6 +198,10 @@ class Snapshot:
                 return "unknown-resource-type"
             if scope == "app" and not app_id:
                 return "app-required"
+        # A resource with id "*" is the console's page probe, asked without attributes; the rule doesn't apply to it.
+        passed = attributes or {}
+        if resource_id != "*" and any(name not in passed for name in self.required_attributes.get(resource_type, ())):
+            return "attribute-required"
         return ""
 
     def guardrails_for(self, app: str) -> Sequence[str]:

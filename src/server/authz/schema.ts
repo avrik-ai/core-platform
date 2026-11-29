@@ -30,7 +30,10 @@ export type DefinedResourceType = {
   label: string;
   description: string;
   scope: "app" | "org-or-app";
-  attributes: Record<string, { label: string; description?: string; values?: { value: string; label: string }[] }>;
+  attributes: Record<
+    string,
+    { label: string; description?: string; values?: { value: string; label: string }[]; required?: boolean }
+  >;
   tags: boolean;
 };
 

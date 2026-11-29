@@ -26,7 +26,7 @@ import {
   moduleProblem,
   type PrincipalRef,
 } from "./loader";
-import { loadBundle, type OrgSnapshot, readVersions } from "./snapshot";
+import { loadBundle, type OrgSnapshot, readVersions, requiredAttributes } from "./snapshot";
 import { summarizeRule } from "./summaries";
 
 export type RequestScope = { appId?: string | null };
@@ -219,6 +219,23 @@ export async function decideOne(
     if (isDevelopment())
       throw new AuthzUsageError(`Unknown resource type "${input.resource.type}" for "${input.action}".`);
     return denied([`unknown resource type ${input.resource.type}`], true);
+  }
+  // A check that leaves out an attribute every resource of the type has is denied: a Deny rule that tests the
+  // attribute wouldn't apply to it otherwise.
+  const declared = internals.definition.resourceTypesByCedar.get(located.cedarType);
+  // The console's page gate asks about a probe, a resource with id "*" and no attributes (console/gates.ts): it's a
+  // coarse gate before the page authorizes each real resource, so the rule doesn't apply to it.
+  const missing =
+    declared && located.id !== "*"
+      ? requiredAttributes(declared).find((name) => !(name in located.attributes))
+      : undefined;
+  if (missing) {
+    if (isDevelopment()) {
+      throw new AuthzUsageError(
+        `A check on ${located.cedarType} must pass its "${missing}" attribute: the module declares it required.`,
+      );
+    }
+    return denied([`${located.cedarType} needs its ${missing} attribute`]);
   }
   let current: OrgSnapshot;
   try {

@@ -395,6 +395,10 @@ export const bundleSchema = z
         description:
           "Each module resource type's scope. A backend refuses an unlisted type, an `app` resource without its App, and an action on a type it doesn't apply to.",
       }),
+    requiredAttributes: stringRecord(z.array(z.string())).optional().meta({
+      description:
+        "The attributes every check on a resource type must pass, by Cedar type. A backend denies a check that leaves one out. Absent when no module declares one.",
+    }),
     events: z
       .array(z.strictObject({ id: z.string(), resourceTypes: z.array(z.string()) }))
       .optional()

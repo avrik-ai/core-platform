@@ -2135,6 +2135,10 @@ export interface components {
             resourceTypes?: {
                 [key: string]: "app" | "org-or-app";
             };
+            /** @description The attributes every check on a resource type must pass, by Cedar type. A backend denies a check that leaves one out. Absent when no module declares one. */
+            requiredAttributes?: {
+                [key: string]: string[];
+            };
             /** @description Feature 011: the module events a backend may record, with their Cedar resource types (none: the event is about no resource). A backend refuses any other event. */
             events?: {
                 id: string;
