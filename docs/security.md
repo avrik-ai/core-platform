@@ -176,6 +176,11 @@ leave a key service, run `trust unwrap` (section 7); to move to another, run `tr
 4. `core-platform trust status` counts what each version still covers: records, passwords and policies, and the
    audit log's segments, which keep their version for as long as they're kept. Remove the old version from the
    keyrings only when nothing is left on it; until then, keep it.
+5. Retire the old version from sealing. Once no access record is sealed under it, `trust status` says so and names
+   the setting: `CORE_PLATFORM_SEAL_MIN_VERSION=2` for every process (or `trust: { minSealVersion: 2 }`). From then
+   on a seal or a signed statement made with an older version is refused, though the old key is still in the keyring
+   for audit segments and passwords. Do this whenever you rotate because a key may have leaked: until you do, someone
+   who has the old key and can write to the database can still seal a record with it.
 
 ## 3. Protecting an installation
 

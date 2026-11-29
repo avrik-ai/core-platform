@@ -15,7 +15,25 @@ export type TrustOptions = {
    * once it passes with no newer one, so it bounds how long a backend acts on what it last read (docs/authz.md).
    */
   publishExpirySeconds?: number;
+  /**
+   * The lowest key version whose seals and statements are accepted, once a rotation has left nothing sealed on the
+   * versions below it. Defaults to `CORE_PLATFORM_SEAL_MIN_VERSION`, or 1. The older keys stay in the keyring for the
+   * audit log's earlier segments and for passwords (docs/security.md, "Rotating the key").
+   */
+  minSealVersion?: number;
 };
+
+/** `CORE_PLATFORM_SEAL_MIN_VERSION` as a number, or undefined when it isn't set. */
+export function minSealVersionFromEnvironment(
+  env: Record<string, string | undefined> = process.env,
+): number | undefined {
+  const value = env.CORE_PLATFORM_SEAL_MIN_VERSION?.trim();
+  if (!value) return undefined;
+  if (!/^[1-9][0-9]{0,5}$/.test(value)) {
+    throw new Error("core-platform: CORE_PLATFORM_SEAL_MIN_VERSION must be a key version, such as 2");
+  }
+  return Number(value);
+}
 
 export type TrustRuntime = {
   readonly provider: KeyProvider;
@@ -30,7 +48,8 @@ export function createTrustRuntime(options: TrustOptions = {}): TrustRuntime {
     provider,
     keys() {
       loading ??= provider.load().then(
-        (keyring) => new KeyCache(keyring),
+        (keyring) =>
+          new KeyCache(keyring, { minSealVersion: options.minSealVersion ?? minSealVersionFromEnvironment() }),
         (error: unknown) => {
           // A failed load is tried again on the next use, so a key that was briefly unreadable at startup isn't fatal.
           loading = undefined;

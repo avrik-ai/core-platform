@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalJson } from "../../../src/server/trust/canonical";
 import { generateInstallationKey, parseKeyring } from "../../../src/server/trust/keys";
 import { sealedTableNamed } from "../../../src/server/trust/registry";
+import { minSealVersionFromEnvironment } from "../../../src/server/trust/runtime";
 import {
   addDigest,
   checkSeal,
@@ -66,6 +67,34 @@ describe("seals", () => {
     expect(checkSeal(keys, assignments, { ...assignment, seal: sealRow(sameVersion, assignments, assignment) })).toBe(
       "mismatch",
     );
+  });
+
+  it("stops accepting an older key version's seals and statements once it's retired from sealing", () => {
+    const old = generateInstallationKey(1);
+    const keyring = [old, generateInstallationKey(2)];
+    // What someone who learned the old key can make with it.
+    const withOld = new KeyCache([old]);
+    const seal = sealRow(withOld, assignments, assignment);
+    const statement = signStatement(withOld, 1, "org:x", 4, ZERO_DIGEST);
+    const during = new KeyCache(keyring);
+    expect(checkSeal(during, assignments, { ...assignment, seal })).toBe("ok");
+    expect(checkStatement(during, statement, "org:x", 4, ZERO_DIGEST)).toBe("ok");
+    // The key stays in the keyring, for the audit log's earlier segments and passwords, but vouches for nothing sealed.
+    const after = new KeyCache(keyring, { minSealVersion: 2 });
+    expect(checkSeal(after, assignments, { ...assignment, seal })).toBe("retired-key");
+    expect(checkStatement(after, statement, "org:x", 4, ZERO_DIGEST)).toBe("retired-key");
+    expect(after.purpose("audit", 1)).toBeDefined();
+    expect(checkSeal(after, assignments, { ...assignment, seal: sealRow(after, assignments, assignment) })).toBe("ok");
+    // It can't be set past the key that seals now, which would refuse everything.
+    expect(() => new KeyCache(keyring, { minSealVersion: 3 })).toThrow(/from 1 to 2/);
+    expect(() => new KeyCache(keyring, { minSealVersion: 0 })).toThrow(/from 1 to 2/);
+  });
+
+  it("reads the lowest accepted version from the environment", () => {
+    expect(minSealVersionFromEnvironment({})).toBeUndefined();
+    expect(minSealVersionFromEnvironment({ CORE_PLATFORM_SEAL_MIN_VERSION: " 2 " })).toBe(2);
+    expect(() => minSealVersionFromEnvironment({ CORE_PLATFORM_SEAL_MIN_VERSION: "two" })).toThrow(/key version/);
+    expect(() => minSealVersionFromEnvironment({ CORE_PLATFORM_SEAL_MIN_VERSION: "0" })).toThrow(/key version/);
   });
 
   it("encodes NULL, empty and field boundaries distinctly", () => {
