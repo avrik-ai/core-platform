@@ -58,7 +58,7 @@ import { createTrustRuntime, type TrustOptions } from "../trust/runtime";
 import { brandEmailOptions, moduleAccents } from "./brand";
 import { probeFor } from "./gates";
 import { type ConsoleInternals, registerConsole } from "./internals";
-import { consoleProxy } from "./proxy";
+import { type ContentSecurityPolicySources, checkedSources, consoleProxy } from "./proxy";
 import {
   buildRouteTable,
   type ConsoleRoute,
@@ -85,6 +85,13 @@ export type ConsoleOptions = {
   directory?: Omit<CorePlatformDirectoryOptions, "modules" | "reservedSlugs">;
   /** Extra top-level segments org slugs can't use, such as a product's `public/` folders. */
   reservedPaths?: string[];
+  /**
+   * The pages' Content-Security-Policy. By default, pages run only the console's own scripts, load images, fonts and
+   * styles from the console, and send requests only to it. Name what a product's pages need besides, such as an API
+   * its module calls from the browser (`connectSrc`) or a script it loads (`scriptSrc`). `false` sends no policy, for
+   * a product that sets its own.
+   */
+  contentSecurityPolicy?: ContentSecurityPolicySources | false;
   /**
    * Feature 006's cloud accounts, minus the paths the console provides. With them, Admin › Cloud Settings lists Cloud
    * accounts and Connection setup; without them, the group is hidden.
@@ -295,6 +302,8 @@ export function createConsole(options: ConsoleOptions): Console {
     orgMode: directoryInternalsOf(directory).orgMode,
     accents: moduleAccents(options.modules, options.brand),
     baseURL: options.auth.baseURL,
+    contentSecurityPolicy:
+      options.contentSecurityPolicy === false ? false : checkedSources(options.contentSecurityPolicy ?? {}),
     trust,
     trustOptions: options.trust ?? {},
   };

@@ -437,6 +437,17 @@ reads the database, and it's never the only check.
 - It forwards the query string as `x-core-platform-search`, because layouts get no search params, and the path as
   `x-core-platform-path`, for the not-found page. Its matcher must therefore cover every page. It always replaces
   these headers, so a client can't send its own.
+- It gives every page a `content-security-policy`, with a new nonce for each request. A page runs only the console's
+  own scripts (Next.js puts the nonce on the ones it adds), loads styles, images and fonts from the console, sends
+  requests only to it, can't be framed, and can't post a form elsewhere. So script that gets into a page some other
+  way doesn't run. API routes and files don't get the policy.
+  - A product's pages that need more name it: `createConsole({ contentSecurityPolicy: { connectSrc:
+    ["https://api.example.com"], imgSrc: [...], scriptSrc: [...], fontSrc, styleSrc, frameSrc, formAction } })`.
+  - A script a module adds itself, with `<script>` or `next/script`, needs the nonce: read it in a server component
+    with `(await headers()).get("x-nonce")` and pass it as the `nonce` prop.
+  - `contentSecurityPolicy: false` sends no policy, for a product that sets its own.
+  - Pages are rendered for each request, which the shell's pages are already; a page built ahead of time has no nonce
+    on its scripts, and wouldn't run them.
 
 ### The org of a page
 

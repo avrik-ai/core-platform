@@ -9,6 +9,7 @@ import type { ModuleAuthorization } from "../authz/declarations";
 import type { CorePlatformDirectory } from "../directory/create-directory";
 import type { OrgMode } from "../directory/org-mode";
 import type { TrustOptions, TrustRuntime } from "../trust/runtime";
+import type { ContentSecurityPolicySources } from "./proxy";
 import type { RouteTable } from "./routes";
 import type { LandingPageProps } from "./types";
 
@@ -28,6 +29,8 @@ export type ConsoleInternals = {
   /** Each module's nav accent after the contrast check (research R13), or undefined for the console's own. */
   accents: Record<string, string | undefined>;
   baseURL: string;
+  /** What a product adds to the pages' Content-Security-Policy, or false when it sets its own. */
+  contentSecurityPolicy: ContentSecurityPolicySources | false;
   /** The console's key provider and keyring (src/server/trust). */
   trust: TrustRuntime;
   trustOptions: TrustOptions;
