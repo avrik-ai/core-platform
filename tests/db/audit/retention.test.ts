@@ -163,17 +163,82 @@ describe("audit retention", () => {
     expect((await applied(org.id))[0]?.details).toMatchObject({ count: 2 });
   });
 
-  it("can't remove records younger than a year, even with a forced 1-day cutoff", async () => {
+  it("can't remove records younger than their period, even with a forced 1-day cutoff", async () => {
     const { org } = await worlds.org();
     await database().query("update core_platform.orgs set audit_retention_days = 365 where id = $1", [org.id]);
     await seed(database, [
       { org: org.id, at: at(30) },
       { org: org.id, at: at(200) },
+      { org: org.id, at: at(400) },
     ]);
+    // The database's function keeps to the stored period whatever cutoff it's given.
     setup.internals.limits.forceCutoffDays = 1;
-    await expect(applyAuditRetention(setup.audit)).rejects.toThrow(/couldn't remove/);
+    await applyAuditRetention(setup.audit);
     expect((await ages(org.id)).map((row) => row.days)).toEqual([200, 30]);
-    expect(await applied(org.id)).toEqual([]);
+    // And the append-only trigger refuses anything younger than a year, for any role, with the retention setting on.
+    const client = await database().pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("select set_config('core_platform.audit_retention', 'on', true)");
+      await expect(
+        client.query("delete from core_platform.audit_log where org_id = $1 and action <> $2", [
+          org.id,
+          "platform:audit:retention-applied",
+        ]),
+      ).rejects.toThrow(/append-only/);
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+  });
+
+  it("lets a role that doesn't own the tables remove only what the retention function removes", async () => {
+    const { org } = await worlds.org();
+    await database().query("update core_platform.orgs set audit_retention_days = 730 where id = $1", [org.id]);
+    await seed(database, [
+      { org: org.id, at: at(500) },
+      { org: org.id, at: at(900) },
+    ]);
+    const role = `audit_runtime_${Date.now()}`;
+    const client = await database().pool.connect();
+    try {
+      await client.query(`create role ${role}`);
+      await client.query(`grant usage on schema core_platform to ${role}`);
+      await client.query(`grant select, insert, update, delete on all tables in schema core_platform to ${role}`);
+      await client.query("begin");
+      await client.query(`set local role ${role}`);
+      // Setting the retention switch itself no longer opens the trigger for a role that doesn't own the log.
+      await client.query("select set_config('core_platform.audit_retention', 'on', true)");
+      await client.query("savepoint direct");
+      await expect(
+        client.query("delete from core_platform.audit_log where org_id = $1 and at < now() - interval '800 days'", [
+          org.id,
+        ]),
+      ).rejects.toThrow(/append-only/);
+      await client.query("rollback to savepoint direct");
+      // Nor may it run the function until it's granted.
+      await client.query("savepoint ungranted");
+      await expect(client.query("select core_platform.remove_expired_audit($1, now(), 100)", [org.id])).rejects.toThrow(
+        /permission denied/,
+      );
+      await client.query("rollback to savepoint ungranted");
+      await client.query("reset role");
+      await client.query(
+        `grant execute on function core_platform.remove_expired_audit(uuid, timestamptz, integer) to ${role}`,
+      );
+      await client.query(`set local role ${role}`);
+      // Granted, it removes what's past the org's two years, and not the record that's only past one.
+      const removed = await client.query("select core_platform.remove_expired_audit($1, now(), 100)", [org.id]);
+      expect(removed.rowCount).toBe(1);
+      await client.query("commit");
+    } finally {
+      await client.query("rollback").catch(() => undefined);
+      await client.query("reset role");
+      await client.query(`drop owned by ${role}`);
+      await client.query(`drop role ${role}`);
+      client.release();
+    }
+    expect((await ages(org.id)).map((row) => row.days)).toEqual([500]);
   });
 
   it("applies a shorter period at the next run, and gives the next run's date", async () => {

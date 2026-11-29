@@ -211,6 +211,13 @@
       "when": 1795916190405,
       "tag": "0029_sealing-callers",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795926474241,
+      "tag": "0030_audit-retention-owner",
+      "breakpoints": true
     }
   ]
 }

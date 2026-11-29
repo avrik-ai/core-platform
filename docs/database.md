@@ -277,9 +277,11 @@ The `core_platform` schema is public contract, versioned with the package.
   were. A rotated key points to its replacement with `replaced_by_id` ([keys.md](keys.md)).
 - **Request limits** use `api_key_rate` (the current minute per key) and `api_key_refusals` (refusals per hour). The
   daily `checkExpiringKeys` deletes rows older than two days.
-- **Audit records stay append-only.** A trigger refuses every update and truncation, and every delete except one made
-  by the retention process. That process sets `core_platform.audit_retention` for its transaction, and even then can
-  delete only records more than 365 days old. Retention periods are in `orgs.audit_retention_days` and the single-row
+- **Audit records stay append-only.** A trigger refuses every update and truncation, and every delete except the
+  retention process's. That process calls `core_platform.remove_expired_audit`, a function that runs as the role
+  that owns the tables. It removes only records older than the period stored for their org, or for the
+  installation, and never one less than 365 days old. A role that doesn't own the audit log can't delete from it any
+  other way: the `core_platform.audit_retention` setting opens the trigger only for the owner. Retention periods are in `orgs.audit_retention_days` and the single-row
   `installation_settings` ([audit.md](audit.md)).
 - **List-page filters** use a GIN index on `audit_log.details -> 'items'`. Migration 0017 creates it with a plain
   `CREATE INDEX`, which locks writes to `audit_log` while it builds. On a large installation, build it first (section
@@ -293,7 +295,7 @@ the fewer people and services that can change them, the better. A layout that ke
 | Role | Can | Used by |
 | --- | --- | --- |
 | An owner role | Own the `core_platform` tables, and change their schema | `core-platform migrate`, as a one-off task |
-| A runtime role | `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables, nothing else | The console, and operator CLI commands other than `migrate` |
+| A runtime role | `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables, and `EXECUTE` on `remove_expired_audit`, nothing else | The console, and operator CLI commands other than `migrate` |
 | `core_platform_reader` | `SELECT` only (section 4) | Services that only read |
 | People | `SELECT` only, through their own logins | Support and investigations |
 
@@ -303,10 +305,17 @@ GRANT USAGE ON SCHEMA core_platform TO core_platform_console;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA core_platform TO core_platform_console;
 ALTER DEFAULT PRIVILEGES FOR ROLE core_platform_migrator IN SCHEMA core_platform
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO core_platform_console;
+GRANT EXECUTE ON FUNCTION core_platform.remove_expired_audit(uuid, timestamptz, integer) TO core_platform_console;
 ```
 
-- **A role that doesn't own the tables can't turn the triggers off** or change the schema, so it can't make the
-  sealing trigger stand aside. Keep the owner role for migrations.
+- **A role that doesn't own the tables can't turn the triggers off** or change the schema. Keep the owner role for
+  migrations.
+- **Some triggers stand aside on a setting, which any role can set.** The platform sets `core_platform.trust`,
+  `core_platform.trust_bypass`, `core_platform.builtin_sync` and `core_platform.policy_encryption` for its own
+  transactions, and a runtime role can set them with SQL too. Those triggers catch mistakes; they aren't the
+  protection. A record written that way has no valid seal, so it's refused when read and its group is locked
+  ([security.md](security.md)). The audit log is the exception: its trigger opens only for the owner role.
+- **Without the grant, the daily retention run fails** with "permission denied for function", and removes nothing.
 - **Turn on the database's activity logging** (such as `pgaudit`, or your provider's equivalent), so a change made
   outside the platform leaves a trace there too.
 - **Keep the installation key out of the database and its backups**, and out of reach of the roles that can read
