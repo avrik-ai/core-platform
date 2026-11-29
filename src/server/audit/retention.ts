@@ -1,12 +1,13 @@
 /**
  * Audit retention (feature 008, US6; FR-021, FR-022, FR-022a; research R11). Each org keeps its records 1, 2, 3 or 7
  * years, or forever, and the installation does the same for its own records. A daily run removes older records in
- * batches, each transaction opening the database's retention path, which still refuses anything younger than a year.
+ * batches through the database's own function, which runs as the tables' owner, keeps to each stored period and
+ * never removes anything younger than a year.
  * Each org's removal is recorded with its count and time range.
  */
 import "server-only";
 
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
@@ -70,24 +71,18 @@ type Removal = { count: number; from: Date | null; to: Date | null };
 /** Removes one scope's records older than the cutoff, oldest first, in batches. */
 async function removeOlder(
   db: CorePlatformDatabase,
-  scope: SQL,
+  scope: string | null,
   cutoff: Date,
   options: { batch: number; remaining: number },
 ): Promise<Removal> {
   const removal: Removal = { count: 0, from: null, to: null };
   while (removal.count < options.remaining) {
     const size = Math.min(options.batch, options.remaining - removal.count);
-    const removed = await db.transaction(async (tx) => {
-      const t = tx as unknown as CorePlatformDatabase;
-      await t.execute(sql`select set_config('core_platform.audit_retention', 'on', true)`);
-      const oldest = t
-        .select({ id: auditLog.id })
-        .from(auditLog)
-        .where(and(scope, lt(auditLog.at, cutoff)))
-        .orderBy(asc(auditLog.at), asc(auditLog.id))
-        .limit(size);
-      return t.delete(auditLog).where(inArray(auditLog.id, oldest)).returning({ at: auditLog.at });
-    });
+    // The database removes them, in a function that runs as the tables' owner and keeps to the stored period.
+    const { rows } = await db.execute(
+      sql`select removed as at from core_platform.remove_expired_audit(${scope}::uuid, ${cutoff.toISOString()}::timestamptz, ${size}::integer) as removed`,
+    );
+    const removed = (rows as { at: Date | string }[]).map((row) => ({ at: new Date(row.at) }));
     for (const { at } of removed) {
       if (!removal.from || at < removal.from) removal.from = at;
       if (!removal.to || at > removal.to) removal.to = at;
@@ -120,7 +115,7 @@ export async function runRetention(
     const cutoff = cutoffFor(org.days as number);
     let removal: Removal = { count: 0, from: null, to: null };
     try {
-      removal = await removeOlder(db, eq(auditLog.orgId, org.id), cutoff, {
+      removal = await removeOlder(db, org.id, cutoff, {
         batch: options.batch,
         remaining: limit - removed,
       });
@@ -152,7 +147,7 @@ export async function runRetention(
   const days = installation?.days ?? null;
   if (days !== null && removed < limit) {
     try {
-      own = await removeOlder(db, isNull(auditLog.orgId), cutoffFor(days), {
+      own = await removeOlder(db, null, cutoffFor(days), {
         batch: options.batch,
         remaining: limit - removed,
       });
