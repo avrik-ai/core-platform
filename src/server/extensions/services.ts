@@ -7,9 +7,10 @@
  */
 import "server-only";
 
-import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
+import { auditLog } from "../../db/schema/audit";
 import { sessions } from "../../db/schema/auth";
 import { orgMembers, users } from "../../db/schema/identity";
 import { type AuthAuditActor, recordAuthEvent } from "../auth/audit";
@@ -87,6 +88,25 @@ function authHandler(extension: Extension, handle: (request: Request) => Promise
   };
 }
 
+/** Audit actions that record a membership's end, whoever ended it. */
+const MEMBERSHIP_ENDED = ["platform:member:removed", "platform:member:left", "platform:provisioning:member-ended"];
+
+/** Whether the person was a member of the org before and isn't now, by the audit log's record of it ending. */
+async function formerMember(db: CorePlatformDatabase, orgId: string, userId: string): Promise<boolean> {
+  const [ended] = await db
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.orgId, orgId),
+        eq(auditLog.resourceId, userId),
+        or(inArray(auditLog.action, MEMBERSHIP_ENDED), sql`${auditLog.details} @> '{"membership":"ended"}'::jsonb`),
+      ),
+    )
+    .limit(1);
+  return ended !== undefined;
+}
+
 export function createExtensionServices(context: ServiceContext): ExtensionServices {
   const { db, extension } = context;
   const own = new Set(extension.signIn.providers.map((provider) => provider.id));
@@ -138,6 +158,14 @@ export function createExtensionServices(context: ServiceContext): ExtensionServi
           throw new ProvisioningError("invalid", `${emailDomain(user.email)} is a domain another org requires`);
         }
         const now = new Date();
+        // Someone an admin removed, who left, or whose directory ended their membership doesn't come back by signing
+        // in: the identity provider may still let them in after the org no longer does. Removal deletes the
+        // membership, so the audit log is where a former member shows. An invitation or the directory re-adds them.
+        const [member] = await db
+          .select({ id: orgMembers.id })
+          .from(orgMembers)
+          .where(and(eq(orgMembers.orgId, orgId), eq(orgMembers.userId, userId)));
+        if (!member && (await formerMember(db, orgId, userId))) return { joined: false, former: true };
         const joined = await db
           .insert(orgMembers)
           .values({ orgId, userId, status: "active", lastSsoAt: now, lastUsedAt: now })

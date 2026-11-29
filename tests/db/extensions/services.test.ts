@@ -132,6 +132,48 @@ describe("extension services", () => {
       expect(await database().query("select 1 from core_platform.audit_log where org_id = $1", [org.id])).toEqual([]);
     });
 
+    it("doesn't bring back someone whose membership ended, until they're added again", async () => {
+      const org = await make.org();
+      const join = (userId: unknown) =>
+        services.memberships.join(String(org.id), String(userId), { provider: TEST_PROVIDER });
+      const members = async (userId: unknown) =>
+        (
+          await database().query("select 1 from core_platform.org_members where org_id = $1 and user_id = $2", [
+            org.id,
+            userId,
+          ])
+        ).length;
+
+      // Their directory ended the membership: the identity provider may still sign them in, but they don't rejoin.
+      const deprovisioned = await make.user();
+      await services.provisioning.addMember(String(org.id), String(deprovisioned.id), "testext:conn-1");
+      await services.provisioning.endMember(String(org.id), String(deprovisioned.id), "testext:conn-1");
+      expect(await join(deprovisioned.id)).toEqual({ joined: false, former: true });
+      expect(await members(deprovisioned.id)).toBe(0);
+      // The directory adds them again, and signing in then only records the sign-in.
+      await services.provisioning.addMember(String(org.id), String(deprovisioned.id), "testext:conn-1");
+      expect(await join(deprovisioned.id)).toEqual({ joined: false });
+      expect(await members(deprovisioned.id)).toBe(1);
+
+      // An admin removed them in the console.
+      const removed = await make.user();
+      expect(await join(removed.id)).toEqual({ joined: true });
+      await database().query("delete from core_platform.org_members where org_id = $1 and user_id = $2", [
+        org.id,
+        removed.id,
+      ]);
+      await database().query(
+        `insert into core_platform.audit_log (id, kind, org_id, actor_type, action, resource_type, resource_id, source)
+         values (gen_random_uuid(), 'admin_change', $1, 'system', 'platform:member:removed', 'OrgMember', $2, 'test')`,
+        [org.id, removed.id],
+      );
+      expect(await join(removed.id)).toEqual({ joined: false, former: true });
+      expect(await members(removed.id)).toBe(0);
+      // Someone who was never a member of this org still joins.
+      const fresh = await make.user();
+      expect(await join(fresh.id)).toEqual({ joined: true });
+    });
+
     it("refuses an email in a domain another org requires, and a provider that isn't the extension's", async () => {
       const domain = `held-${unique()}.test`;
       const holder = await make.org();

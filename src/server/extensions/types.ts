@@ -150,9 +150,11 @@ export type ExtensionServices = {
     /**
      * A first sign-in through one of the extension's providers: an active membership with no roles that the console
      * can still remove (not managed), audited as `platform:signin:member-joined`. Refused for an email in a domain
-     * another org requires. For an existing member, it only records the sign-in.
+     * another org requires. For an existing member, it only records the sign-in. Someone who was a member before and
+     * isn't now (an admin removed them, they left, or their directory ended the membership) doesn't join again:
+     * `former` is then true, and an invitation or the directory brings them back.
      */
-    join(orgId: string, userId: string, input: { provider: string }): Promise<{ joined: boolean }>;
+    join(orgId: string, userId: string, input: { provider: string }): Promise<{ joined: boolean; former?: boolean }>;
   };
   audit: {
     /** Records one of the extension's declared audit actions as an `admin_change`. Refuses any other action. */

@@ -223,6 +223,8 @@ export function createProvisioningApi(db: CorePlatformDatabase, extension: Exten
           { type: "User", id: userId },
           {
             userId,
+            // Whatever action the extension names it by, this is a membership's end (extensions/services.ts, join).
+            membership: "ended",
             ...(seats.length > 0 ? { releasedSeats: seats } : {}),
           },
         );
