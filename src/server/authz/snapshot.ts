@@ -134,6 +134,11 @@ export type AuthzBundle = {
    * Absent from older producers.
    */
   resourceTypes?: Record<string, "app" | "org-or-app">;
+  /**
+   * The attributes every check on a resource type must pass, by Cedar type, sorted. A backend denies a check that
+   * leaves one out, as the console does. Absent when no installed module declares one.
+   */
+  requiredAttributes?: Record<string, string[]>;
   /** Feature 011: the module events backends may record, sorted by id, with their Cedar resource types. */
   events?: { id: string; resourceTypes: string[] }[];
   labels: {
@@ -260,6 +265,24 @@ export function bundleResourceTypes(definition: AuthzDefinition): NonNullable<Au
     if (type.module !== "platform") types[cedarType] = type.scope;
   }
   return types;
+}
+
+/** The attributes each resource type requires on every check, by Cedar type. Types with none aren't listed. */
+export function bundleRequiredAttributes(definition: AuthzDefinition): Record<string, string[]> {
+  const required: Record<string, string[]> = {};
+  for (const [cedarType, type] of [...definition.resourceTypesByCedar].sort(([a], [b]) => a.localeCompare(b))) {
+    const names = requiredAttributes(type);
+    if (names.length > 0) required[cedarType] = names;
+  }
+  return required;
+}
+
+/** A resource type's required attribute names, sorted. */
+export function requiredAttributes(type: { attributes: Record<string, { required?: boolean }> }): string[] {
+  return Object.entries(type.attributes)
+    .filter(([, attribute]) => attribute.required === true)
+    .map(([name]) => name)
+    .sort();
 }
 
 /** The module events a definition declares, in bundle form (feature 011). */
@@ -436,6 +459,7 @@ export async function loadBundle(
     now: options.now,
   });
 
+  const required = bundleRequiredAttributes(definition);
   const bundle: AuthzBundle = {
     format: BUNDLE_FORMAT,
     org: orgId,
@@ -484,6 +508,7 @@ export async function loadBundle(
     },
     actions: bundleActions(definition),
     resourceTypes: bundleResourceTypes(definition),
+    ...(Object.keys(required).length > 0 ? { requiredAttributes: required } : {}),
     events: bundleEvents(definition),
     labels: { policies: {}, roles: {}, permissionSets: {}, teams: {}, apps: {} },
   };

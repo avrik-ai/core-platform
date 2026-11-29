@@ -10,6 +10,12 @@ export type AttributeDeclaration = {
   description?: string;
   /** Offered as choices in the builder; free text when absent. */
   values?: { value: string; label: string }[];
+  /**
+   * Every resource of the type has this attribute, so every check must pass it. A check that leaves it out is denied,
+   * in the console and in backends: otherwise a Deny rule that tests it, such as "where Environment is Production",
+   * wouldn't apply to that check. Default false.
+   */
+  required?: boolean;
 };
 
 export type ResourceTypeDeclaration = {

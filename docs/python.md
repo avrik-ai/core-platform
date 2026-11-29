@@ -87,6 +87,7 @@ authorizer.require(claims, action, resource)    # raises NotAllowed unless allow
 
 - **Resources**: `type` is `"<module>::<Type>"`, or `platform::App` and `platform::Org`. `app_id` is required for
   App-scoped types. A `Resource` can also carry `attributes`, `tags` and `created_by` for rules that use them.
+  A check that leaves out an attribute its module declares `required` is refused with `attribute-required`.
 - **The same answers as the console**: the SDK runs the console's loader and Cedar policies (`cedarpy`) on each
   org's bundle, and refuses what the console refuses before deciding: an undeclared action or resource type, an
   App-scoped resource without `app_id`, an action on a type it doesn't apply to, and the location, module and paid

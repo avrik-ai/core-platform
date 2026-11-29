@@ -46,6 +46,13 @@ def test_input_checks(action: str, resource: Resource, refusal: str | None) -> N
         assert (allowed, got) == (False, refusal)
 
 
+def test_a_check_must_pass_the_attributes_its_type_requires() -> None:
+    required = {"requiredAttributes": {"compliance::Policy": ["environment"]}}
+    stated = Resource("compliance::Policy", "p1", APP, {"environment": "production"})
+    assert check(required, "compliance:policy:update", POLICY_RESOURCE) == (False, "attribute-required", None)
+    assert check(required, "compliance:policy:update", stated) == (True, None, None)
+
+
 def test_unknown_resource_type() -> None:
     actions = [{"id": "compliance:thing:read", "parents": [], "appliesTo": ["compliance::Thing"]}]
     assert check({"actions": actions}, "compliance:thing:read", Resource("compliance::Thing", "t", APP)) == (

@@ -233,7 +233,7 @@ type LandingPageProps = { context: Omit<ConsoleContext, "module"> };
 
 The page's `action` is only the coarse gate. The console checks it on a probe: a resource of the action's own type,
 with id `*`, in the current App, or at the org for Admin items. A probe has no attributes, so only unconditional permits
-allow it. A person whose only permits have conditions, such as "only shared notes", is refused the page. That fails
+allow it, and a Deny with a condition doesn't apply to it. An attribute declared `required` isn't asked of a probe. A person whose only permits have conditions, such as "only shared notes", is refused the page. That fails
 closed.
 
 The page then authorizes every resource it reads or changes:

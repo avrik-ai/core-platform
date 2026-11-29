@@ -41,6 +41,9 @@ type Bundle struct {
 	// ResourceTypes is each module resource type's scope, "app" or "org-or-app", by Cedar type. Absent from older
 	// consoles, which then don't have these checks made.
 	ResourceTypes map[string]string `json:"resourceTypes,omitempty"`
+	// RequiredAttributes is the attributes every check on a resource type must pass, by Cedar type. A check that
+	// leaves one out is denied: a Deny rule that tests it wouldn't apply otherwise. Absent when no module declares one.
+	RequiredAttributes map[string][]string `json:"requiredAttributes,omitempty"`
 	// Events are the module events a backend may record (feature 011). Absent from older consoles: every event is
 	// then undeclared and refused.
 	Events []BundleEvent `json:"events,omitempty"`
@@ -282,7 +285,7 @@ func newSnapshot(bundle *Bundle) (*snapshot, error) {
 
 // inputProblem is what the console refuses before deciding (src/server/authz/access.ts), or "": an action no module
 // declares, a resource type none declares, an App-scoped resource without its App, or an action on a type it doesn't
-// apply to. Each is denied as not found. A bundle from an older console has no declarations to check against.
+// apply to, or a check that leaves out an attribute its type requires. Each is denied as not found. A bundle from an older console has no declarations to check against.
 func (s *snapshot) inputProblem(action string, r Resource) string {
 	if len(s.actionTypes) > 0 {
 		types, declared := s.actionTypes[action]
@@ -300,6 +303,12 @@ func (s *snapshot) inputProblem(action string, r Resource) string {
 		}
 		if scope == "app" && r.AppID == "" {
 			return "app-required"
+		}
+	}
+	// A resource with id "*" is the console's page probe, asked without attributes; the rule doesn't apply to it.
+	for _, name := range s.bundle.RequiredAttributes[r.Type] {
+		if _, passed := r.Attributes[name]; !passed && r.ID != "*" {
+			return "attribute-required"
 		}
 	}
 	return ""

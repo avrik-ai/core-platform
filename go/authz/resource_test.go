@@ -21,3 +21,19 @@ func TestResourceInIgnoresACallersAppForTheOrgAndApps(t *testing.T) {
 		t.Fatalf("a module's resource lost its App: %q", other.AppID)
 	}
 }
+
+// A check that leaves out an attribute its type requires is refused: a Deny rule that tests the attribute wouldn't
+// apply to it otherwise.
+func TestInputProblemNeedsATypesRequiredAttributes(t *testing.T) {
+	s := &snapshot{bundle: &Bundle{Org: "org-1", RequiredAttributes: map[string][]string{"demo::Project": {"environment"}}}}
+	if got := s.inputProblem("demo:project:read", Resource{Type: "demo::Project", ID: "p1", AppID: "app-1"}); got != "attribute-required" {
+		t.Fatalf("a check without the attribute: %q", got)
+	}
+	stated := Resource{Type: "demo::Project", ID: "p1", AppID: "app-1", Attributes: map[string]string{"environment": "sandbox"}}
+	if got := s.inputProblem("demo:project:read", stated); got != "" {
+		t.Fatalf("a check with the attribute: %q", got)
+	}
+	if got := s.inputProblem("demo:task:read", Resource{Type: "demo::Task", ID: "t1", AppID: "app-1"}); got != "" {
+		t.Fatalf("a type that requires none: %q", got)
+	}
+}

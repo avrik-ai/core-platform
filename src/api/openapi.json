@@ -14267,6 +14267,19 @@
               ]
             }
           },
+          "requiredAttributes": {
+            "description": "The attributes every check on a resource type must pass, by Cedar type. A backend denies a check that leaves one out. Absent when no module declares one.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
           "events": {
             "description": "Feature 011: the module events a backend may record, with their Cedar resource types (none: the event is about no resource). A backend refuses any other event.",
             "type": "array",

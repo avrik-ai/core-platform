@@ -236,7 +236,11 @@ over what it describes.
   role is assigned, in chosen Apps, or on chosen resources. A rule can only narrow where its role is assigned.
 - **Conditions**: a rule can also carry conditions, which all must hold. There are three kinds:
   - **Attribute is**: one of the resource type's declared `attributes` is one of 1 to 20 values. When the attribute
-    declares its values, only those are accepted.
+    declares its values, only those are accepted. A check that doesn't pass the attribute matches no such condition,
+    so a Deny that tests it doesn't apply to that check. Declare an attribute every resource of the type has with
+    `required: true`: a check that leaves it out is then denied, in the console and in Go and Python backends, and
+    thrown as an `AuthzUsageError` outside production. Tags have no such switch: pass a resource's tags on every
+    check.
   - **Tag is**: a tag is one of 1 to 20 values, on types with `tags` (the default).
   - **Only resources the person created**: the resource's `createdBy` is the person. Platform types don't record a
     creator, so it's only for module types.

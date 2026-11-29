@@ -188,6 +188,7 @@ export type AttributeDeclaration = {
         value: string;
         label: string;
     }[];
+    required?: boolean;
 };
 
 // @public (undocumented)
@@ -968,6 +969,7 @@ export type DefinedResourceType = {
             value: string;
             label: string;
         }[];
+        required?: boolean;
     }>;
     tags: boolean;
 };
