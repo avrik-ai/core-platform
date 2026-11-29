@@ -5,7 +5,7 @@
 # CORE_PLATFORM_VERSION must equal the @avrik-ai/core-platform version in package.json; the build fails otherwise, so the
 # two pins can't drift. A .npmrc next to this file, if any, is used to install and isn't kept in the image.
 
-FROM node:24-slim AS base
+FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \

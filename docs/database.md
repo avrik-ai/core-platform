@@ -82,6 +82,16 @@ migration lock would make them wait on each other.
 DATABASE_URL=postgres://... pnpm exec core-platform migrate
 ```
 
+Encrypt the connection unless the database is on the same host or a private network that only your services are on:
+add `sslmode=verify-full` to `DATABASE_URL`, which also checks that the server is the one its certificate names.
+Sessions, password hashes and every access record cross this connection. A production console that uses
+`corePlatformPoolOptions` warns once at start when the address is a full host name with no `sslmode`. On the server,
+refuse plain connections too (`hostssl` lines in `pg_hba.conf`, or your provider's "require SSL" setting).
+
+After an upgrade from a version that had single sign-on and provisioning built in, `migrate` warns while the schema
+`core_platform_handover` exists. It holds those features' tables, with connection secrets and provisioning token
+hashes, for the enterprise edition to adopt. If you don't install it, back the schema up and drop it.
+
 The command takes these options:
 
 | Option | Default | Meaning |

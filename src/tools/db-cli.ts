@@ -2,6 +2,7 @@
  * The CLI's database commands: `migrate`, `migrate status` and `seed`
  * (specs/002-database-schema-migrations/contracts/cli.md). Exit codes are public contract.
  */
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
@@ -91,13 +92,34 @@ async function migrateCommand(db: ReturnType<typeof drizzle>, command: DbCommand
     const status = await corePlatformMigrationStatus(db, { migrationsFolder: context.migrationsFolder });
     context.log(`core_platform is up to date (${status.applied.at(-1)})`);
   }
+  await handoverNotice(db, context);
   return EXIT_CODES.ok;
+}
+
+/**
+ * An upgrade from before single sign-on and provisioning left core-platform moves their tables, when they hold records,
+ * to the `core_platform_handover` schema for the extension that adopts them. Until it does, or the schema is dropped,
+ * connection secrets and provisioning token hashes stay there, in tables nothing manages.
+ */
+export async function handoverNotice(
+  db: { execute: ReturnType<typeof drizzle>["execute"] },
+  context: Pick<DbCliContext, "error">,
+) {
+  const { rows } = await db.execute(
+    sql`select count(*)::int as tables from pg_tables where schemaname = 'core_platform_handover'`,
+  );
+  const tables = Number((rows[0] as { tables?: number } | undefined)?.tables ?? 0);
+  if (tables === 0) return;
+  context.error(
+    `Warning: the schema core_platform_handover holds ${tables} table(s) of single sign-on and provisioning records from an earlier version, with connection secrets and token hashes. Run the migrate command of the extension that adopts them, or, if you no longer use them, back the schema up and drop it (docs/database.md, section 3).`,
+  );
 }
 
 async function statusCommand(db: ReturnType<typeof drizzle>, context: DbCliContext) {
   const status = await corePlatformMigrationStatus(db, { migrationsFolder: context.migrationsFolder });
   context.log(`Applied: ${status.applied.length > 0 ? status.applied.join(", ") : "none"}`);
   context.log(`Pending: ${status.pending.length > 0 ? status.pending.join(", ") : "none"}`);
+  await handoverNotice(db, context);
   if (status.newer) {
     context.error(`core_platform has ${status.newer.count} migration(s) from a newer version.`);
     return EXIT_CODES.databaseNewer;
