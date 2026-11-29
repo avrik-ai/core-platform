@@ -199,8 +199,8 @@ section 5.
 Products can sell modules. A paid module runs only while the org is entitled to it, either through a license key or a
 billing grant.
 
-- **License keys** are signed by Avrik and verified offline with public keys built into the platform, so air-gapped
-  installations need no network access.
+- **License keys** are signed with the product's own key and verified offline with the public keys the product passes
+  to its console, so air-gapped installations need no network access. The platform carries no keys of its own.
 - **Billing grants** let a hosted product's billing system grant modules directly.
 - **Seats and workspace limits** apply only to paid modules.
 - **When a license ends**, admins are warned beforehand, then a grace period applies, then the module becomes read-only,

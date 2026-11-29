@@ -8,7 +8,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { defineExtension } from "../../../src/server/extensions/define-extension.ts";
-import { testCertificate } from "../../extensions/certificates.ts";
 import { TEST_PROVISIONING_TOKEN, testExtension } from "../../extensions/test-extension.ts";
 import { builtInRole, worlds } from "../authz/helpers.ts";
 import { createTestConsole, resolveAs, signedIn, type TestConsole, testModules } from "../console/helpers.ts";
@@ -98,7 +97,6 @@ describe("an extension's Admin pages and routes", () => {
     const clashing = defineExtension({
       id: "clash",
       version: "1.0.0",
-      certificate: testCertificate({ id: "clash" }),
       routes: [{ method: "GET", path: "/org/tenant", handle: async () => new Response(null) }],
     });
     expect(() => createTestConsole(database(), testModules(), { extensions: [clashing] })).toThrow(
@@ -107,7 +105,6 @@ describe("an extension's Admin pages and routes", () => {
     const undeclared = defineExtension({
       id: "undeclared",
       version: "1.0.0",
-      certificate: testCertificate({ id: "undeclared" }),
       admin: [
         {
           group: "security",

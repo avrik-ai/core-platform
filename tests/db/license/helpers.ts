@@ -2,6 +2,7 @@
  * Helpers for feature 009's integration tests: a console with paid modules on a migrated test database, a test
  * license signer whose public key the process accepts, and Org Owners and others with an Access.
  */
+
 import { afterAll, beforeAll } from "vitest";
 import { z } from "zod";
 
@@ -12,6 +13,7 @@ import { appFor, fakeModule } from "../../unit/console/helpers.ts";
 import { asUser, builtInRole, worlds } from "../authz/helpers.ts";
 import { createTestConsole, type TestConsole } from "../console/helpers.ts";
 import type { TestDatabase } from "../helpers.ts";
+import { randomUUID } from "node:crypto";
 
 export const DAY_MS = 86_400_000;
 const seconds = (ms: number) => Math.floor(ms / 1000);
@@ -41,6 +43,8 @@ export function licenseModules() {
 export type LicenseWorld = {
   setup: TestConsole;
   signer: TestSigner;
+  /** The product's own signer, whose public key the console gets in `licensing.publicKeys`. */
+  product: TestSigner;
   /** Signs claims for an org, ending `endsInDays` from now. */
   keyFor(orgId: unknown, endsInDays?: number, overrides?: Partial<LicenseClaims>): Promise<string>;
   installationId(): Promise<string>;
@@ -65,9 +69,10 @@ export function licenseWorld(
   const saved = process.env.CORE_PLATFORM_LICENSE_TEST_KEYS;
   beforeAll(async () => {
     const signer = await createTestSigner();
+    const product = await createTestSigner({ kid: `product-${randomUUID().slice(0, 8)}` });
     process.env.CORE_PLATFORM_LICENSE_TEST_KEYS = JSON.stringify(signer.publicJwks);
     const setup = createTestConsole(database(), licenseModules(), {
-      ...(options.keys === false ? { licensing: { keys: false } } : {}),
+      licensing: { publicKeys: product.publicJwks, ...(options.keys === false ? { keys: false } : {}) },
       ...(options.orgMode ? { orgMode: options.orgMode } : {}),
     });
     await setup.cp.authz.syncBuiltIns();
@@ -76,6 +81,7 @@ export function licenseWorld(
     world = {
       setup,
       signer,
+      product,
       installationId,
       async keyFor(orgId, endsInDays = 365, overrides = {}) {
         const now = Date.now();

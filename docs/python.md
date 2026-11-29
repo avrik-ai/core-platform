@@ -202,16 +202,24 @@ boto3.client("sts", aws_access_key_id=access.access_key_id, aws_secret_access_ke
 ## 7. Licensing
 
 ```python
+import json
+from pathlib import Path
+
 from avrik_core_platform.licensing import verify
 
+PRODUCT_KEYS = json.loads(Path("license-public-keys.json").read_text())  # the product's own JWK set
+
 for key in authorizer.license_keys(org_id):
-    check = verify(key, module="notes", org_id=org_id)
+    check = verify(key, module="notes", org_id=org_id, keys=PRODUCT_KEYS)
     if check.licensed:
         check.stage, check.ends_at, check.next_stage_at, check.limits.seats, check.limits.apps, check.edition
 ```
 
-- **Keys**: `license_keys` returns the keys covering the org, from its bundle. It raises `LookupError` when there's no
-  usable bundle.
+- **Keys**: `license_keys` returns the license keys covering the org, from its bundle. It raises `LookupError` when
+  there's no usable bundle.
+- **Public keys**: `keys=` is the JWK set the product's license keys are signed with, the same set its console gets in
+  `createConsole({ licensing: { publicKeys } })`. core-platform carries none, so without it no key verifies
+  ([licensing.md](licensing.md), section 4).
 - **Pure**: `verify` makes no network calls and does no I/O. It gives the same answers as TypeScript and Go for every
   case in `go/licensing/testdata/fixtures.json`.
 - **Refusals**: `check.reason` is `malformed`, `unknown-signer`, `invalid-signature`, `wrong-scope`, `not-yet-valid`,

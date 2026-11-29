@@ -44,6 +44,16 @@ describe("license keys", () => {
     expect(await code(addLicenseKey(asOwner(), { key }))).toBe("invalid:unknown-signer");
   });
 
+  it("accepts a key signed with the product's key, from createConsole's licensing.publicKeys", async () => {
+    const w = world();
+    const { org, asOwner } = await w.org();
+    const now = Math.floor(Date.now() / 1000);
+    const key = await w.product.sign(claims({ scope: { org: String(org.id) }, nbf: now - 60, exp: now + 86_400 }));
+    await addLicenseKey(asOwner(), { key });
+    expect(await keys(org.id)).toHaveLength(1);
+    await removeLicenseKey(asOwner());
+  });
+
   it("adds, replaces and removes the org's key, audited without the key text", async () => {
     const w = world();
     const { org, asOwner } = await w.org();

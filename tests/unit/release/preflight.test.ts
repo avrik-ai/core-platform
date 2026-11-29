@@ -65,7 +65,6 @@ function probes(overrides: Partial<Probes> = {}): Probes {
     mirrorPublished: async () => false,
     npmPackageExists: async () => true,
     workflowRun: () => null,
-    licenseKeysProblem: () => null,
     pythonPublished: async () => false,
     uvVersion: () => "uv 0.13.0 (abc 2026-10-01)",
     pythonPackageVersion: () => "0.0.0",
@@ -348,6 +347,12 @@ describe("versions, notes and the starter's pins", () => {
     expect(nextVersion("1.2.3", ["minor", "major"])).toBe("2.0.0");
     expect(nextVersion("1.2.3", [])).toBeNull();
     expect(nextVersion("1.2.3", ["none"])).toBeNull();
+    // Leaving prerelease mode, as changeset version does.
+    expect(nextVersion("0.1.0-next.1", ["minor", "patch"])).toBe("0.1.0");
+    expect(nextVersion("0.1.0-next.1", ["patch"])).toBe("0.1.0");
+    expect(nextVersion("0.1.0-next.1", ["major"])).toBe("1.0.0");
+    expect(nextVersion("1.0.0-next.2", ["major"])).toBe("1.0.0");
+    expect(nextVersion("1.2.1-next.0", ["minor"])).toBe("1.3.0");
   });
 
   it("reads the package's bumps from pending changesets", () => {
@@ -508,11 +513,6 @@ describe("the Python package (feature 010, task T052)", () => {
     expect(parseArgs(["--mirror-registry", "http://x"])).toEqual({
       error: "--mirror-registry only apply to --rehearsal",
     });
-  });
-
-  it("refuses a version the license public keys don't allow", async () => {
-    const checked = await preflight(PUBLIC, probes({ licenseKeysProblem: (version) => `no key for ${version}` }));
-    expect(checked.refusals).toContain("no key for 0.1.0");
   });
 
   it("computes prereleases as changeset version does in prerelease mode", () => {

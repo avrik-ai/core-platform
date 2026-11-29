@@ -65,7 +65,7 @@ export default defineConfig({
         CORE_PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
         // GitHub only, so the tests can check that unconfigured providers aren't offered.
         CORE_PLATFORM_GITHUB_CLIENT_ID: "auth-e2e-github",
-        // Feature 012: the test extension, with its test-signed certificate, in this production build.
+        // Feature 012: the test extension in this production build, and test-signed license keys.
         CORE_PLATFORM_TEST_EXTENSIONS: "1",
         CORE_PLATFORM_ALLOW_TEST_LICENSES: "1",
         CORE_PLATFORM_GITHUB_CLIENT_SECRET: "auth-e2e-github-secret",

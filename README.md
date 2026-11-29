@@ -213,12 +213,13 @@ scheduled checks and products' use.
 
 ## Licensing
 
-Paid modules run with a license: an Avrik license key the Org Owner adds on Admin › General Settings › License and
+Paid modules run with a license: a license key signed with the product's own key, which the Org Owner adds on Admin › General Settings › License and
 modules, an installation key from `core-platform license install`, or a billing grant from `cp.licensing.grant()`.
 Keys are verified offline, so air-gapped installs work. Expiring licenses warn Org Owners, then get a grace period, then
 become read-only and finally locked, and no data is ever deleted. Seat and App limits apply to paid modules only. Paid
 modules can check their license themselves with `verifyLicense()`, Go's `licensing.Verify()` or Python's
 `avrik_core_platform.licensing.verify()`.
+core-platform carries no license public keys: each product passes its own to `createConsole`.
 [docs/licensing.md](docs/licensing.md) covers keys, stages, seats, billing grants, notices and module authors' use.
 
 ## Brand setup
@@ -314,7 +315,7 @@ pnpm release --skip=image    # without the container image (or --skip=python, or
 ```
 
 It refuses, publishing nothing, unless the branch is `main`, clean and equal to `origin/main`, changesets are pending,
-the version isn't published anywhere yet, the license public keys allow the version, every license is allowed, and
+the version isn't published anywhere yet, every license is allowed, and
 the GitHub CLI is logged in. Then, on your machine, it runs `pnpm ci:local`, versions with Changesets (and
 `python/pyproject.toml`) and commits `chore: release vX.Y.Z` with your git identity, tags `vX.Y.Z` and `go/vX.Y.Z`,
 builds every artifact to prove they build, and pushes `main` and the tags.
@@ -347,8 +348,7 @@ Set up once:
 
 - **Prereleases**: while Changesets is in prerelease mode (`pnpm changeset pre enter next`), releases are versions such
   as `0.1.0-next.0`, published under the `next` dist-tag and marked as prereleases on GitHub; PyPI gets `0.1.0rc0`.
-  `pnpm changeset pre exit` returns to normal versions. A version that isn't a prerelease needs Avrik's license public
-  key first.
+  `pnpm changeset pre exit` returns to normal versions.
 - **Emulation**, once per machine: `docker run --privileged --rm tonistiigi/binfmt --install arm64`.
 - **The GitHub CLI** is `gh`, or the command in `GH`, such as `GH="mise exec gh@2.81.0 -- gh"`.
 - **Rehearsing**: `pnpm release --rehearsal --npm-registry <url> --mirror-registry <url> --image-registry <host:port>

@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import socket
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
 from typing import Any
 
 import pytest
 
 import fixtures
-from avrik_core_platform.licensing import AVRIK_KEYS, Check, stage_of, verify
+from avrik_core_platform.licensing import Check, stage_of, verify
 
 FIXTURES = fixtures.load(fixtures.LICENSE_FIXTURES)
 
@@ -59,10 +58,15 @@ def test_the_fixtures_have_cases() -> None:
     assert len(FIXTURES["cases"]) >= 25
 
 
-def test_the_key_set_is_gos_byte_for_byte() -> None:
-    carried = files("avrik_core_platform.licensing").joinpath("keys.json").read_bytes()
-    assert carried == (fixtures.REPO / "go/licensing/keys.json").read_bytes()
-    assert "keys" in AVRIK_KEYS
+def test_the_products_keys_verify_its_license_keys() -> None:
+    case = next(c for c in FIXTURES["cases"] if c["expected"]["licensed"])
+    options = case["options"]
+    now = datetime.fromisoformat(options["now"].replace("Z", "+00:00"))
+    org_id = options.get("orgId") or None
+    without = verify(case["token"], module=options["module"], org_id=org_id, now=now)
+    assert (without.licensed, without.reason) == (False, "unknown-signer")
+    product = verify(case["token"], module=options["module"], org_id=org_id, now=now, keys=FIXTURES["publicJwks"])
+    assert product.licensed
 
 
 def test_test_signed_keys_need_the_test_keys_passed_in(monkeypatch: pytest.MonkeyPatch) -> None:

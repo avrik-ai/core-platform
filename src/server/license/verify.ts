@@ -8,7 +8,7 @@ import "server-only";
 import { compactVerify, decodeProtectedHeader, importJWK } from "jose";
 import { z } from "zod";
 
-import { avrikKeys, type LicensePublicKey, parseKeySet, TEST_KID_PREFIX } from "./keys";
+import { type JsonWebKeySet, type LicensePublicKey, parseKeySet, TEST_KID_PREFIX, trustedKeys } from "./keys";
 import { licenseStage, MAX_STAGE_DAYS, termDates } from "./stage";
 
 export const LICENSE_TYPE = "avrik-license+jwt";
@@ -160,8 +160,7 @@ export async function verifyKey(token: string, options: VerifyOptions): Promise<
   return { ok: true, license };
 }
 
-/** A JWK set passed by the caller, such as the shared fixtures' test key. */
-export type JsonWebKeySet = { keys: Record<string, unknown>[] };
+export type { JsonWebKeySet } from "./keys";
 
 /** The result of {@link verifyLicense} (contracts/server.md). */
 export type LicenseCheck =
@@ -178,9 +177,9 @@ export type LicenseCheck =
   | { licensed: false; reason: LicenseRefusal | "module-not-covered" };
 
 /**
- * Checks a license key for a paid module's own code (FR-040, research R12). Only Avrik's keys are accepted, plus
- * `testKeys` when the caller passes them; the environment's test keys are never read here. Pure: no network and no
- * database.
+ * Checks a license key for a paid module's own code. It accepts the keys the product and its extensions passed to the
+ * console, plus `publicKeys` and `testKeys` when the caller passes them; the environment's test keys are never read
+ * here. No network and no database.
  */
 export async function verifyLicense(
   key: string,
@@ -189,13 +188,16 @@ export async function verifyLicense(
     orgId?: string | undefined;
     installationId?: string | undefined;
     now?: Date | undefined;
+    /** The product's license public keys, when this process has no console that trusts them. */
+    publicKeys?: JsonWebKeySet | undefined;
     testKeys?: JsonWebKeySet | undefined;
   },
 ): Promise<LicenseCheck> {
   const now = options.now ?? new Date();
-  const keys = [
-    ...avrikKeys(),
-    ...(options.testKeys ? parseKeySet(options.testKeys, "testKeys", { test: false }) : []),
+  const keys: LicensePublicKey[] = [
+    ...trustedKeys(),
+    ...(options.publicKeys ? parseKeySet(options.publicKeys, "publicKeys", { test: false }) : []),
+    ...(options.testKeys ? parseKeySet(options.testKeys, "testKeys") : []),
   ];
   const result = await verifyKey(key, {
     keys,

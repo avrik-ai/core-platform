@@ -68,7 +68,8 @@ export type LicenseView = {
 
 const REFUSALS: Record<LicenseRefusal, string> = {
   malformed: "This isn't a valid license key. Check that you pasted all of it.",
-  "unknown-signer": "This key wasn't signed by Avrik, or it's a test key this console doesn't accept.",
+  "unknown-signer":
+    "This key wasn't signed by a key this product trusts, or it's a test key this console doesn't accept.",
   "invalid-signature": "This key has been changed since it was issued.",
   "wrong-scope": "This key is for another org or installation.",
   "not-yet-valid": "This key's license hasn't started yet.",

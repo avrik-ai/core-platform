@@ -29,7 +29,7 @@
  * `--skip=image` or `--skip=python` (or both, comma-separated) leaves those out of the release.
  *
  * Changesets' prerelease mode (`pnpm changeset pre enter next`) releases versions such as `0.1.0-next.0`, published
- * under the `next` dist-tag; a prerelease may go out before Avrik's first license public key exists.
+ * under the `next` dist-tag.
  *
  * GH names the GitHub CLI command, for example `GH="mise exec gh@2.81.0 -- gh"`; it defaults to `gh`.
  *
@@ -38,7 +38,6 @@
  * Exit codes: 0 released, 1 refused or failed, 2 usage.
  */
 
-import { licenseKeysProblem, pythonKeysProblem } from "./check-license-keys.ts";
 import { goTags } from "./go-modules.ts";
 import { pythonVersion } from "./sync-python-version.ts";
 import { spawnSync } from "node:child_process";
@@ -172,8 +171,6 @@ export type Probes = {
   npmPackageExists(): Promise<boolean>;
   /** The latest run of the release workflow for a tag, or null when none has started. */
   workflowRun(tag: string): { id: number; status: string; conclusion: string | null; url: string } | null;
-  /** Why the version can't be released with the license public keys as they are, or null (scripts/check-license-keys.ts). */
-  licenseKeysProblem(version: string): string | null;
   /** Whether the Python package's version is on the index. Throws when the index can't answer. */
   pythonPublished(version: string): Promise<boolean>;
   /** `uv --version`, or null when uv isn't installed. */
@@ -394,8 +391,6 @@ export async function preflight(options: ReleaseOptions, probes: Probes): Promis
   if (!done.image && !probes.emulation()) {
     refusals.push(`There's no arm64 emulation for the image build. Install it once with: ${BINFMT_INSTALL}`);
   }
-  const keys = probes.licenseKeysProblem(version);
-  if (keys) refusals.push(keys);
   const licenses = probes.licenses();
   if (!licenses.ok) refusals.push(`A dependency's license is refused: ${licenses.message}`);
 
@@ -433,13 +428,22 @@ export const pypiPage = (version: string) => `https://pypi.org/project/${PYTHON_
 export const wheelName = (version: string) =>
   `${PYTHON_PACKAGE.replaceAll("-", "_")}-${pythonVersion(version)}-py3-none-any.whl`;
 
-/** The next version from the pending changesets' bumps for the package, as `changeset version` computes it. */
+/**
+ * The next version from the pending changesets' bumps for the package, as `changeset version` computes it. From a
+ * prerelease, after `pnpm changeset pre exit`, a bump the prerelease already includes releases its version: 0.1.0-next.1
+ * with a minor bump is 0.1.0.
+ */
 export function nextVersion(current: string, bumps: ("major" | "minor" | "patch" | "none")[]): string | null {
   const order = ["none", "patch", "minor", "major"];
   const bump = bumps.reduce<string>((max, next) => (order.indexOf(next) > order.indexOf(max) ? next : max), "none");
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(current);
+  const match = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/.exec(current);
   if (!match || bump === "none") return null;
-  const [major, minor, patch] = match.slice(1).map(Number) as [number, number, number];
+  const [major, minor, patch] = match.slice(1, 4).map(Number) as [number, number, number];
+  if (match[4]) {
+    if (bump === "major") return minor === 0 && patch === 0 ? `${major}.0.0` : `${major + 1}.0.0`;
+    if (bump === "minor") return patch === 0 ? `${major}.${minor}.0` : `${major}.${minor + 1}.0`;
+    return `${major}.${minor}.${patch}`;
+  }
   if (bump === "major") return `${major + 1}.0.0`;
   if (bump === "minor") return `${major}.${minor + 1}.0`;
   return `${major}.${minor}.${patch + 1}`;
@@ -639,12 +643,6 @@ export function realProbes(root: string, options: ReleaseOptions): Probes {
       return found
         ? { id: found.databaseId, status: found.status, conclusion: found.conclusion || null, url: found.url }
         : null;
-    },
-    licenseKeysProblem: (version) => {
-      const goKeys = readFileSync(join(root, "go/licensing/keys.json"), "utf8");
-      const pythonKeys = readFileSync(join(root, "python/src/avrik_core_platform/licensing/keys.json"), "utf8");
-      const keys = (JSON.parse(goKeys) as { keys: unknown[] }).keys;
-      return pythonKeysProblem(goKeys, pythonKeys) ?? licenseKeysProblem({ keys, version });
     },
     pythonPublished: async (version) => {
       const response = await fetchAgain(pythonVersionUrl(options, version));

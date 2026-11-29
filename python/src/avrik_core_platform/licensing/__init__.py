@@ -6,8 +6,9 @@
              # module-not-covered
 
 The checks run in the order of specs/009-licensing-paid-modules/contracts/license-key.md, and the first failure is
-the reason. It's pure: no network and no I/O. Keys signed with test keys verify only when the caller passes those
-keys in ``test_keys``; they're never read from the environment.
+the reason. It's pure: no network and no I/O. core-platform carries no license public keys: pass the product's in
+``keys``, the JWK set its console gets in createConsole. Keys signed with test keys verify only when the caller passes
+those keys in ``test_keys``; they're never read from the environment.
 """
 
 from __future__ import annotations
@@ -18,14 +19,12 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
 from typing import Any, cast
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 __all__ = [
-    "AVRIK_KEYS",
     "CLOCK_TOLERANCE",
     "DEFAULT_GRACE_DAYS",
     "DEFAULT_READ_ONLY_DAYS",
@@ -47,9 +46,6 @@ _MAX_INT32 = 2**31 - 1
 _FORBIDDEN_HEADERS = ("crit", "jku", "jwk", "x5u", "x5c")
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _SEGMENT = re.compile(r"^[A-Za-z0-9_-]+$")
-
-AVRIK_KEYS: dict[str, Any] = json.loads(files(__package__).joinpath("keys.json").read_text())
-"""Avrik's license public keys, the same set as go/licensing/keys.json. Keys are only added."""
 
 
 @dataclass(frozen=True)
@@ -253,8 +249,9 @@ def verify(
     installation_id: str | None = None,
     now: datetime | None = None,
     test_keys: dict[str, Any] | None = None,
+    keys: dict[str, Any] | None = None,
 ) -> Check:
-    """Checks a license key for a paid module, with Avrik's keys plus ``test_keys``."""
+    """Checks a license key for a paid module, with the product's ``keys`` plus ``test_keys``."""
     now = now or datetime.now(UTC)
     token = token.strip()
     parts = token.split(".")
@@ -283,7 +280,7 @@ def verify(
     if c is None:
         return _refused("malformed")
     # 2. unknown-signer.
-    key = _key(kid, [AVRIK_KEYS, test_keys])
+    key = _key(kid, [keys, test_keys])
     if key is None:
         return _refused("unknown-signer")
     # 3. invalid-signature.

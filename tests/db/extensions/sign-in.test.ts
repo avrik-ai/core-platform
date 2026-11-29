@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 import { SignInRequirementError, setRequirement } from "../../../src/server/auth/requirements.ts";
 import { getSignInOptions } from "../../../src/server/auth/social.ts";
 import { defineExtension } from "../../../src/server/extensions/define-extension.ts";
-import { testCertificate } from "../../extensions/certificates.ts";
 import {
   TEST_LIMITED_PATH,
   TEST_PROVIDER,
@@ -133,7 +132,6 @@ describe("a sign-in provider from an extension", () => {
     const lenient = defineExtension({
       id: "lenient",
       version: "1.0.0",
-      certificate: testCertificate({ id: "lenient" }),
       signIn: {
         providers: [
           {

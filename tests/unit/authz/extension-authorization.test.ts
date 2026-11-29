@@ -10,7 +10,6 @@ import { defineModuleAuthorization } from "../../../src/server/authz/declaration
 import { buildDefinition } from "../../../src/server/authz/schema";
 import { defineExtension } from "../../../src/server/extensions/define-extension";
 import type { ExtensionActionDeclaration } from "../../../src/server/extensions/types";
-import { testCertificate } from "../../extensions/certificates";
 
 const action = (use: ExtensionActionDeclaration["use"], roles?: string[]): ExtensionActionDeclaration => ({
   label: "Thing",
@@ -25,7 +24,7 @@ const extension = (actions: Record<string, ExtensionActionDeclaration>, id = "ac
   defineExtension({
     id,
     version: "1.0.0",
-    certificate: testCertificate({ id, features: ["acme-plus"] }),
+    licensing: { feature: "acme-plus" },
     authorization: { actions },
   });
 

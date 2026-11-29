@@ -66,9 +66,9 @@ An extension can contribute:
 
 What an extension can and can't do:
 
-- **Admission**: the console admits only an extension with a certificate in the license-key format, signed by a key
-  from the same set that signs license keys ([licensing.md](licensing.md)). The extension points are reserved for
-  extensions signed by Avrik.
+- **Admission**: the product chooses its extensions, by passing them to `createConsole`. An extension with a
+  licensed feature brings the public keys its license keys are signed with, as `licensing.publicKeys`, and the console
+  trusts them like the product's own ([licensing.md](licensing.md), section 4).
 - **Data**: an extension writes only its own database schema. It changes core-platform's data through the services it
   is given, which record its audit actions, name only its own sign-in providers, and keep its encrypted secrets apart
   from other extensions'.

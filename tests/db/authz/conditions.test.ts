@@ -14,7 +14,6 @@ import { definitionView } from "../../../src/server/authz/routes.ts";
 import { bundleRequiredAttributes } from "../../../src/server/authz/snapshot.ts";
 import { defineExtension } from "../../../src/server/extensions/define-extension.ts";
 import { demoModule } from "../../auth-app/lib/demo-module.ts";
-import { testCertificate } from "../../extensions/certificates.ts";
 import { createTestAuth } from "../auth/helpers.ts";
 import { migratedDatabase } from "../helpers.ts";
 import {
@@ -240,7 +239,6 @@ describe("built-in conditions", () => {
       defineExtension({
         id: "acme",
         version: "1.0.0",
-        certificate: testCertificate({ id: "acme" }),
         ruleKinds: [{ kind: "region" }],
       } as never),
     ).toThrow(/condition kinds are built into core-platform/);
