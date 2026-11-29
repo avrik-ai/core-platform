@@ -127,6 +127,7 @@ export type ExtensionServices = {
             provider: string;
         }): Promise<{
             joined: boolean;
+            former?: boolean;
         }>;
     };
     audit: {
@@ -234,11 +235,11 @@ export class SecretUnreadableError extends Error {
 // types/server/extensions/types.d.ts:148:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/extensions/types.d.ts:150:5 - (ae-forgotten-export) The symbol "CorePlatformAuthz" needs to be exported by the entry point index.d.ts
 // types/server/extensions/types.d.ts:161:9 - (ae-forgotten-export) The symbol "SignInRequirement" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:247:9 - (ae-forgotten-export) The symbol "SignInProvider" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:249:5 - (ae-forgotten-export) The symbol "ProvisioningContribution" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:250:5 - (ae-forgotten-export) The symbol "ExtensionAdminItem" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:251:5 - (ae-forgotten-export) The symbol "ExtensionDashboard" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:252:5 - (ae-forgotten-export) The symbol "AuthParts" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:250:9 - (ae-forgotten-export) The symbol "SignInProvider" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:252:5 - (ae-forgotten-export) The symbol "ProvisioningContribution" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:253:5 - (ae-forgotten-export) The symbol "ExtensionAdminItem" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:254:5 - (ae-forgotten-export) The symbol "ExtensionDashboard" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:255:5 - (ae-forgotten-export) The symbol "AuthParts" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

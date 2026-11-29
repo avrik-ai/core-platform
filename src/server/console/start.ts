@@ -22,6 +22,7 @@ import { directoryInternalsOf } from "../directory/internals";
 import { InstallationModeError, orgCreationWarning } from "../directory/org-mode";
 import { describeError } from "../shared/log-error";
 import { recordTamper } from "../trust/alerts";
+import { publishHeads, seedFromAnchor } from "../trust/anchor";
 import { collectInbox } from "../trust/inbox";
 import { KeyUnavailableError } from "../trust/keys";
 import { DEFAULT_PUBLISH_EXPIRY_SECONDS, publishForBackends } from "../trust/publish";
@@ -48,6 +49,14 @@ export async function startConsole(internals: ConsoleInternals, log: StartLog = 
     }
     log.error("[core-platform] couldn't check the installation's protection at startup.", describeError(error));
     return;
+  }
+  // Heads kept outside the database count as seen, so an instance with no memory of its own still notices a database
+  // put back from an older copy (trust/anchor.ts).
+  try {
+    const anchored = await seedFromAnchor(authz.db, await internals.trust.keys());
+    if (anchored > 0) log.info(`[core-platform] trust: read ${anchored} counter(s) from the anchored heads.`);
+  } catch (error) {
+    log.error("[core-platform] couldn't read the anchored heads at startup.", describeError(error));
   }
   // A production console that runs as the tables' owner or a superuser says so once: the database's own guards then
   // hold only against mistakes.
@@ -160,6 +169,17 @@ function startTimers(internals: ConsoleInternals, log: StartLog) {
     "couldn't extend the audit log's chain",
     log,
   );
+  // What the database holds now, signed and written outside it: to the log, the anchor file and the product's anchor.
+  const heads = () =>
+    internals.trust
+      .keys()
+      .then((keys) =>
+        publishHeads(authz.db, keys, { anchor: internals.trustOptions.anchor, log: (line) => log.info(line) }),
+      );
+  void heads().catch((error: unknown) =>
+    log.error("[core-platform] couldn't write the heads at startup; the next run retries.", describeError(error)),
+  );
+  every(HEADS_MS, heads, "couldn't write the heads", log);
   // The chain is checked as it grows, not only when an operator runs `audit verify`: every hour, what closed in the
   // last two. A problem is logged and raises a tamper alert, like a failed seal.
   every(
@@ -184,3 +204,4 @@ function startTimers(internals: ConsoleInternals, log: StartLog) {
 }
 
 const AUDIT_CHECK_MS = 60 * 60_000;
+const HEADS_MS = 5 * 60_000;

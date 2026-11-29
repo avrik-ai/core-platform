@@ -21,6 +21,12 @@ export type TrustOptions = {
    * audit log's earlier segments and for passwords (docs/security.md, "Rotating the key").
    */
   minSealVersion?: number;
+  /**
+   * The product's own place for heads, the signed records of what the database holds that let a new instance notice
+   * a database put back from an older copy (docs/security.md, section 5): called with one JSON line each time. They
+   * also go to the log, and to `CORE_PLATFORM_ANCHOR_FILE` when it's set.
+   */
+  anchor?: (line: string) => Promise<void> | void;
 };
 
 /** `CORE_PLATFORM_SEAL_MIN_VERSION` as a number, or undefined when it isn't set. */
