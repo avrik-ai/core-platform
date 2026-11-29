@@ -36,6 +36,7 @@ import {
 import { acceptRestore, behindKeys, inspectState, repairState } from "../server/trust/repair";
 import { accessRecordsByVersion, rotateTrust, sealsByVersion } from "../server/trust/rotate";
 import { createTrustRuntime, type TrustRuntime } from "../server/trust/runtime";
+import { databaseRoleProblem } from "../server/trust/schema-guard";
 import type { KeyCache } from "../server/trust/seal";
 import { loadVerifiedState } from "../server/trust/state";
 import { allStateKeys, keyMismatch, readTrustState, TrustNotReadyError, upgradeTrust } from "../server/trust/upgrade";
@@ -598,6 +599,8 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
       `Protected: ${state.protectedAt ? `yes, since ${state.protectedAt.toISOString()}` : "no (run `core-platform trust upgrade`)"}`,
     );
     context.log(`Key source: ${keySource(runtime)}`);
+    const role = await databaseRoleProblem(db as never);
+    if (role) context.log(`${role} If this command is running as the migration role, that's as it should be.`);
     context.log(
       `Configured key versions: ${keys.keyring.map((key) => key.version).join(", ")} (current ${keys.current.version})`,
     );

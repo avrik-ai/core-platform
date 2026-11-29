@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { type CorePlatformDatabase, migrateCorePlatform } from "../../../src/db/migrate.ts";
 import { SCHEMA_FINGERPRINTS } from "../../../src/server/trust/schema-fingerprints.ts";
-import { schemaFingerprint } from "../../../src/server/trust/schema-guard.ts";
+import { databaseRoleProblem, schemaFingerprint } from "../../../src/server/trust/schema-guard.ts";
 import { factories } from "../factories.ts";
 import { createDatabase, dropDatabase, migratedDatabase } from "../helpers.ts";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -181,6 +181,25 @@ describe("the schema guard", () => {
     );
     await write();
     await database().pool.query("drop schema product_guard_test cascade");
+  });
+
+  it("says when the console's role is a superuser or owns the tables, and nothing for a runtime role", async () => {
+    const { drizzle } = await import("drizzle-orm/node-postgres");
+    expect(await databaseRoleProblem(database().db as never)).toMatch(/is a superuser/);
+    const role = `runtime_${Date.now()}`;
+    const client = await database().pool.connect();
+    try {
+      await client.query(`create role ${role}`);
+      await client.query(`grant usage on schema core_platform to ${role}`);
+      await client.query(`grant select, insert, update, delete on all tables in schema core_platform to ${role}`);
+      await client.query(`set role ${role}`);
+      expect(await databaseRoleProblem(drizzle(client) as never)).toBeNull();
+    } finally {
+      await client.query("reset role");
+      await client.query(`drop owned by ${role}`);
+      await client.query(`drop role ${role}`);
+      client.release();
+    }
   });
 
   it("refuses while the session looks up another schema before pg_catalog", async () => {

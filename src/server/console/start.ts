@@ -25,6 +25,7 @@ import { recordTamper } from "../trust/alerts";
 import { collectInbox } from "../trust/inbox";
 import { KeyUnavailableError } from "../trust/keys";
 import { DEFAULT_PUBLISH_EXPIRY_SECONDS, publishForBackends } from "../trust/publish";
+import { databaseRoleProblem } from "../trust/schema-guard";
 import { assertTrustReady, TrustNotReadyError } from "../trust/upgrade";
 import type { ConsoleInternals } from "./internals";
 
@@ -47,6 +48,16 @@ export async function startConsole(internals: ConsoleInternals, log: StartLog = 
     }
     log.error("[core-platform] couldn't check the installation's protection at startup.", describeError(error));
     return;
+  }
+  // A production console that runs as the tables' owner or a superuser says so once: the database's own guards then
+  // hold only against mistakes.
+  if (process.env.NODE_ENV === "production") {
+    try {
+      const problem = await databaseRoleProblem(authz.db as never);
+      if (problem) log.warn(`[core-platform] database: ${problem}`);
+    } catch (error) {
+      log.error("[core-platform] couldn't check the console's database role at startup.", describeError(error));
+    }
   }
   try {
     await ensureReady(authz);
