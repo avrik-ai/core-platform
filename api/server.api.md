@@ -769,6 +769,7 @@ export type CorePlatformAuthOptions = {
         headers?: string[];
         trustedProxies?: string[];
     };
+    background?: (work: Promise<unknown>) => void;
     extensions?: readonly Extension[];
 };
 
@@ -1390,6 +1391,16 @@ export type InviteResult = {
     outcome: "invited" | "replaced" | "added-to-app" | "already-member" | "reactivate-first";
     invitationId?: string;
     emailFailed?: boolean;
+};
+
+// Warning: (ae-forgotten-export) The symbol "Environment" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function ipAddressFromEnvironment(env?: Environment): {
+    ipAddress?: {
+        headers?: string[];
+        trustedProxies?: string[];
+    };
 };
 
 // @public
@@ -2422,8 +2433,6 @@ export class SignInConfigError extends Error {
     name: string;
 }
 
-// Warning: (ae-forgotten-export) The symbol "Environment" needs to be exported by the entry point index.d.ts
-//
 // @public
 export function signInFromEnvironment(env?: Environment): {
     signIn: SignInOptions;
@@ -2687,8 +2696,8 @@ export function withSealedSql<T>(pool: pg.Pool, run: (query: SealedQuery) => Pro
 // types/server/api/describe.d.ts:33:5 - (ae-forgotten-export) The symbol "RouteResponse" needs to be exported by the entry point index.d.ts
 // types/server/audit/query.d.ts:30:5 - (ae-forgotten-export) The symbol "AuditKind" needs to be exported by the entry point index.d.ts
 // types/server/audit/retention.d.ts:15:5 - (ae-forgotten-export) The symbol "AUDIT_RETENTION_DAYS" needs to be exported by the entry point index.d.ts
-// types/server/auth/create-auth.d.ts:62:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
-// types/server/auth/internals.d.ts:1101:9 - (ae-forgotten-export) The symbol "RouteHandler" needs to be exported by the entry point index.d.ts
+// types/server/auth/create-auth.d.ts:68:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
+// types/server/auth/internals.d.ts:1103:9 - (ae-forgotten-export) The symbol "RouteHandler" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:64:5 - (ae-forgotten-export) The symbol "Change" needs to be exported by the entry point index.d.ts
 // types/server/authz/create-authz.d.ts:21:5 - (ae-forgotten-export) The symbol "AuthzDefinition" needs to be exported by the entry point index.d.ts

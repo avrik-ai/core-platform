@@ -2,7 +2,7 @@
  * US1: sign-up, verification, sign-in, sign-out, reset and email change (FR-001, FR-002, FR-004, FR-005, spec edge
  * cases "Enumeration", "Expired or reused links" and "Email changes").
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { resolveSessionIdentity } from "../../../src/server/auth/identity.ts";
 import { factories } from "../factories.ts";
@@ -205,6 +205,90 @@ describe("accounts", () => {
       });
       expect(known.status).toBe(200);
       expect(await known.json()).toEqual(await unknown.json());
+    });
+
+    it("doesn't wait for the mail server before answering a reset or a sign-up", async () => {
+      // A mail server that takes its time: waiting for it only when the address is registered would show which are.
+      let release: () => void = () => undefined;
+      const held: Promise<unknown>[] = [];
+      const sent: string[] = [];
+      const setup = createTestAuth(database(), {
+        mailer: {
+          send: (message) =>
+            new Promise<void>((resolve) => {
+              release = () => {
+                sent.push(message.to);
+                resolve();
+              };
+            }),
+        },
+        background: (work) => held.push(work),
+      });
+      const signUp = await browser(setup.auth).post("/sign-up/email", {
+        email: "slow@example.com",
+        password: PASSWORD,
+      });
+      expect(signUp.status).toBe(200);
+      expect(sent).toEqual([]);
+      release();
+      await Promise.all(held);
+      expect(sent).toEqual(["slow@example.com"]);
+      await database().query("update core_platform.users set email_verified = true where email = 'slow@example.com'");
+      const reset = await browser(setup.auth).post("/request-password-reset", {
+        email: "slow@example.com",
+        redirectTo: "/reset-password",
+      });
+      expect(reset.status).toBe(200);
+      expect(sent).toHaveLength(1);
+      // The work is handed to `background`, which keeps it alive on a platform that stops after the response.
+      expect(held).toHaveLength(2);
+      release();
+      await Promise.all(held);
+      expect(sent).toHaveLength(2);
+    });
+
+    it("logs a mail failure instead of failing the request, without the message", async () => {
+      const errors: string[] = [];
+      const spy = vi.spyOn(console, "error").mockImplementation((line: string) => void errors.push(line));
+      const held: Promise<unknown>[] = [];
+      const setup = createTestAuth(database(), {
+        mailer: { send: () => Promise.reject(new Error("mail server down")) },
+        background: (work) => held.push(work),
+      });
+      try {
+        const response = await browser(setup.auth).post("/sign-up/email", {
+          email: "undelivered@example.com",
+          password: PASSWORD,
+        });
+        expect(response.status).toBe(200);
+        await Promise.all(held);
+        expect(errors).toEqual(["[core-platform] auth: couldn't send a verification email: mail server down"]);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("spends as long refusing a removed person as checking anyone's password", async () => {
+      const setup = createTestAuth(database());
+      await verifiedPerson(setup, "timed-active@example.com");
+      await verifiedPerson(setup, "timed-removed@example.com");
+      await database().query(
+        "update core_platform.users set removed_at = now() where email = 'timed-removed@example.com'",
+      );
+      const timed = async (email: string) => {
+        const started = performance.now();
+        const response = await browser(setup.auth).post("/sign-in/email", {
+          email,
+          password: "not the password at all",
+        });
+        expect(response.status).toBe(401);
+        return performance.now() - started;
+      };
+      await timed("timed-active@example.com");
+      const active = Math.min(await timed("timed-active@example.com"), await timed("timed-active@example.com"));
+      const removed = Math.min(await timed("timed-removed@example.com"), await timed("timed-removed@example.com"));
+      // Hashing a password dominates both; without it the removed answer came back in a fraction of the time.
+      expect(removed).toBeGreaterThan(active * 0.5);
     });
   });
 

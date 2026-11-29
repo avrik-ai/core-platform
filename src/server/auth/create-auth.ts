@@ -27,6 +27,7 @@ import { limitParts } from "./limits";
 import { linkParts } from "./links";
 import type { Mailer } from "./mailer";
 import { orgParts } from "./orgs";
+import { hashKeyedPassword } from "./password-hash";
 import { passwordParts } from "./passwords";
 import { publishedSecretProblem } from "./published-secrets";
 import { requirementParts } from "./requirement-parts";
@@ -65,6 +66,12 @@ export type CorePlatformAuthOptions = {
    * trusted, so behind a proxy, name the header it sets or the proxies to trust (docs/auth.md).
    */
   ipAddress?: { headers?: string[]; trustedProxies?: string[] };
+  /**
+   * Keeps work that finishes after the response alive, such as `waitUntil` on a serverless platform. Reset and
+   * verification emails are sent this way, so an answer takes the same time whether or not the address is
+   * registered. Not needed on a long-running server.
+   */
+  background?: (work: Promise<unknown>) => void;
   /**
    * Feature 012: extensions, from defineExtension. createConsole passes its own; pass them here only when using auth
    * without the console shell, such as in tests.
@@ -202,6 +209,8 @@ function buildParts(environment: AuthEnvironment): AuthParts {
       .from(users)
       .where(sql`lower(${users.email}) = ${ctx.body.email.trim().toLowerCase()}`);
     if (user && (user.removedAt || user.status !== "active")) {
+      // As much work as checking a password, so the answer takes as long as it does for anyone else.
+      if (typeof ctx.body.password === "string") await hashKeyedPassword(environment.db, ctx.body.password);
       throw new APIError("UNAUTHORIZED", { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
     }
   });
@@ -242,6 +251,16 @@ function buildParts(environment: AuthEnvironment): AuthParts {
   return parts;
 }
 
+/** A copy of a request's parsed body or query. One that can't be copied, such as a form's files, is passed as it is. */
+function copyOf<T>(value: T): T {
+  if (value === null || typeof value !== "object") return value;
+  try {
+    return structuredClone(value);
+  } catch {
+    return value;
+  }
+}
+
 /**
  * The extensions' sign-in providers (feature 012, research R4): their Better Auth plugins and callbacks, and hooks that
  * can only refuse. Their session hooks run inside core's requirement check (requirements.ts), so none can skip it.
@@ -254,9 +273,10 @@ function providerParts(environment: AuthEnvironment, parts: AuthParts) {
     // Checked by defineExtension: they can't change the limits of core's own paths.
     if (provider.rateLimits) parts.options.push({ rateLimit: { customRules: { ...provider.rateLimits } } });
     for (const hook of provider.before ?? []) {
-      // A provider's request hook may refuse by throwing, but can't change the request.
+      // A provider's request hook may refuse by throwing. What it returns is dropped, and it's given copies of the
+      // body and query, so it doesn't change the request core's own hooks and Better Auth then handle.
       parts.before.push(async (ctx) => {
-        await hook(ctx);
+        await hook({ ...ctx, body: copyOf(ctx.body), query: copyOf(ctx.query) } as typeof ctx);
       });
     }
     const userCreate = provider.userCreate;
@@ -424,6 +444,7 @@ export function createCorePlatformAuth(options: CorePlatformAuthOptions): CorePl
     signInMethods: signIn.methods,
     trustedOrigins: options.trustedOrigins ?? [],
     ipAddress: options.ipAddress,
+    background: options.background,
     limits: {
       idleMs: (options.session?.idleHours ?? 8) * HOUR * 1000,
       maxMs: (options.session?.maxHours ?? 24) * HOUR * 1000,

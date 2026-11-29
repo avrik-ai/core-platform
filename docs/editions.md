@@ -56,7 +56,7 @@ An extension can contribute:
 
 | Point | What it adds |
 | --- | --- |
-| Sign-in providers | Ways to sign in, with their own sign-in options. Their hooks can only refuse; core's own sign-in requirement check always runs first |
+| Sign-in providers | Ways to sign in, with their own sign-in options. Their hooks can only refuse; core's own sign-in requirement check always runs first. A provider sets rate limits only for its own paths, never for a path core-platform or Better Auth serves |
 | Directory provisioning | People and teams kept in step with another system, marked as managed by it |
 | Admin items | Pages in the platform's Admin groups (General Settings, Organization, Security) |
 | API routes | Routes under `/api/core-platform/v1`, described like the platform's own ([api.md](api.md)) |

@@ -37,6 +37,7 @@ export { consoleMailer, type Mailer, type MailMessage } from "./auth/mailer";
 export { type SwitchOrgResult, switchOrg } from "./auth/orgs";
 export { SignInRequirementError } from "./auth/requirements";
 export {
+  ipAddressFromEnvironment,
   SIGN_IN_METHODS,
   SignInConfigError,
   type SignInMethod,

@@ -139,7 +139,17 @@ describe("defineExtension", () => {
     expect(() =>
       defineExtension(base(provider({ "/acme/v2/*": false, "/acme/token": { window: 60, max: 10 } }))),
     ).not.toThrow();
-    for (const path of ["/sign-in/email", "/sign-up/*", "/reset-password", "/verify-email", "*", "acme"]) {
+    for (const path of [
+      "/sign-in/email",
+      "/sign-up/*",
+      "/reset-password",
+      "/verify-email",
+      "/core-platform/token",
+      "/callback/*",
+      "/get-session",
+      "*",
+      "acme",
+    ]) {
       expect(() => defineExtension(base(provider({ [path]: false }))), path).toThrow(
         `sign-in provider "acme-sso" can't set the rate limit of "${path}"`,
       );

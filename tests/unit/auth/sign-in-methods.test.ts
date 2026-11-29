@@ -5,7 +5,12 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { resolveSignIn, SignInConfigError, signInFromEnvironment } from "../../../src/server/auth/sign-in-methods.ts";
+import {
+  ipAddressFromEnvironment,
+  resolveSignIn,
+  SignInConfigError,
+  signInFromEnvironment,
+} from "../../../src/server/auth/sign-in-methods.ts";
 
 const google = { clientId: "g", clientSecret: "gs" };
 const github = { clientId: "h", clientSecret: "hs" };
@@ -95,5 +100,24 @@ describe("sign-in settings from the environment", () => {
     expect(() => signInFromEnvironment({ CORE_PLATFORM_GOOGLE_CLIENT_SECRET: "gs" })).toThrow(
       "Sign-in with google needs CORE_PLATFORM_GOOGLE_CLIENT_ID, or none of its settings.",
     );
+  });
+});
+
+describe("the client address settings", () => {
+  it("are left out when neither is set, so nothing changes for a console that doesn't use them", () => {
+    expect(ipAddressFromEnvironment({})).toEqual({});
+    expect(ipAddressFromEnvironment({ CORE_PLATFORM_IP_HEADERS: " , " })).toEqual({});
+  });
+
+  it("name the proxy's header, the proxies to trust, or both", () => {
+    expect(ipAddressFromEnvironment({ CORE_PLATFORM_IP_HEADERS: "X-Real-IP, cf-connecting-ip" })).toEqual({
+      ipAddress: { headers: ["x-real-ip", "cf-connecting-ip"] },
+    });
+    expect(
+      ipAddressFromEnvironment({
+        CORE_PLATFORM_IP_HEADERS: "x-real-ip",
+        CORE_PLATFORM_TRUSTED_PROXIES: "10.0.0.0/8,192.168.1.4",
+      }),
+    ).toEqual({ ipAddress: { headers: ["x-real-ip"], trustedProxies: ["10.0.0.0/8", "192.168.1.4"] } });
   });
 });

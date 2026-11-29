@@ -46,6 +46,8 @@ export type AuthEnvironment = {
   signInMethods: SignInMethod[];
   trustedOrigins: string[];
   ipAddress: { headers?: string[]; trustedProxies?: string[] } | undefined;
+  /** Keeps work that finishes after the response alive (create-auth.ts, `background`). */
+  background: ((work: Promise<unknown>) => void) | undefined;
   limits: { idleMs: number; maxMs: number };
   pages: { signIn: string; chooseOrg: string; noOrg: string; verifyEmail: string };
   /** Set once Better Auth is created, for hooks that call its API. */
