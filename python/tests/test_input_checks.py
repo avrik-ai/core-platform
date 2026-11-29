@@ -153,6 +153,48 @@ def test_module_gates(changes: dict[str, Any], action: str, refusal: str | None)
     assert allowed == (refusal is None)
 
 
+def extension(use: str, **changes: Any) -> dict[str, Any]:
+    """The policy update action as an extension's action that needs the licensed feature "sso"."""
+    return {"extensionActions": {"compliance:policy:update": {"feature": "sso", "use": use}}, **changes}
+
+
+SSO = {"readOnlyAt": None, "lockedAt": None}
+
+
+@pytest.mark.parametrize(
+    ("changes", "refusal"),
+    [
+        (extension("change", paidModules=["sso"], entitlements={}), "module-not-entitled"),
+        (extension("change", paidModules=["sso"], entitlements={"sso": None}, licensing={"sso": SSO}), None),
+        (
+            extension(
+                "change",
+                paidModules=["sso"],
+                entitlements={"sso": None},
+                licensing={"sso": {**SSO, "readOnlyAt": stamp(NOW - timedelta(days=1))}},
+            ),
+            "module-read-only",
+        ),
+        (
+            extension(
+                "change",
+                paidModules=["sso"],
+                entitlements={"sso": None},
+                licensing={"sso": {**SSO, "lockedAt": stamp(NOW - timedelta(days=1))}},
+            ),
+            "module-not-entitled",
+        ),
+        # Reading and removing what the feature set up never needs the license.
+        (extension("read", paidModules=["sso"], entitlements={}), None),
+        (extension("remove", paidModules=["sso"], entitlements={}), None),
+    ],
+)
+def test_an_extensions_action_needs_its_licensed_feature(changes: dict[str, Any], refusal: str | None) -> None:
+    allowed, got, _ = check(changes, "compliance:policy:update", POLICY_RESOURCE)
+    assert got == refusal
+    assert allowed == (refusal is None)
+
+
 def test_location_gates() -> None:
     other_app = "0199d6a2-7a43-7c11-8f6e-4a9c2d1b5e99"
     assert check({}, "compliance:policy:read", Resource("compliance::Policy", "p", other_app))[1] == "app-not-in-org"

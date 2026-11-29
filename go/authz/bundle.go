@@ -41,6 +41,9 @@ type Bundle struct {
 	// ResourceTypes is each module resource type's scope, "app" or "org-or-app", by Cedar type. Absent from older
 	// consoles, which then don't have these checks made.
 	ResourceTypes map[string]string `json:"resourceTypes,omitempty"`
+	// ExtensionActions are an extension's actions that need a licensed feature, by action id. Use is "read", "remove"
+	// or "change"; only "change" needs the license. Absent when no extension declares one.
+	ExtensionActions map[string]BundleExtensionAction `json:"extensionActions,omitempty"`
 	// RequiredAttributes is the attributes every check on a resource type must pass, by Cedar type. A check that
 	// leaves one out is denied: a Deny rule that tests it wouldn't apply otherwise. Absent when no module declares one.
 	RequiredAttributes map[string][]string `json:"requiredAttributes,omitempty"`
@@ -114,6 +117,12 @@ type BundleAction struct {
 	Level string `json:"level,omitempty"`
 	// AppliesTo is an action's resource types, as Cedar types. Groups have none, and older consoles send none.
 	AppliesTo []string `json:"appliesTo,omitempty"`
+}
+
+// BundleExtensionAction is the licensed feature an extension's action belongs to, and what the action does with it.
+type BundleExtensionAction struct {
+	Feature string `json:"feature"`
+	Use     string `json:"use"`
 }
 
 // BundleLicensing is a paid module's licensing terms (specs/009-licensing-paid-modules/contracts/authz-bundle.md).

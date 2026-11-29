@@ -66,10 +66,15 @@ def module_problem(s: Snapshot, i: LoadInput) -> str:
     limit; and an App over a lowered App limit is refused. Enablement (feature 005): a module's action on a resource
     in an App where the module isn't on is not found. Platform actions aren't gated.
     """
+    now = i.now or datetime.now(UTC)
+    # An extension's action is gated by its licensed feature, as the console gates it: without the license, what the
+    # feature set up stays readable and removable, and only changing it is refused.
+    extension = s.extension_actions.get(i.action)
+    if extension is not None:
+        return _feature_problem(s, extension[0], extension[1], now)
     module, found, _ = i.action.partition(":")
     if not found or module in ("platform", ""):
         return ""
-    now = i.now or datetime.now(UTC)
     if s.paid_modules is not None and module in s.paid_modules:
         if module not in s.entitlements:
             return "module-not-entitled"
@@ -93,6 +98,21 @@ def module_problem(s: Snapshot, i: LoadInput) -> str:
     if module in s.app_modules.get(app, frozenset()):
         return ""
     return "module-off"
+
+
+def _feature_problem(s: Snapshot, feature: str, use: str, now: datetime) -> str:
+    """The license refusal for an extension's action, or "". Reading and removing always work."""
+    if use != "change" or s.paid_modules is None:
+        return ""
+    if feature not in s.entitlements:
+        return "module-not-entitled"
+    terms = s.licensing.get(feature)
+    if terms is not None:
+        if terms.locked_at is not None and now >= terms.locked_at:
+            return "module-not-entitled"
+        if terms.read_only_at is not None and now >= terms.read_only_at:
+            return "module-read-only"
+    return ""
 
 
 def holdings(s: Snapshot, p: Principal, app: str) -> tuple[list[Holding], list[str]]:

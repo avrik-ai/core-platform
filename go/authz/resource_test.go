@@ -1,6 +1,9 @@
 package authz
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // The org is in no App and an App is in itself, whatever the caller passed, as the console places them. A caller's
 // AppID kept on the org would let roles assigned in that App decide an org-level action.
@@ -35,5 +38,34 @@ func TestInputProblemNeedsATypesRequiredAttributes(t *testing.T) {
 	}
 	if got := s.inputProblem("demo:task:read", Resource{Type: "demo::Task", ID: "t1", AppID: "app-1"}); got != "" {
 		t.Fatalf("a type that requires none: %q", got)
+	}
+}
+
+// An extension's action needs its licensed feature only to change what the feature set up, as in the console.
+func TestAnExtensionsActionNeedsItsLicensedFeature(t *testing.T) {
+	now := time.Now()
+	action := func(use string) *Bundle {
+		return &Bundle{Org: "org-1", ExtensionActions: map[string]BundleExtensionAction{"sso:connection:update": {Feature: "sso", Use: use}}}
+	}
+	in := loadInput{Action: "sso:connection:update", Now: now}
+	cases := []struct {
+		name string
+		s    *snapshot
+		want string
+	}{
+		{"no license", &snapshot{bundle: action("change"), paidModules: map[string]bool{"sso": true}}, "module-not-entitled"},
+		{"licensed", &snapshot{bundle: action("change"), paidModules: map[string]bool{"sso": true}, entitlements: map[string]time.Time{"sso": {}}}, ""},
+		{"read-only", &snapshot{bundle: action("change"), paidModules: map[string]bool{"sso": true}, entitlements: map[string]time.Time{"sso": {}},
+			licensing: map[string]licensingTerms{"sso": {readOnlyAt: now.Add(-time.Hour)}}}, "module-read-only"},
+		{"locked", &snapshot{bundle: action("change"), paidModules: map[string]bool{"sso": true}, entitlements: map[string]time.Time{"sso": {}},
+			licensing: map[string]licensingTerms{"sso": {lockedAt: now.Add(-time.Hour)}}}, "module-not-entitled"},
+		{"reading", &snapshot{bundle: action("read"), paidModules: map[string]bool{"sso": true}}, ""},
+		{"removing", &snapshot{bundle: action("remove"), paidModules: map[string]bool{"sso": true}}, ""},
+		{"a bundle with no entitlement gate", &snapshot{bundle: action("change")}, ""},
+	}
+	for _, c := range cases {
+		if got := c.s.moduleProblem(in); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }
