@@ -726,6 +726,8 @@ subscription to show. Running it again changes nothing.
 | `ALLOW_ORG_CREATION=1` | Lets signed-in people create orgs, in a multi-org installation |
 | `CORE_PLATFORM_SELF_SIGN_UP=true` | Lets people sign up on their own |
 | `CORE_PLATFORM_TRUSTED_ORIGINS` | Extra trusted origins, separated by commas |
+| `CORE_PLATFORM_IP_HEADERS` | The header the proxy in front sets with the client's address, such as `x-real-ip`, for per-source sign-in limits. Set this or the next one in production ([auth.md](auth.md), section 2) |
+| `CORE_PLATFORM_TRUSTED_PROXIES` | The proxies whose `X-Forwarded-For` entries to trust, as addresses or CIDR ranges separated by commas |
 | `CORE_PLATFORM_MAIL_FILE` | Also appends each email as one JSON line to this file |
 | `CORE_PLATFORM_ALLOW_CONSOLE_MAILER=1` | Lets a production build log emails with `consoleMailer()`, for tests and local demos |
 | `CORE_PLATFORM_ALLOW_SIMULATED_CLOUD=1` | Lets a production build connect cloud accounts with the simulated provider, which never calls AWS |

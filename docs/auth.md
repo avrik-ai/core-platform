@@ -101,6 +101,7 @@ the person can't enter either. For a credential, it's the credential's own org.
 | `session` | `{ idleHours: 8, maxHours: 24 }` | A session ends after this long idle, and this long after sign-in however active |
 | `trustedOrigins` | the base URL | Other origins allowed to call the browser endpoints and to make changes with a session cookie |
 | `ipAddress` | trust `X-Forwarded-For` | Behind a proxy, name its header (`headers`) or the proxies to trust (`trustedProxies`), so per-source limits can't be bypassed with a forged header |
+| `background` | none | Keeps work that finishes after the response alive, such as `waitUntil` on a serverless platform. Reset and verification emails are sent that way |
 | `pages` | `/sign-in`, `/choose-org`, `/no-org`, `/verify-email` | Where `requireSession` sends people |
 | `extensions` | none | Extensions from `defineExtension`. `createConsole` passes its own; set this only when you use auth without the console shell |
 
@@ -178,7 +179,15 @@ can't sign up through Microsoft.
   instances, plus 5 password resets and 10 email verifications a minute. Per account, 10 failed sign-ins in 10 minutes
   lock that account for 15 minutes, from every source. Each attempt is counted before its password is checked, so
   attempts sent in parallel can't get past it. A production console without `ipAddress` warns once at startup,
-  because per-source limits then trust `X-Forwarded-For`.
+  because per-source limits then trust `X-Forwarded-For`. The reference console and its image take the option from
+  `CORE_PLATFORM_IP_HEADERS` or `CORE_PLATFORM_TRUSTED_PROXIES` (`ipAddressFromEnvironment`).
+- **Timing**: an answer takes as long for a registered address as for one that isn't. A removed or suspended
+  person's sign-in does the work of a password check before it's refused, and reset and verification emails are sent
+  after the response, so the mail server's speed doesn't show. On a platform that stops work once the response is
+  sent, pass `background` (such as `waitUntil`) so those emails still go out. A mail failure is logged, not returned.
+- **Extensions**: an extension's sign-in provider sets rate limits only for its own paths, and its request hooks get
+  copies of the request. That guards against mistakes; an extension is code that runs in the console, so install
+  only ones you trust.
 - **Audit**: every account event is recorded with kind `authentication`, and configuration and credential changes
   with kind `admin_change` ([audit.md](audit.md)). A failed sign-in for an unknown email stores an HMAC of it, never
   the email.

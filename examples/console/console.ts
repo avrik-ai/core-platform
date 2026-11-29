@@ -8,6 +8,7 @@ import { corePlatformPoolOptions, watchPool } from "@avrik-ai/core-platform/db";
 import {
   consoleMailer,
   createConsole,
+  ipAddressFromEnvironment,
   signInFromEnvironment,
   simulatedAwsProvider,
 } from "@avrik-ai/core-platform/server";
@@ -42,6 +43,8 @@ export const cp = createConsole({
     // CORE_PLATFORM_SIGN_IN_METHODS and each provider's CORE_PLATFORM_<PROVIDER>_* settings (docs/auth.md).
     ...signInFromEnvironment(),
     trustedOrigins: process.env.CORE_PLATFORM_TRUSTED_ORIGINS?.split(",").filter(Boolean) ?? [],
+    // CORE_PLATFORM_IP_HEADERS or CORE_PLATFORM_TRUSTED_PROXIES: where the proxy in front puts the client's address.
+    ...ipAddressFromEnvironment(),
   },
   directory: { orgs: { allowCreation: process.env.ALLOW_ORG_CREATION === "1" } },
   cloud: { providers: simulatedCloud ? [simulatedAwsProvider()] : [] },

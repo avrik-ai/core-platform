@@ -5,7 +5,7 @@
 import "server-only";
 
 import { corePlatformPoolOptions, watchPool } from "@avrik-ai/core-platform/db";
-import { consoleMailer, createConsole } from "@avrik-ai/core-platform/server";
+import { consoleMailer, createConsole, ipAddressFromEnvironment } from "@avrik-ai/core-platform/server";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
@@ -23,6 +23,7 @@ export const cp = createConsole({
     secret: setting("CORE_PLATFORM_AUTH_SECRET"),
     mailer: consoleMailer({ file: process.env.CORE_PLATFORM_MAIL_FILE }),
     trustedOrigins: process.env.CORE_PLATFORM_TRUSTED_ORIGINS?.split(",").filter(Boolean) ?? [],
+    ...ipAddressFromEnvironment(),
   },
   reservedPaths: ["brand"],
 });

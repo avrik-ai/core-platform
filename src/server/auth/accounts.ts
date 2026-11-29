@@ -29,6 +29,18 @@ export function verificationClaims(token: string): {
   }
 }
 
+/**
+ * Sends an email without making the response wait for it. A reset or sign-up request answers the same way whether or
+ * not the address is registered, and waiting for the mail server only when it is would show the difference in how
+ * long the answer takes. A failure is logged, without the message: it holds a link.
+ */
+function sendLater(environment: AuthEnvironment, what: string, sending: Promise<void>) {
+  const work = sending.catch((error: unknown) => {
+    console.error(`[core-platform] auth: couldn't send ${what}: ${error instanceof Error ? error.message : "failed"}`);
+  });
+  environment.background?.(work);
+}
+
 export function accountParts(environment: AuthEnvironment, parts: AuthParts) {
   const { mailer, brand } = environment;
 
@@ -58,7 +70,11 @@ export function accountParts(environment: AuthEnvironment, parts: AuthParts) {
       },
       sendResetPassword: async ({ user, url, token }: LinkData) => {
         await trackLink(environment, "reset-password", user.id, token);
-        await mailer.send(resetPasswordEmail(brand, { to: user.email, url }));
+        sendLater(
+          environment,
+          "a password reset email",
+          mailer.send(resetPasswordEmail(brand, { to: user.email, url })),
+        );
       },
     },
     emailVerification: {
@@ -69,7 +85,7 @@ export function accountParts(environment: AuthEnvironment, parts: AuthParts) {
       expiresIn: 60 * 60,
       sendVerificationEmail: async ({ user, url, token }: LinkData) => {
         await trackLink(environment, "verify-email", user.id, token);
-        await mailer.send(verificationEmail(brand, { to: user.email, url }));
+        sendLater(environment, "a verification email", mailer.send(verificationEmail(brand, { to: user.email, url })));
       },
     },
     user: {

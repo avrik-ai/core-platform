@@ -13,8 +13,30 @@ import type { Extension, ExtensionDeclaration } from "./types";
 export const EXTENSION_ID = /^[a-z][a-z0-9-]{1,30}$/;
 const PLATFORM_ACTION = /^platform:[a-z0-9-]+:[a-z0-9-]+$/;
 const PROVIDER_ID = /^[a-z0-9-]{1,63}$/;
-/** Paths whose limits core-platform and Better Auth set, which a provider's rate limits can't change. */
+/**
+ * Paths core-platform and Better Auth serve, whose limits a provider's rate limits can't change or switch off: the
+ * password and email routes, the provider callbacks, sessions, accounts and backend tokens.
+ */
 const LIMITED_BY_CORE = [
+  "/core-platform",
+  "/callback",
+  "/oauth2",
+  "/get-session",
+  "/list-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+  "/sign-out",
+  "/update-user",
+  "/delete-user",
+  "/link-social",
+  "/unlink-account",
+  "/list-accounts",
+  "/account-info",
+  "/refresh-token",
+  "/get-access-token",
+  "/token",
+  "/jwks",
   "/sign-in",
   "/sign-up",
   "/change-password",

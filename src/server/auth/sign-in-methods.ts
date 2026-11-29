@@ -132,3 +132,30 @@ export function signInFromEnvironment(env: Environment = process.env): {
 function camel(setting: string): string {
   return setting.toLowerCase().replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 }
+
+/**
+ * How to find a client's address, from the environment, for a console's `ipAddress` auth option:
+ *
+ * - `CORE_PLATFORM_IP_HEADERS`: the header or headers the proxy in front sets, separated by commas, such as
+ *   `cf-connecting-ip` or `x-real-ip`.
+ * - `CORE_PLATFORM_TRUSTED_PROXIES`: the proxies whose `X-Forwarded-For` entries to trust, as addresses or CIDR
+ *   ranges separated by commas.
+ *
+ * Without either, the option is left out and per-source limits trust `X-Forwarded-For` as it arrives, which a client
+ * can set itself unless a proxy replaces it (docs/auth.md).
+ */
+export function ipAddressFromEnvironment(env: Environment = process.env): {
+  ipAddress?: { headers?: string[]; trustedProxies?: string[] };
+} {
+  const list = (value: string | undefined) =>
+    (value ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  const headers = list(env.CORE_PLATFORM_IP_HEADERS).map((header) => header.toLowerCase());
+  const trustedProxies = list(env.CORE_PLATFORM_TRUSTED_PROXIES);
+  if (headers.length === 0 && trustedProxies.length === 0) return {};
+  return {
+    ipAddress: { ...(headers.length ? { headers } : {}), ...(trustedProxies.length ? { trustedProxies } : {}) },
+  };
+}
