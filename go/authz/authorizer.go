@@ -29,7 +29,10 @@ type Options struct {
 	// Refresh is how often bundles are revalidated: default 30s, at most 60s.
 	Refresh time.Duration
 	// MaxStale is how long after its last successful refresh a bundle is still used when refreshes fail: default and
-	// maximum 60s. After that, checks deny (FR-034, constitution Principle III).
+	// maximum 60s. After that, checks deny. That holds over HTTP, where a refresh is a request to the console. With a
+	// Source that reads the database, a refresh succeeds while the last manifest it read hasn't expired, so the bound
+	// there is the manifest's lifetime (five minutes by default, trust.publishExpirySeconds on the console), and a
+	// process that has just started accepts a manifest up to that old.
 	MaxStale time.Duration
 	// SpoolDir is where decision records are spooled; default os.TempDir(). Use a folder only this backend's user can
 	// write, on persistent storage. It may be shared by several processes: each writes its own locked file. The 10 ms latency target assumes local SSD;

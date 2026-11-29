@@ -216,7 +216,12 @@ class Authorizer:
         source: DatabaseSource | None = None,
     ) -> None:
         """``source`` reads the console's database, so the backend needs no path to the console (docs/python.md,
-        "Backends and the database"). ``base_url`` and ``credential`` are for the HTTP path that predates it."""
+        "Backends and the database"). ``base_url`` and ``credential`` are for the HTTP path that predates it.
+
+        ``max_stale`` bounds how old a bundle may be when refreshes fail over HTTP. With a ``source``, a refresh
+        succeeds while the last manifest it read hasn't expired, so the bound there is the manifest's lifetime (five
+        minutes by default, ``trust.publishExpirySeconds`` on the console), and a process that has just started
+        accepts a manifest up to that old."""
         if source is None and not credential.startswith("acb_"):
             raise ValueError(
                 "a source (DatabaseSource), or a backend credential (acb_…) for the HTTP path, is required"

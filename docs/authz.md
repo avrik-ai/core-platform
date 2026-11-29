@@ -484,7 +484,10 @@ if err != nil || !decision.Allowed {
 - **Freshness**: each org's bundle is read on first use and checked again every 30 seconds (`Refresh`, at most 60)
   against the manifest's version. Refreshes run in the background, so checks never wait on the database while they
   have a bundle under 60 seconds old. If the database can't be read, the last bundle is used while the last manifest
-  lasts, then checks deny.
+  lasts, then checks deny. So in this mode `MaxStale` isn't the bound on how old a bundle can be: the manifest's
+  lifetime is, five minutes unless the console sets `trust.publishExpirySeconds`, and a process that has just started
+  accepts a manifest up to that old. Lower that setting if a removed grant must stop working sooner while the
+  database is unreachable or a copy of it is replayed.
 - **Audit**: every decision is written to a local spool file and fsynced before `Authorize` returns. Concurrent checks
   share one fsync, and a background sender adds them to the inbox every 2 seconds without holding up new ones. A record that
   can't be written, one the console would refuse (such as a resource id over 200 characters), or a full spool
