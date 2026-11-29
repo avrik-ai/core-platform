@@ -102,23 +102,23 @@ describe("the audit inbox", () => {
     const forged = await send(2, { signWith: ed25519Private(randomBytes(32)) });
     expect(await collect()).toMatchObject({ collected: 0, refused: 1 });
     expect(await recorded(forged.map((record) => record.id))).toEqual([]);
-    expect(await alerts("inbox-bad-signature")).not.toEqual([]);
+    await expect.poll(() => alerts("inbox-bad-signature")).not.toEqual([]);
 
     const replayed = await send(1, { previous: FIRST_PREVIOUS });
     await collect();
     expect(await recorded(replayed.map((record) => record.id))).toEqual([]);
-    expect(await alerts("inbox-replayed")).not.toEqual([]);
+    await expect.poll(() => alerts("inbox-replayed")).not.toEqual([]);
 
     const unlinked = await send(2, { previous: "f".repeat(64) });
     await collect();
     expect(await recorded(unlinked.map((record) => record.id))).toEqual([]);
-    expect(await alerts("inbox-broken-chain")).not.toEqual([]);
+    await expect.poll(() => alerts("inbox-broken-chain")).not.toEqual([]);
 
     await revokeBackend(db, { name: added.name, by: "test" });
     const late = await send(2);
     await collect();
     expect(await recorded(late.map((record) => record.id))).toEqual([]);
-    expect(await alerts("inbox-revoked-backend")).not.toEqual([]);
+    await expect.poll(() => alerts("inbox-revoked-backend")).not.toEqual([]);
   });
 
   it("waits a minute for a missing batch, then takes the next one and says so", async () => {
@@ -129,7 +129,7 @@ describe("the audit inbox", () => {
     expect(await collect()).toMatchObject({ waiting: 1 });
     expect(await collect(new Date(Date.now() + GAP_WAIT_MS + 1_000))).toMatchObject({ collected: 1 });
     expect(await recorded(skipped.map((record) => record.id))).toHaveLength(1);
-    expect(await alerts("inbox-gap")).not.toEqual([]);
+    await expect.poll(() => alerts("inbox-gap")).not.toEqual([]);
   });
 
   it("refuses a signed batch whose records break the rules, and keeps the chain", async () => {

@@ -306,12 +306,18 @@ doesn't start when it can't write the folder.
 
 ## 6. The audit log's chain
 
+Every record the platform writes carries its **mark**: an HMAC under the key over the record's fields, made as it's
+written. Someone with database access alone can add a record, but not one with a mark the platform made.
+
 Every 15 seconds, one console instance closes a **segment** of the audit log for each org, and one for the
-installation's own records, over the records written since the last that are at least a minute old. A segment holds
+installation's own records, over the records written since the last that are at least a minute old. Only records
+the platform wrote go in: one without a valid mark is left out, and a tamper alert names it. A segment holds
 each record's id, time and checksum (an HMAC under the key over every field), and a chain value over the segment
 before it. So:
 
-- a record edited or forged after its segment closed doesn't match its checksum;
+- a record added with SQL is never taken for the platform's own, at any time: it isn't chained, it doesn't clear a
+  tamper notice, and a retention record made that way excuses no removal;
+- a record edited after its segment closed doesn't match its checksum;
 - a record removed is missing from its segment, unless retention removed it, which shows from its own record of how
   far it reached;
 - a segment changed or removed breaks the chain, and each instance remembers the latest segment it has seen, in the
@@ -325,12 +331,22 @@ core-platform audit verify
 closes what's ready, then checks every segment and record and reports the first problems, or "the audit log is
 intact". Records from before an installation was protected are chained by `trust upgrade` and marked as such.
 
+The console checks too, without being asked: every hour it verifies the segments closed in the last two and the
+records since then that no segment holds. A problem is logged as `core-platform.tamper` and raises a tamper alert.
+`audit verify` remains the full check, of every segment back to the first.
+
+Records from versions that didn't mark them carry no mark, and are chained as they are. The installation records
+once, in the audit log, when it began marking (`platform:audit:marking-started`); an unmarked record dated more than
+15 minutes after that isn't the platform's. The 15 minutes cover instances still running the earlier version during
+an upgrade, so finish a rolling upgrade within them.
+
 A record that arrives after its time's segment closed, such as a backend's after an outage, goes in a later segment
 within five minutes. Retention's own records are chained too, and only a chained one, reaching no later than a year
 before its own time, accounts for records it removed. A scope whose segments were all removed is still checked
 against what the instance saw, and its chain isn't started again.
 
-The limit: records written in the last minute aren't in a segment yet, so removing one then goes unseen. Keep every
+The limit: records written in the last minute aren't in a segment yet, so removing one then goes unseen, by
+someone who can also turn the audit log's append-only trigger off. Keep every
 installation key version that segments were made with in the keyring: without it, those segments can't be checked.
 
 ## 7. Deploying

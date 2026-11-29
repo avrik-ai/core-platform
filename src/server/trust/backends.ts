@@ -11,6 +11,7 @@ import { newId } from "../../db/ids";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
 import { backendIdentities } from "../../db/schema/trust";
+import { markAudit } from "../audit/authentic";
 import type { KeyServiceResolver } from "./key-services";
 import { publishingKeys, rootPublicValue } from "./keys";
 import type { KeyCache } from "./seal";
@@ -112,16 +113,18 @@ export async function addBackend(
       .insert(backendIdentities)
       .values({ id, name, publicKey })
       .returning({ id: backendIdentities.id });
-    await tx.insert(auditLog).values({
-      kind: "admin_change",
-      actorType: "system",
-      actorLabel: input.by.slice(0, 320),
-      action: BACKEND_ADDED,
-      resourceType: "backend",
-      resourceId: row?.id ?? null,
-      source: "cli",
-      details: { name },
-    });
+    await tx.insert(auditLog).values(
+      await markAudit(tx, {
+        kind: "admin_change",
+        actorType: "system",
+        actorLabel: input.by.slice(0, 320),
+        action: BACKEND_ADDED,
+        resourceType: "backend",
+        resourceId: row?.id ?? null,
+        source: "cli",
+        details: { name },
+      }),
+    );
   });
   return { id, name, environment };
 }
@@ -202,16 +205,18 @@ export async function revokeBackend(db: CorePlatformDatabase, input: { name: str
       )
       .returning({ id: backendIdentities.id, name: backendIdentities.name });
     if (!row) throw new BackendIdentityError(`No active backend is named "${input.name}".`);
-    await tx.insert(auditLog).values({
-      kind: "admin_change",
-      actorType: "system",
-      actorLabel: input.by.slice(0, 320),
-      action: BACKEND_REVOKED,
-      resourceType: "backend",
-      resourceId: row.id,
-      source: "cli",
-      details: { name: row.name },
-    });
+    await tx.insert(auditLog).values(
+      await markAudit(tx, {
+        kind: "admin_change",
+        actorType: "system",
+        actorLabel: input.by.slice(0, 320),
+        action: BACKEND_REVOKED,
+        resourceType: "backend",
+        resourceId: row.id,
+        source: "cli",
+        details: { name: row.name },
+      }),
+    );
     return row.id;
   });
 }

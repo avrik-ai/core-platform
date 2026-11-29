@@ -15,6 +15,7 @@ import { policies } from "../../db/schema/access";
 import { auditLog } from "../../db/schema/audit";
 import { authzVersions } from "../../db/schema/authz";
 import { trustKeys } from "../../db/schema/trust";
+import { markAudit } from "../audit/authentic";
 import { bindingOf, decryptPolicy, encryptPolicy, isEncrypted } from "./cipher";
 import { computeDigest, plainDatabase, trustedDatabase } from "./database";
 import { checkValue, rootPublicValue } from "./keys";
@@ -168,15 +169,17 @@ export async function rotateTrust(
   }
   log(`encrypted ${reencrypted} polic${reencrypted === 1 ? "y" : "ies"} with key version ${current.version}`);
 
-  await db.insert(auditLog).values({
-    kind: "admin_change",
-    orgId: null,
-    actorType: "system",
-    actorLabel: (options.by ?? "core-platform").slice(0, 320),
-    action: "platform:trust:key-rotated",
-    source: "cli",
-    details: { version: current.version, resealed, reencrypted, skipped },
-  });
+  await db.insert(auditLog).values(
+    await markAudit(db, {
+      kind: "admin_change",
+      orgId: null,
+      actorType: "system",
+      actorLabel: (options.by ?? "core-platform").slice(0, 320),
+      action: "platform:trust:key-rotated",
+      source: "cli",
+      details: { version: current.version, resealed, reencrypted, skipped },
+    }),
+  );
   return { version: current.version, resealed, reencrypted, skipped };
 }
 

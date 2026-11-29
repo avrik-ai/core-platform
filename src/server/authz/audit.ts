@@ -7,6 +7,7 @@ import "server-only";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
+import { markAudit } from "../audit/authentic";
 
 export const BATCH_LIMIT = 200;
 
@@ -98,7 +99,7 @@ export async function recordDecisions(
       auditFaults.failNext--;
       throw new Error("Injected audit failure");
     }
-    const insert = db.insert(auditLog).values(records.map(row));
+    const insert = db.insert(auditLog).values(await markAudit(db, records.map(row)));
     await (options.ignoreDuplicates ? insert.onConflictDoNothing({ target: auditLog.id }) : insert);
   } catch (error) {
     if (error instanceof AuditWriteError) throw error;
@@ -121,21 +122,23 @@ export type AdminChange = {
 
 /** An authorization admin change (FR-033), in the caller's transaction when there is one. */
 export async function recordAdminChange(db: CorePlatformDatabase, change: AdminChange) {
-  await db.insert(auditLog).values({
-    kind: "admin_change",
-    orgId: change.orgId,
-    appId: change.appId ?? null,
-    actorType: change.actor.type,
-    actorId: change.actor.type === "system" ? null : change.actor.id,
-    actorLabel: change.actor.label?.slice(0, 320) ?? null,
-    action: change.action,
-    resourceType: change.resourceType ?? null,
-    resourceId: change.resourceId ?? null,
-    source: change.source,
-    details: {
-      ...(change.details ?? {}),
-      ...(change.before !== undefined ? { before: change.before } : {}),
-      ...(change.after !== undefined ? { after: change.after } : {}),
-    },
-  });
+  await db.insert(auditLog).values(
+    await markAudit(db, {
+      kind: "admin_change",
+      orgId: change.orgId,
+      appId: change.appId ?? null,
+      actorType: change.actor.type,
+      actorId: change.actor.type === "system" ? null : change.actor.id,
+      actorLabel: change.actor.label?.slice(0, 320) ?? null,
+      action: change.action,
+      resourceType: change.resourceType ?? null,
+      resourceId: change.resourceId ?? null,
+      source: change.source,
+      details: {
+        ...(change.details ?? {}),
+        ...(change.before !== undefined ? { before: change.before } : {}),
+        ...(change.after !== undefined ? { after: change.after } : {}),
+      },
+    }),
+  );
 }

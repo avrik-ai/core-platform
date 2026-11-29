@@ -218,6 +218,13 @@
       "when": 1795926474241,
       "tag": "0030_audit-retention-owner",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795927606035,
+      "tag": "0031_audit-record-mac",
+      "breakpoints": true
     }
   ]
 }

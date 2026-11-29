@@ -8,6 +8,7 @@ import "server-only";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
 import { type AuditActor, AuditWriteError, auditFaults } from "../authz/audit";
+import { markAudit } from "./authentic";
 
 export const SYSTEM_ACTOR: AuditActor = { type: "system", label: "core-platform" };
 
@@ -42,22 +43,25 @@ export async function recordModuleEvents(
       throw new Error("Injected audit failure");
     }
     const insert = db.insert(auditLog).values(
-      events.map((event) => ({
-        id: event.id,
-        ...(event.at ? { at: event.at } : {}),
-        kind: "module_event" as const,
-        module: event.module,
-        orgId: event.orgId,
-        appId: event.appId,
-        actorType: event.actor.type,
-        actorId: event.actor.type === "system" ? null : event.actor.id,
-        actorLabel: event.actor.label?.slice(0, 320) ?? null,
-        action: event.action,
-        resourceType: event.resourceType,
-        resourceId: event.resourceId,
-        source: event.source,
-        details: event.details,
-      })),
+      await markAudit(
+        db,
+        events.map((event) => ({
+          id: event.id,
+          ...(event.at ? { at: event.at } : {}),
+          kind: "module_event" as const,
+          module: event.module,
+          orgId: event.orgId,
+          appId: event.appId,
+          actorType: event.actor.type,
+          actorId: event.actor.type === "system" ? null : event.actor.id,
+          actorLabel: event.actor.label?.slice(0, 320) ?? null,
+          action: event.action,
+          resourceType: event.resourceType,
+          resourceId: event.resourceId,
+          source: event.source,
+          details: event.details,
+        })),
+      ),
     );
     await (options.ignoreDuplicates ? insert.onConflictDoNothing({ target: auditLog.id }) : insert);
   } catch (error) {
@@ -84,19 +88,21 @@ export async function recordAuditEvent(
       auditFaults.failNext--;
       throw new Error("Injected audit failure");
     }
-    await db.insert(auditLog).values({
-      kind: "admin_change",
-      orgId: event.orgId,
-      appId: event.orgId ? (event.appId ?? null) : null,
-      actorType: event.actor.type,
-      actorId: event.actor.type === "system" ? null : event.actor.id,
-      actorLabel: event.actor.label?.slice(0, 320) ?? null,
-      action: event.action,
-      resourceType: event.resourceType ?? null,
-      resourceId: event.resourceId ?? null,
-      source: event.source,
-      details: event.details,
-    });
+    await db.insert(auditLog).values(
+      await markAudit(db, {
+        kind: "admin_change",
+        orgId: event.orgId,
+        appId: event.orgId ? (event.appId ?? null) : null,
+        actorType: event.actor.type,
+        actorId: event.actor.type === "system" ? null : event.actor.id,
+        actorLabel: event.actor.label?.slice(0, 320) ?? null,
+        action: event.action,
+        resourceType: event.resourceType ?? null,
+        resourceId: event.resourceId ?? null,
+        source: event.source,
+        details: event.details,
+      }),
+    );
   } catch (error) {
     throw new AuditWriteError(error);
   }

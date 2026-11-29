@@ -1,0 +1,1 @@
+ALTER TABLE "core_platform"."audit_log" ADD COLUMN "mac" text;

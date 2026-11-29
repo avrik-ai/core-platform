@@ -10,6 +10,7 @@ import { newId } from "../../db/ids";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
 import { backendCredentials } from "../../db/schema/authz";
+import { markAudit } from "../audit/authentic";
 import { CorePlatformAdminError } from "../auth/admin";
 import { generateKey, hashesMatch, hashKey } from "../auth/credentials";
 import { loadVerifiedState } from "../trust/state";
@@ -46,17 +47,19 @@ export async function verifyBackendCredential(
 }
 
 async function audit(db: CorePlatformDatabase, action: string, credential: { id: string; name: string }) {
-  await db.insert(auditLog).values({
-    kind: "admin_change",
-    orgId: null,
-    actorType: "system",
-    actorLabel: "core-platform CLI",
-    action,
-    resourceType: "platform::BackendCredential",
-    resourceId: credential.id,
-    source: "cli",
-    details: { name: credential.name },
-  });
+  await db.insert(auditLog).values(
+    await markAudit(db, {
+      kind: "admin_change",
+      orgId: null,
+      actorType: "system",
+      actorLabel: "core-platform CLI",
+      action,
+      resourceType: "platform::BackendCredential",
+      resourceId: credential.id,
+      source: "cli",
+      details: { name: credential.name },
+    }),
+  );
 }
 
 /** Creates a credential. The key is returned once and never stored. */

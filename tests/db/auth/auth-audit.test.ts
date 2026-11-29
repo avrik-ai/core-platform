@@ -23,7 +23,11 @@ describe("audit records for account events", () => {
       [since],
     );
   const count = async () =>
-    Number((await database().query<{ n: string }>("select count(*) as n from core_platform.audit_log"))[0]?.n);
+    Number(
+      (
+        await database().query<{ n: string }>("select count(*) as n from core_platform.audit_log where source = 'auth'")
+      )[0]?.n,
+    );
 
   it("records sign-up, verification, sign-in, failed sign-in, sign-out, reset, email change and session revocation", async () => {
     const setup = createTestAuth(database());

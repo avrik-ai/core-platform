@@ -6,9 +6,11 @@
  */
 import "server-only";
 
-import { type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, type SQL, sql } from "drizzle-orm";
 
+import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
+import { auditKeysOf, markAudit, markedSince, platformWrote } from "../audit/authentic";
 import { describeError } from "../shared/log-error";
 
 export type TamperFailure = {
@@ -57,21 +59,21 @@ export function recordTamper(db: unknown, failure: TamperFailure, now = Date.now
     stateKey: failure.stateKey,
     ...(failure.recordId ? { recordId: failure.recordId } : {}),
   };
-  void Promise.resolve(
-    (db as Inserter).insert(auditLog).values({
-      kind: "admin_change",
-      orgId: orgOf(failure.stateKey),
-      actorType: "system",
-      actorLabel: "core-platform",
-      action: TAMPER_DETECTED,
-      resourceType: failure.table,
-      resourceId: failure.recordId ?? null,
-      source: "core-platform",
-      details,
-    }),
-  ).catch((error: unknown) => {
-    console.error("[core-platform] couldn't record a tamper alert", describeError(error));
-  });
+  void markAudit(db, {
+    kind: "admin_change",
+    orgId: orgOf(failure.stateKey),
+    actorType: "system",
+    actorLabel: "core-platform",
+    action: TAMPER_DETECTED,
+    resourceType: failure.table,
+    resourceId: failure.recordId ?? null,
+    source: "core-platform",
+    details,
+  })
+    .then((record) => (db as Inserter).insert(auditLog).values(record))
+    .catch((error: unknown) => {
+      console.error("[core-platform] couldn't record a tamper alert", describeError(error));
+    });
 }
 
 /** For tests: forget which alerts were recorded recently. */
@@ -92,19 +94,37 @@ type Querier = { execute: (query: SQL) => Promise<{ rows: unknown[] }> };
 export async function tamperSummary(db: Querier, orgId: string, now = Date.now()): Promise<TamperSummary | null> {
   const cached = summaries.get(orgId);
   if (cached && now - cached.at < 5_000) return cached.summary;
+  const resolved = await lastResolved(db, orgId);
   const { rows } = await db.execute(sql`
     select count(*)::int as count, max(at) as latest
       from core_platform.audit_log
      where org_id = ${orgId} and action = ${TAMPER_DETECTED}
-       and at > coalesce(
-         (select max(at) from core_platform.audit_log where org_id = ${orgId} and action = ${TAMPER_RESOLVED}),
-         '-infinity'::timestamptz)`);
+       and at > ${resolved ? resolved.toISOString() : "-infinity"}::timestamptz`);
   const row = rows[0] as { count: number; latest: Date | string | null } | undefined;
   const summary =
     row && row.count > 0 && row.latest ? { count: row.count, latestAt: new Date(row.latest).toISOString() } : null;
   summaries.set(orgId, { at: now, summary });
   if (summaries.size > 1000) summaries.clear();
   return summary;
+}
+
+/**
+ * When the org's alerts were last resolved, by a record the platform wrote. A `tamper-resolved` record added with
+ * SQL carries no mark the platform made, so it doesn't clear the notice.
+ */
+async function lastResolved(db: Querier, orgId: string): Promise<Date | null> {
+  const selector = db as unknown as CorePlatformDatabase;
+  if (typeof selector.select !== "function") return null;
+  const records = await selector
+    .select()
+    .from(auditLog)
+    .where(and(eq(auditLog.orgId, orgId), eq(auditLog.action, TAMPER_RESOLVED)))
+    .orderBy(desc(auditLog.at))
+    .limit(20);
+  if (records.length === 0) return null;
+  const keys = await auditKeysOf(db);
+  const since = await markedSince(selector, keys, { start: false });
+  return records.find((record) => platformWrote(keys, record, since))?.at ?? null;
 }
 
 /** Forgets an org's cached summary, after its alerts are resolved. */
