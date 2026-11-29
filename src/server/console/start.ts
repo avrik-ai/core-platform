@@ -14,13 +14,14 @@ import { apps } from "../../db/schema/apps";
 import { orgs } from "../../db/schema/identity";
 import { installationSettings } from "../../db/schema/keys";
 import { moduleRegistry } from "../../db/schema/modules";
-import { sealAuditLog } from "../audit/segments";
+import { sealAuditLog, verifyAuditLog } from "../audit/segments";
 import { ensureReady } from "../authz/access";
 import { compareSemver } from "../authz/builtins";
 import { authzInternalsOf } from "../authz/internals";
 import { directoryInternalsOf } from "../directory/internals";
 import { InstallationModeError, orgCreationWarning } from "../directory/org-mode";
 import { describeError } from "../shared/log-error";
+import { recordTamper } from "../trust/alerts";
 import { collectInbox } from "../trust/inbox";
 import { KeyUnavailableError } from "../trust/keys";
 import { DEFAULT_PUBLISH_EXPIRY_SECONDS, publishForBackends } from "../trust/publish";
@@ -148,4 +149,27 @@ function startTimers(internals: ConsoleInternals, log: StartLog) {
     "couldn't extend the audit log's chain",
     log,
   );
+  // The chain is checked as it grows, not only when an operator runs `audit verify`: every hour, what closed in the
+  // last two. A problem is logged and raises a tamper alert, like a failed seal.
+  every(
+    AUDIT_CHECK_MS,
+    async () => {
+      const keys = await internals.trust.keys();
+      const { problems } = await verifyAuditLog(authz.db, keys, {
+        closedSince: new Date(Date.now() - 2 * AUDIT_CHECK_MS),
+      });
+      for (const problem of problems) {
+        recordTamper(authz.db, {
+          check: "audit-chain",
+          table: "audit_log",
+          stateKey: problem.scope,
+          ...(problem.recordId ? { recordId: problem.recordId } : {}),
+        });
+      }
+    },
+    "couldn't check the audit log's chain",
+    log,
+  );
 }
+
+const AUDIT_CHECK_MS = 60 * 60_000;

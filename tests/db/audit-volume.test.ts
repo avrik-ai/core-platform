@@ -41,7 +41,8 @@ describe("audit retrieval at volume (FR-017, SC-005)", () => {
       ) as rows`);
     await database().query("analyze core_platform.audit_log");
     const [count] = await database().query<{ count: number }>(
-      "select count(*)::int as count from core_platform.audit_log",
+      // All but the installation's own record of when it began marking records.
+      "select count(*)::int as count from core_platform.audit_log where source = 'console'",
     );
     expect(count?.count).toBe(ROWS);
     org = "00000000-0000-7000-8000-000000000003";

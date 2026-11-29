@@ -19,6 +19,7 @@ import { sessions } from "../../db/schema/auth";
 import { orgMembers, users } from "../../db/schema/identity";
 import { moduleSeats } from "../../db/schema/license";
 import { teamMembers, teams } from "../../db/schema/teams";
+import { markAudit } from "../audit/authentic";
 import { requirementFor } from "../auth/requirements";
 import type { Extension } from "../extensions/types";
 
@@ -94,17 +95,19 @@ export function createProvisioningApi(db: CorePlatformDatabase, extension: Exten
     if (audit?.action && !declared.has(audit.action)) {
       throw new ProvisioningError("invalid", `the audit action "${audit.action}" isn't one the extension declares`);
     }
-    await db.insert(auditLog).values({
-      kind: "admin_change",
-      orgId,
-      actorType: "system",
-      actorLabel: connection,
-      action,
-      resourceType: resource.type,
-      resourceId: resource.id,
-      source: connection,
-      details,
-    });
+    await db.insert(auditLog).values(
+      await markAudit(db, {
+        kind: "admin_change",
+        orgId,
+        actorType: "system",
+        actorLabel: connection,
+        action,
+        resourceType: resource.type,
+        resourceId: resource.id,
+        source: connection,
+        details,
+      }),
+    );
   };
 
   return {

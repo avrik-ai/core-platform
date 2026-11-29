@@ -15,20 +15,26 @@
  */
 import "server-only";
 
-import { and, asc, desc, eq, getTableColumns, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
 import { auditSegments } from "../../db/schema/trust";
+import { recordTamper } from "../trust/alerts";
 import { canonicalColumnValue, canonicalJson } from "../trust/canonical";
 import type { KeyCache } from "../trust/seal";
 import { databaseIdentity, seenFile } from "../trust/seen";
+import { MARKED_COLUMNS, markedSince, platformWrote } from "./authentic";
+
+export { forgetMarkedSince, MARKING_STARTED, markedSince, platformWrote } from "./authentic";
+
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 type Record_ = typeof auditLog.$inferSelect;
 type Entry = [string, number, string];
 
-const COLUMNS = getTableColumns(auditLog);
+/** The fields a checksum covers: every one but the record's own mark, which is made from the same fields. */
+const COLUMNS = MARKED_COLUMNS;
 const MARGIN_MS = 60_000;
 const BATCH = 5_000;
 const LOCK = sql`hashtext('core_platform:audit_segments')`;
@@ -84,6 +90,7 @@ export async function sealAuditLog(
   const before = new Date((options.now ?? new Date()).getTime() - (options.marginMs ?? MARGIN_MS));
   let covered = 0;
   const identity = await databaseIdentity(db);
+  const marked = await markedSince(db, keys);
   await db.transaction(async (tx) => {
     const { rows } = await tx.execute(sql`select pg_try_advisory_xact_lock(${LOCK}) as locked`);
     if (!(rows[0] as { locked?: boolean } | undefined)?.locked) return;
@@ -97,7 +104,13 @@ export async function sealAuditLog(
     const scopes = await tx.execute(sql`
       select distinct org_id from core_platform.audit_log where at >= ${since} and at < ${before}`);
     for (const { org_id } of scopes.rows as { org_id: string | null }[]) {
-      covered += await sealScope(tx as never, keys, org_id, before, options.preProtection ?? false, identity, scanLate);
+      covered += await sealScope(tx as never, keys, org_id, before, {
+        preProtection: options.preProtection ?? false,
+        identity,
+        scanLate,
+        since: marked,
+        report: db,
+      });
     }
     if (scanLate) lateScannedAt.set(db, now);
     // The next run looks again a little before this one's edge, for records that committed late.
@@ -124,10 +137,9 @@ async function sealScope(
   keys: KeyCache,
   orgId: string | null,
   before: Date,
-  preProtection: boolean,
-  identity: string,
-  scanLate: boolean,
+  options: { preProtection: boolean; identity: string; scanLate: boolean; since: number; report: unknown },
 ): Promise<number> {
+  const { preProtection, identity, scanLate, since } = options;
   const scope = scopeOf(orgId);
   const inScope = orgId ? eq(auditLog.orgId, orgId) : isNull(auditLog.orgId);
   let covered = 0;
@@ -162,7 +174,20 @@ async function sealScope(
       last && scanLate ? await lateRecords(db, scope, inScope, before, cursor as never, BATCH - records.length) : [];
     if (records.length === 0 && late.length === 0) break;
     const { version } = auditKey(keys);
-    const all = [...records, ...late];
+    // Only what the platform wrote goes in the chain. A record added with SQL has no mark the platform made: it's
+    // left out, which `audit verify` then shows, and an alert is raised.
+    const fetched = [...records, ...late];
+    const all = fetched.filter((record) => platformWrote(keys, record, since));
+    for (const record of fetched) {
+      if (all.includes(record)) continue;
+      recordTamper(options.report, {
+        check: "audit-unmarked",
+        table: "audit_log",
+        stateKey: scope,
+        recordId: record.id,
+      });
+    }
+    if (all.length === 0 && records.length === 0) break;
     const entries: Entry[] = all.map((record) => [
       record.id,
       record.at.getTime(),
@@ -174,7 +199,7 @@ async function sealScope(
     await db.insert(auditSegments).values({
       scope,
       number,
-      firstAt: (all[0] as Record_).at,
+      firstAt: ((all[0] ?? records[0]) as Record_).at,
       // The cursor moves past the records in time order only; late ones leave it where it was.
       lastAt: tail
         ? sql`(select at from core_platform.audit_log where id = ${tail.id})`
@@ -186,7 +211,7 @@ async function sealScope(
     });
     seenFile().record(keys, identity, seenKey(scope), number);
     covered += all.length;
-    if (all.length < BATCH) break;
+    if (fetched.length < BATCH) break;
   }
   return covered;
 }
@@ -247,15 +272,20 @@ function same(a: string, b: string): boolean {
 
 /**
  * Checks every scope's chain, every segment's records and their checksums, and the latest segment against what this
- * instance has seen. Returns each problem, or none.
+ * instance has seen. Returns each problem, or none. With `closedSince`, only the segments closed since then are
+ * checked, each against the one before it, and the records since then that no segment holds: the console's own
+ * regular check, which doesn't read the whole log.
  */
 export async function verifyAuditLog(
   db: CorePlatformDatabase,
   keys: KeyCache,
+  options: { closedSince?: Date } = {},
 ): Promise<{ segments: number; problems: AuditProblem[] }> {
+  const { closedSince } = options;
   const problems: AuditProblem[] = [];
   let segments = 0;
   const identity = await databaseIdentity(db);
+  const since = await markedSince(db, keys, { start: false });
   // Every scope with segments, and every scope this instance has seen segments of: removing all of a scope's
   // segments doesn't take it out of the check.
   const scopes = new Set(
@@ -269,10 +299,22 @@ export async function verifyAuditLog(
     const rows = await db
       .select()
       .from(auditSegments)
-      .where(eq(auditSegments.scope, scope))
+      .where(and(eq(auditSegments.scope, scope), closedSince ? gte(auditSegments.closedAt, closedSince) : undefined))
       .orderBy(asc(auditSegments.number));
     let previous = "";
     let expected = 1;
+    // A check of recent segments starts from the one before them, taken as it is.
+    const firstNumber = rows[0]?.number ?? 0;
+    if (closedSince && firstNumber > 1) {
+      const [before] = await db
+        .select({ chain: auditSegments.chain })
+        .from(auditSegments)
+        .where(and(eq(auditSegments.scope, scope), eq(auditSegments.number, firstNumber - 1)));
+      if (before) {
+        previous = before.chain;
+        expected = firstNumber;
+      }
+    }
     for (const segment of rows) {
       segments++;
       if (segment.number !== expected) {
@@ -312,7 +354,8 @@ export async function verifyAuditLog(
         }
         if (!same(recordChecksum(keys, record, versionOf(checksum)), checksum)) {
           problems.push({ scope, segment: segment.number, recordId: id, problem: "the record was changed" });
-        } else if (record.action === "platform:audit:retention-applied") {
+        } else if (record.action === "platform:audit:retention-applied" && platformWrote(keys, record, since)) {
+          // Only a retention run the platform recorded excuses a removal.
           reached = Math.max(reached, retentionPoint(record));
         }
       }
@@ -327,17 +370,27 @@ export async function verifyAuditLog(
     if (last) {
       const chained = new Set(rows.flatMap((segment) => segment.records.map(([id]) => id)));
       const earlier = await db
-        .select({ id: auditLog.id })
+        .select()
         .from(auditLog)
         .where(
           and(
             orgId ? eq(auditLog.orgId, orgId) : isNull(auditLog.orgId),
+            closedSince ? gte(auditLog.at, closedSince) : undefined,
             sql`(${auditLog.at}, ${auditLog.id}::text) <= (select s.last_at, s.last_id from core_platform.audit_segments s where s.scope = ${scope} and s.number = ${last.number})`,
           ),
         );
-      for (const { id } of earlier) {
-        if (!chained.has(id))
-          problems.push({ scope, segment: null, recordId: id, problem: "the record isn't in the chain" });
+      for (const record of earlier) {
+        if (chained.has(record.id)) continue;
+        const written = platformWrote(keys, record, since);
+        // The regular check runs while records still arrive: one the platform wrote that reached the database late,
+        // such as a backend's after an outage, joins the chain at the sealer's next look back.
+        if (closedSince && written) continue;
+        problems.push({
+          scope,
+          segment: null,
+          recordId: record.id,
+          problem: written ? "the record isn't in the chain" : "the record wasn't written by core-platform",
+        });
       }
     }
     const seen = seenFile().get(keys, identity, seenKey(scope));

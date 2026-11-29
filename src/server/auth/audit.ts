@@ -6,6 +6,7 @@ import "server-only";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
+import { markAudit } from "../audit/authentic";
 import { createHmac } from "node:crypto";
 
 export type AuthAuditActor =
@@ -33,17 +34,19 @@ export function emailKey(secret: string, email: string): string {
 }
 
 export async function recordAuthEvent(db: CorePlatformDatabase, event: AuthAuditEvent): Promise<void> {
-  await db.insert(auditLog).values({
-    kind: event.kind,
-    orgId: event.orgId ?? null,
-    appId: event.appId ?? null,
-    actorType: event.actor.type,
-    actorId: event.actor.type === "system" ? null : event.actor.id,
-    actorLabel: event.actor.label?.slice(0, 320) ?? null,
-    action: event.action,
-    resourceType: event.resourceType ?? null,
-    resourceId: event.resourceId ?? null,
-    source: event.source ?? "auth",
-    details: event.details ?? {},
-  });
+  await db.insert(auditLog).values(
+    await markAudit(db, {
+      kind: event.kind,
+      orgId: event.orgId ?? null,
+      appId: event.appId ?? null,
+      actorType: event.actor.type,
+      actorId: event.actor.type === "system" ? null : event.actor.id,
+      actorLabel: event.actor.label?.slice(0, 320) ?? null,
+      action: event.action,
+      resourceType: event.resourceType ?? null,
+      resourceId: event.resourceId ?? null,
+      source: event.source ?? "auth",
+      details: event.details ?? {},
+    }),
+  );
 }

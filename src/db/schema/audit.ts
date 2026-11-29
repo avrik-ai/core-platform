@@ -31,6 +31,12 @@ export const auditLog = corePlatform.table(
     determiningPolicies: jsonb("determining_policies").$type<string[]>().notNull().default([]),
     source: text("source").notNull(),
     details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    /**
+     * The platform's mark that it wrote this record: an HMAC under the `audit` key over every other field, made as the
+     * record is written (src/server/audit/authentic.ts). NULL on records from before records were marked, and on any
+     * written with SQL, which the audit chain then leaves out.
+     */
+    mac: text("mac"),
   },
   (t) => [
     oneOfCheck("audit_log_kind_allowed", t.kind, AUDIT_RECORD_KINDS),

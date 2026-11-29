@@ -13,6 +13,7 @@ import { eq, sql } from "drizzle-orm";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
 import { authzVersions } from "../../db/schema/authz";
+import { markAudit } from "../audit/authentic";
 import { TAMPER_RESOLVED } from "./alerts";
 import { plainDatabase } from "./database";
 import { loadRecordedTables } from "./recorded-tables";
@@ -87,26 +88,28 @@ export async function repairState(
     [key]: state?.seq ?? 0,
   });
   const details = { by, stateKey: key, mode, resealed, removed };
-  await db.insert(auditLog).values([
-    {
-      kind: "admin_change",
-      orgId: orgOf(key),
-      actorType: "system",
-      actorLabel: by.slice(0, 320),
-      action: "platform:trust:repaired",
-      source: "cli",
-      details,
-    },
-    {
-      kind: "admin_change",
-      orgId: orgOf(key),
-      actorType: "system",
-      actorLabel: by.slice(0, 320),
-      action: TAMPER_RESOLVED,
-      source: "cli",
-      details: { by: "repair", stateKey: key },
-    },
-  ]);
+  await db.insert(auditLog).values(
+    await markAudit(db, [
+      {
+        kind: "admin_change",
+        orgId: orgOf(key),
+        actorType: "system",
+        actorLabel: by.slice(0, 320),
+        action: "platform:trust:repaired",
+        source: "cli",
+        details,
+      },
+      {
+        kind: "admin_change",
+        orgId: orgOf(key),
+        actorType: "system",
+        actorLabel: by.slice(0, 320),
+        action: TAMPER_RESOLVED,
+        source: "cli",
+        details: { by: "repair", stateKey: key },
+      },
+    ]),
+  );
   return { resealed, removed };
 }
 
@@ -131,14 +134,16 @@ export async function behindKeys(db: CorePlatformDatabase, keys: KeyCache) {
 export async function acceptRestore(db: CorePlatformDatabase, keys: KeyCache, by: string): Promise<number> {
   const behind = await behindKeys(db, keys);
   seenFile().replace(keys, await databaseIdentity(db), await currentCounters(db));
-  await db.insert(auditLog).values({
-    kind: "admin_change",
-    orgId: null,
-    actorType: "system",
-    actorLabel: by.slice(0, 320),
-    action: "platform:trust:restore-accepted",
-    source: "cli",
-    details: { by, keys: behind.map((entry) => entry.key) },
-  });
+  await db.insert(auditLog).values(
+    await markAudit(db, {
+      kind: "admin_change",
+      orgId: null,
+      actorType: "system",
+      actorLabel: by.slice(0, 320),
+      action: "platform:trust:restore-accepted",
+      source: "cli",
+      details: { by, keys: behind.map((entry) => entry.key) },
+    }),
+  );
   return behind.length;
 }

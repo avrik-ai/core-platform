@@ -10,6 +10,7 @@ import type { z } from "zod";
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { auditLog } from "../../db/schema/audit";
 import { orgs } from "../../db/schema/identity";
+import { markAudit } from "../audit/authentic";
 import { CorePlatformAdminError } from "../auth/admin";
 import type { RequestIdentity } from "../auth/identity";
 import { type Access, accessContext } from "../authz/access";
@@ -103,19 +104,21 @@ export type DirectoryChange = {
 
 /** An admin change (FR-028), in the caller's transaction. Org-less for a person's own settings. */
 export async function recordChange(db: CorePlatformDatabase, change: DirectoryChange) {
-  await db.insert(auditLog).values({
-    kind: "admin_change",
-    orgId: change.orgId,
-    appId: change.orgId ? (change.appId ?? null) : null,
-    actorType: change.actor.type,
-    actorId: change.actor.type === "system" ? null : change.actor.id,
-    actorLabel: change.actor.label?.slice(0, 320) ?? null,
-    action: change.action,
-    resourceType: change.resourceType ?? null,
-    resourceId: change.resourceId ?? null,
-    source: change.source ?? "console",
-    details: change.details ?? {},
-  });
+  await db.insert(auditLog).values(
+    await markAudit(db, {
+      kind: "admin_change",
+      orgId: change.orgId,
+      appId: change.orgId ? (change.appId ?? null) : null,
+      actorType: change.actor.type,
+      actorId: change.actor.type === "system" ? null : change.actor.id,
+      actorLabel: change.actor.label?.slice(0, 320) ?? null,
+      action: change.action,
+      resourceType: change.resourceType ?? null,
+      resourceId: change.resourceId ?? null,
+      source: change.source ?? "console",
+      details: change.details ?? {},
+    }),
+  );
 }
 
 /** Keyset cursors: base64url JSON of the last row's sort key. */
