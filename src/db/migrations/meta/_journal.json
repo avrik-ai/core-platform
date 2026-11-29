@@ -204,6 +204,13 @@
       "when": 1795882037224,
       "tag": "0028_sealed-extension-tables",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795916190405,
+      "tag": "0029_sealing-callers",
+      "breakpoints": true
     }
   ]
 }

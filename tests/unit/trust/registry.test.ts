@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import * as schema from "../../../src/db/schema";
 import { SEALED_TABLES, UNSEALED_TABLES } from "../../../src/server/trust/registry";
-import { CREDENTIAL_GROUP_INDEXES, trustTriggersSql } from "../../../src/server/trust/triggers";
+import { CREDENTIAL_GROUP_INDEXES, TOUCH_FUNCTION_SQL, trustTriggersSql } from "../../../src/server/trust/triggers";
 import { readFileSync } from "node:fs";
 
 const TRUST_OWN = ["trust_meta", "trust_keys"];
@@ -59,13 +59,9 @@ describe("the sealed table registry", () => {
         ),
       ),
     );
-    for (const table of SEALED_TABLES) {
-      const body = trustTriggersSql([table])
-        .split("--> statement-breakpoint\n")
-        .slice(1)
-        .join("--> statement-breakpoint\n");
-      expect(migrations, table.name).toContain(body);
-    }
+    for (const table of SEALED_TABLES) expect(migrations, table.name).toContain(trustTriggersSql([table]));
+    // The function is the one the latest migration that replaces it wrote.
+    expect(readFileSync("src/db/migrations/0029_sealing-callers.sql", "utf8")).toContain(TOUCH_FUNCTION_SQL);
     for (const index of CREDENTIAL_GROUP_INDEXES) expect(migration).toContain(index);
   });
 });
