@@ -34,7 +34,7 @@ import {
   rootPublicValue,
 } from "../server/trust/keys";
 import { acceptRestore, behindKeys, inspectState, repairState } from "../server/trust/repair";
-import { rotateTrust, sealsByVersion } from "../server/trust/rotate";
+import { accessRecordsByVersion, rotateTrust, sealsByVersion } from "../server/trust/rotate";
 import { createTrustRuntime, type TrustRuntime } from "../server/trust/runtime";
 import type { KeyCache } from "../server/trust/seal";
 import { loadVerifiedState } from "../server/trust/state";
@@ -618,6 +618,17 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
             .join(", ") || "none"
         }`,
       );
+      // An older version stays in the keyring for audit segments and passwords, but needn't vouch for access records.
+      const sealed = await accessRecordsByVersion(db);
+      const lowest = Math.min(keys.current.version, ...sealed.keys());
+      if (keys.minSealVersion > 1) {
+        context.log(`Access records sealed under a key version below ${keys.minSealVersion} are refused.`);
+      }
+      if (lowest > keys.minSealVersion) {
+        context.log(
+          `No access record is sealed under a key version below ${lowest}. Set CORE_PLATFORM_SEAL_MIN_VERSION=${lowest} for every process, so an older key can no longer seal one; keep the older keys in the keyring while the counts above show them in use.`,
+        );
+      }
     }
     if (state.passwordDeadline) {
       const legacy = await legacyPasswordCount(db);

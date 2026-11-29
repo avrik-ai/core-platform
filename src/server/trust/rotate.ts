@@ -181,6 +181,39 @@ export async function rotateTrust(
 }
 
 /** How many records each key version still seals, for `trust status`. */
+/**
+ * How many seals and statements each key version still vouches for: what `minSealVersion` applies to. Passwords,
+ * policies and audit segments aren't counted, since they keep their version's key in use without sealing anything.
+ */
+export async function accessRecordsByVersion(db: CorePlatformDatabase): Promise<Map<number, number>> {
+  const counts = new Map<number, number>();
+  const plain = plainDatabase(db);
+  const add = (rows: unknown[]) => {
+    for (const row of rows as { version: string; count: number }[]) {
+      const version = Number(row.version);
+      counts.set(version, (counts.get(version) ?? 0) + row.count);
+    }
+  };
+  const present = await presentTables(plain as never);
+  for (const table of SEALED_TABLES) {
+    if (!present.has(tableName(table))) continue;
+    add(
+      (
+        await plain.execute(
+          sql`select split_part(seal, '.', 2) as version, count(*)::int as count from ${table.table} where seal is not null group by 1`,
+        )
+      ).rows,
+    );
+  }
+  add(
+    (
+      await plain.execute(sql`select split_part(statement, '.', 2) as version, count(*)::int as count
+        from ${authzVersions} where statement is not null group by 1`)
+    ).rows,
+  );
+  return counts;
+}
+
 export async function sealsByVersion(db: CorePlatformDatabase): Promise<Map<number, number>> {
   const counts = new Map<number, number>();
   const plain = plainDatabase(db);

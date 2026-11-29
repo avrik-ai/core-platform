@@ -28,9 +28,23 @@ export const ZERO_DIGEST = "0".repeat(64);
 export class KeyCache {
   readonly #keyring: Keyring;
   readonly #cache = new Map<string, Buffer>();
+  /**
+   * The lowest key version whose seals and statements are accepted. An older version stays in the keyring while the
+   * audit log's earlier segments and people's passwords still use it, but once nothing sealed is left on it, it no
+   * longer vouches for access records: someone who learned that old key can't seal a record of their own with it.
+   */
+  readonly minSealVersion: number;
 
-  constructor(keyring: Keyring) {
+  constructor(keyring: Keyring, options: { minSealVersion?: number | undefined } = {}) {
     this.#keyring = keyring;
+    const min = options.minSealVersion ?? 1;
+    const current = currentKey(keyring).version;
+    if (!Number.isInteger(min) || min < 1 || min > current) {
+      throw new Error(
+        `core-platform: the lowest accepted seal version must be a whole number from 1 to ${current}, the current key version`,
+      );
+    }
+    this.minSealVersion = min;
   }
 
   get keyring(): Keyring {
@@ -81,7 +95,7 @@ export function sealRow(keys: KeyCache, table: SealedTable, row: Row): string {
   return `s1.${version}.${mac(keys.purpose("seal", version) as Buffer, sealInput(table, row)).toString("base64url")}`;
 }
 
-export type SealCheck = "ok" | "missing" | "malformed" | "unknown-key" | "mismatch";
+export type SealCheck = "ok" | "missing" | "malformed" | "unknown-key" | "retired-key" | "mismatch";
 
 /** Whether a row's `seal` matches its fields. */
 export function checkSeal(keys: KeyCache, table: SealedTable, row: Row): SealCheck {
@@ -89,6 +103,7 @@ export function checkSeal(keys: KeyCache, table: SealedTable, row: Row): SealChe
   if (seal === null || seal === undefined || seal === "") return "missing";
   const match = SEAL.exec(String(seal));
   if (!match) return "malformed";
+  if (Number(match[1]) < keys.minSealVersion) return "retired-key";
   const key = keys.purpose("seal", Number(match[1]));
   if (!key) return "unknown-key";
   const expected = mac(key, sealInput(table, row));
@@ -145,6 +160,7 @@ export function checkStatement(
   if (!statement || !digest) return "missing";
   const match = STATEMENT.exec(statement);
   if (!match || !/^[0-9a-f]{64}$/.test(digest)) return "malformed";
+  if (Number(match[1]) < keys.minSealVersion) return "retired-key";
   const purposeKey = keys.purpose("seal", Number(match[1]));
   if (!purposeKey) return "unknown-key";
   const expected = mac(purposeKey, statementInput(key, seq, digest));
