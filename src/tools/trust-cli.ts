@@ -461,6 +461,10 @@ async function backend(
     if (command.action === "revoke") {
       await revokeBackend(db, { name: command.name, by: command.by });
       context.log(`Revoked ${command.name}: what it reports from now on is refused. Recorded in the audit log.`);
+      // Every backend reads with the same key, so revoking one doesn't stop it reading.
+      context.log(
+        "It can still read what the console publishes, with the bundle key it was given: that key is shared by every backend. If the backend's secrets may have leaked, rotate the installation key (`core-platform trust rotate`) and give the other backends their new secrets.",
+      );
       return EXIT_CODES.ok;
     }
     const wrapWith = (target: KeyServiceTarget | undefined) =>

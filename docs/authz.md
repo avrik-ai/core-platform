@@ -409,6 +409,11 @@ only the published tables and add to the inbox.
   batch that isn't signed by an active backend, or is replayed or out of order, adds nothing and raises a tamper
   alert. Revoke a backend with `core-platform trust backend revoke notes-api --by …`; `trust backend list` shows each
   one's last report.
+- **Revoking stops what a backend reports, not what it reads.** Every backend reads with the same bundle key, which
+  comes from the installation key, so a revoked backend that keeps its settings can still read each org's roles,
+  rules and members from the published tables, if it can still reach the database. When a backend's secrets may have
+  leaked, also rotate the installation key and give the other backends their new settings: what's published after
+  that is encrypted under a key the revoked one doesn't have. Taking away its database access stops it at once.
 - **Rotating the installation key** ([security.md](security.md)): give backends the new bundle key and root public
   value alongside the old ones (both settings take several values, separated by commas) before running
   `core-platform trust rotate`. `core-platform trust backend secrets notes-api` prints them again.
