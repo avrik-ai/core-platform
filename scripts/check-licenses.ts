@@ -1,12 +1,14 @@
 /**
  * Checks every installed dependency's license against the allow-list, and keeps the dependency section of
- * THIRD_PARTY_NOTICES.md in step with the package's runtime dependencies (feature 008, FR-037, research R19). Also
+ * THIRD_PARTY_NOTICES.md in step with the package's runtime dependencies and the packages bundled into dist/cli.mjs,
+ * with their license texts (feature 008, FR-037, research R19). Also
  * fails when the README stops pointing contributors to CONTRIBUTING.md, or CONTRIBUTING.md stops requiring a DCO
  * sign-off (constitution 2.0.0, Development Workflow › Contribution).
  *
  * Usage: node scripts/check-licenses.ts [--write]
  */
 
+import { bundledPackages } from "./build-cli.ts";
 import { exceptions, licenseAllowed, noticesSection, type PackageLicense, withSection } from "./licenses.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -40,7 +42,15 @@ for (const entry of list(false)) {
 
 const noticesPath = resolve(root, "THIRD_PARTY_NOTICES.md");
 const notices = readFileSync(noticesPath, "utf8");
-const expected = withSection(notices, noticesSection(list(true)));
+const bundled = await bundledPackages();
+for (const entry of bundled) {
+  if (entry.texts.length === 0) {
+    problems.push(
+      `${entry.name}@${entry.version} is bundled into dist/cli.mjs but ships no license file to keep with it`,
+    );
+  }
+}
+const expected = withSection(notices, noticesSection(list(true), bundled));
 if (expected !== notices) {
   if (write) writeFileSync(noticesPath, expected);
   else

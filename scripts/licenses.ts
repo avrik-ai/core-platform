@@ -47,10 +47,32 @@ export type PackageLicense = { name: string; version: string; license: string };
 export const BEGIN = "<!-- generated: dependencies (pnpm check:licenses) -->";
 export const END = "<!-- end generated -->";
 
-export function noticesSection(packages: PackageLicense[]): string {
-  const lines = [...packages]
-    .sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
-    .map((entry) => `| \`${entry.name}\` | ${entry.version} | ${entry.license} |`);
+/** A package bundled into the command, with the license and notice texts that must travel with its code. */
+export type BundledLicense = PackageLicense & { texts: string[] };
+
+const byName = (a: PackageLicense, b: PackageLicense) =>
+  a.name.localeCompare(b.name) || a.version.localeCompare(b.version);
+const rows = (packages: PackageLicense[]) =>
+  [...packages].sort(byName).map((entry) => `| \`${entry.name}\` | ${entry.version} | ${entry.license} |`);
+
+/** The bundled packages' license texts, each text once, under the packages that share it. */
+function licenseTexts(bundled: BundledLicense[]): string[] {
+  const groups = new Map<string, BundledLicense[]>();
+  for (const entry of [...bundled].sort(byName)) {
+    const text = entry.texts.join("\n\n");
+    groups.set(text, [...(groups.get(text) ?? []), entry]);
+  }
+  return [...groups].flatMap(([text, packages]) => [
+    "",
+    `### ${packages.map((entry) => `\`${entry.name}\` ${entry.version}`).join(", ")}`,
+    "",
+    "````text",
+    text,
+    "````",
+  ]);
+}
+
+export function noticesSection(packages: PackageLicense[], bundled: BundledLicense[] = []): string {
   return [
     BEGIN,
     "",
@@ -61,7 +83,21 @@ export function noticesSection(packages: PackageLicense[]): string {
     "",
     "| Package | Version | License |",
     "| --- | --- | --- |",
-    ...lines,
+    ...rows(packages),
+    ...(bundled.length > 0
+      ? [
+          "",
+          "## Bundled in the `core-platform` command",
+          "",
+          "`dist/cli.mjs` includes these packages' code, so it runs without them installed. Each stays under its own",
+          "license, which applies to that code. Their license texts and notices follow the table.",
+          "",
+          "| Package | Version | License |",
+          "| --- | --- | --- |",
+          ...rows(bundled),
+          ...licenseTexts(bundled),
+        ]
+      : []),
     "",
     END,
   ].join("\n");
