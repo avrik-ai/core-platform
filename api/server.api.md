@@ -711,6 +711,7 @@ export type ConsoleOptions = {
     auth: Omit<CorePlatformAuthOptions, "db" | "brand" | "pages">;
     directory?: Omit<CorePlatformDirectoryOptions, "modules" | "reservedSlugs">;
     reservedPaths?: string[];
+    contentSecurityPolicy?: ContentSecurityPolicySources | false;
     cloud?: Omit<CorePlatformCloudOptions, "paths">;
     licensing?: LicensingOptions;
     extensions?: readonly Extension[];
@@ -1201,6 +1202,7 @@ export type ExtensionServices = {
             provider: string;
         }): Promise<{
             joined: boolean;
+            former?: boolean;
         }>;
     };
     audit: {
@@ -2604,6 +2606,8 @@ export class TrustNotReadyError extends Error {
 export type TrustOptions = {
     keys?: KeyProvider;
     publishExpirySeconds?: number;
+    minSealVersion?: number;
+    anchor?: (line: string) => Promise<void> | void;
 };
 
 // @public (undocumented)
@@ -2695,7 +2699,7 @@ export function withSealedSql<T>(pool: pg.Pool, run: (query: SealedQuery) => Pro
 // types/server/api/describe.d.ts:28:5 - (ae-forgotten-export) The symbol "RouteAuth" needs to be exported by the entry point index.d.ts
 // types/server/api/describe.d.ts:33:5 - (ae-forgotten-export) The symbol "RouteResponse" needs to be exported by the entry point index.d.ts
 // types/server/audit/query.d.ts:30:5 - (ae-forgotten-export) The symbol "AuditKind" needs to be exported by the entry point index.d.ts
-// types/server/audit/retention.d.ts:15:5 - (ae-forgotten-export) The symbol "AUDIT_RETENTION_DAYS" needs to be exported by the entry point index.d.ts
+// types/server/audit/retention.d.ts:16:5 - (ae-forgotten-export) The symbol "AUDIT_RETENTION_DAYS" needs to be exported by the entry point index.d.ts
 // types/server/auth/create-auth.d.ts:68:5 - (ae-forgotten-export) The symbol "RouteHandlers" needs to be exported by the entry point index.d.ts
 // types/server/auth/internals.d.ts:1103:9 - (ae-forgotten-export) The symbol "RouteHandler" needs to be exported by the entry point index.d.ts
 // types/server/authz/admin-sets.d.ts:52:5 - (ae-forgotten-export) The symbol "Marker" needs to be exported by the entry point index.d.ts
@@ -2707,13 +2711,14 @@ export function withSealedSql<T>(pool: pg.Pool, run: (query: SealedQuery) => Pro
 // types/server/cloud/providers/aws.d.ts:26:5 - (ae-forgotten-export) The symbol "AwsPartition" needs to be exported by the entry point index.d.ts
 // types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "ClientConfig" needs to be exported by the entry point index.d.ts
 // types/server/cloud/providers/aws.d.ts:35:9 - (ae-forgotten-export) The symbol "AwsClient" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:32:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:34:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:36:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:38:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
-// types/server/console/create-console.d.ts:83:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:33:5 - (ae-forgotten-export) The symbol "Brand" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:35:5 - (ae-forgotten-export) The symbol "Loader" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:37:5 - (ae-forgotten-export) The symbol "Module" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:39:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:52:5 - (ae-forgotten-export) The symbol "ContentSecurityPolicySources" needs to be exported by the entry point index.d.ts
+// types/server/console/create-console.d.ts:91:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
 // types/server/extensions/certificate.d.ts:20:5 - (ae-forgotten-export) The symbol "ExtensionNamespace" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:255:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:258:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
 // types/server/trust/keys.d.ts:58:5 - (ae-forgotten-export) The symbol "KeyServiceResolver" needs to be exported by the entry point index.d.ts
 

@@ -304,6 +304,29 @@ survives restarts. The published image and the product starter's image keep it i
 volume there, as the starter's `compose.yaml` does, or a new container starts with no memory. A production console
 doesn't start when it can't write the folder.
 
+### Heads outside the database
+
+An instance's own disk is one place, and it can be lost with the instance. So the console also writes **heads**:
+signed records of every group's change counter and every audit scope's latest segment, at start and every five
+minutes for whatever changed. A head holds counters, never a record's contents, and is signed with the
+installation's publishing key, so only the console can make one.
+
+- **To the log**, always, as JSON lines with `"event":"core-platform.head"`. A log pipeline that ships them off the
+  host is an anchor nobody with database access can reach.
+- **To a file**, when `CORE_PLATFORM_ANCHOR_FILE` names one: put it on a volume the database's administrators can't
+  write, a write-once volume, or a mounted bucket with a retention lock. A console that starts with the file reads it
+  first, so an instance with an empty disk still refuses a database that's behind the heads.
+- **To your own code**: `createConsole({ trust: { anchor: async (line) => … } })` gets each line, to write to object
+  storage or a ledger.
+
+To check a database against heads kept anywhere, save them to a file, log lines and all, and run
+`CORE_PLATFORM_ANCHOR_FILE=heads.log core-platform trust verify`: a group that's behind them is reported, like one
+behind what the instance saw itself. `trust accept-restore` writes a head that starts them again, to the log and
+to the file when it's set, so run it with the same `CORE_PLATFORM_ANCHOR_FILE`.
+
+The limit: a head shows that the database went back, to someone who kept it. A console with no anchor file and an
+empty disk still starts with no memory, so keep one of the two.
+
 ## 6. The audit log's chain
 
 Every record the platform writes carries its **mark**: an HMAC under the key over the record's fields, made as it's

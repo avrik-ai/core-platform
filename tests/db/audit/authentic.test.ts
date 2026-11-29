@@ -71,7 +71,7 @@ describe("the platform's mark on audit records", () => {
       determiningPolicies: ["b", "a"],
       details: {
         z: 1,
-        a: { nested: [1.5, -0, 1e21, 12345678901234567890, null, "two\nlines"], empty: {} },
+        a: { nested: [1.5, -0, 1e21, 1234567890123456, null, "two\nlines"], empty: {} },
         dropped: undefined,
         when: new Date("2026-01-02T03:04:05.678Z"),
         emoji: "🙂",

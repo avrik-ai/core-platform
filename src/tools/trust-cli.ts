@@ -13,6 +13,7 @@ import pg from "pg";
 
 import type { CorePlatformDatabase } from "../db/migrate";
 import { legacyPasswordCount } from "../server/auth/password-format";
+import { seedFromAnchor } from "../server/trust/anchor";
 import {
   addBackend,
   BackendIdentityError,
@@ -530,6 +531,9 @@ export async function runTrustCommand(command: TrustCommand, context: TrustCliCo
   const db = trustedDatabase(context.db ?? (drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase), runtime);
   try {
     const keys = await runtime.keys();
+    // Heads kept outside the database, when CORE_PLATFORM_ANCHOR_FILE names them: what they hold counts as seen.
+    const anchored = await seedFromAnchor(db, keys);
+    if (anchored > 0) context.log(`Read ${anchored} counter(s) from the anchored heads.`);
     if (command.command === "public") {
       for (const key of keys.keyring) context.log(rootPublicValue(key));
       return EXIT_CODES.ok;

@@ -15,6 +15,7 @@ import { auditLog } from "../../db/schema/audit";
 import { authzVersions } from "../../db/schema/authz";
 import { markAudit } from "../audit/authentic";
 import { TAMPER_RESOLVED } from "./alerts";
+import { publishHeads } from "./anchor";
 import { plainDatabase } from "./database";
 import { loadRecordedTables } from "./recorded-tables";
 import { keyCondition, presentTables, SEALED_TABLES, tableName } from "./registry";
@@ -145,5 +146,7 @@ export async function acceptRestore(db: CorePlatformDatabase, keys: KeyCache, by
       details: { by, keys: behind.map((entry) => entry.key) },
     }),
   );
+  // Anchored heads from before the restore no longer count, here or for an instance that reads them later.
+  await publishHeads(db, keys, { accepted: true });
   return behind.length;
 }
