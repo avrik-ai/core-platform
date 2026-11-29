@@ -2,11 +2,12 @@
  * The licensing CLI against real Postgres (feature 009 tasks T028 and T058): the installation key, billing grants,
  * and usage errors. The CLI acts as the installation, audited with the actor `system` and source `cli`.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
+import { forgetTrustedLicenseKeys } from "../../../src/server/license/keys.ts";
 import { EXIT_CODES } from "../../../src/tools/db-usage.ts";
 import { parseLicenseArgs, runLicenseCommand } from "../../../src/tools/license-cli.ts";
-import { tamper } from "../../support/license-signer.ts";
+import { claims, createTestSigner, tamper } from "../../support/license-signer.ts";
 import { migratedDatabase } from "../helpers.ts";
 import { auditActions, licenseWorld } from "./helpers.ts";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -17,7 +18,15 @@ describe("licensing CLI", () => {
   const database = migratedDatabase();
   const world = licenseWorld(database);
 
+  afterEach(() => {
+    forgetTrustedLicenseKeys();
+  });
+
   async function cli(...args: string[]) {
+    return cliWith({}, ...args);
+  }
+
+  async function cliWith(env: Record<string, string>, ...args: string[]) {
     const lines: string[] = [];
     const errors: string[] = [];
     const command = parseLicenseArgs(args, { DATABASE_URL: "postgres://unused" });
@@ -26,6 +35,7 @@ describe("licensing CLI", () => {
       log: (line) => lines.push(line),
       error: (line) => errors.push(line),
       db: database().db as never,
+      env: { ...process.env, ...env },
     });
     return { code, out: lines.join("\n"), err: errors.join("\n") };
   }
@@ -59,6 +69,22 @@ describe("licensing CLI", () => {
         ["license.removed", "system", "cli"],
       ]);
       expect(JSON.stringify(audit)).not.toContain(key);
+    });
+
+    it("verifies a product's key with the public keys in CORE_PLATFORM_LICENSE_PUBLIC_KEYS", async () => {
+      const w = world();
+      const product = await createTestSigner({ kid: "product-1" });
+      const now = Math.floor(Date.now() / 1000);
+      const key = await product.sign(
+        claims({ scope: { installation: await w.installationId() }, nbf: now - 60, exp: now + 86_400 }),
+      );
+      const refused = await cli("license", "install", "--file", file(key));
+      expect(refused.code).toBe(EXIT_CODES.refused);
+      expect(refused.err).toMatch(/signed by a key this product trusts/);
+      const env = { CORE_PLATFORM_LICENSE_PUBLIC_KEYS: JSON.stringify(product.publicJwks) };
+      expect((await cliWith(env, "license", "install", "--file", file(key))).code).toBe(EXIT_CODES.ok);
+      expect((await cliWith(env, "license", "show")).out).not.toContain("invalid");
+      expect((await cli("license", "remove")).code).toBe(EXIT_CODES.ok);
     });
 
     it("refuses an org's key as the installation key", async () => {

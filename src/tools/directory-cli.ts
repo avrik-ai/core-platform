@@ -3,6 +3,7 @@
  * access and acts as the installation: it creates orgs whatever the console allows, restores deleted orgs, records
  * finalized deletions and expired invitations, and turns modules on in Apps created before feature 005.
  */
+
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -19,6 +20,7 @@ import { ORG_OWNER_ROLE } from "../server/authz/grants";
 import { recordChange } from "../server/directory/common";
 import { insertInvitation, recordExpiries } from "../server/directory/invitations";
 import { finalizeDeletions, insertOrg } from "../server/directory/orgs";
+import { trustKeysFromEnv } from "../server/license/keys";
 import { orgLicensing } from "../server/license/org-licensing";
 import { lockModule } from "../server/license/seats";
 import { trustedDatabase } from "../server/trust/database";
@@ -87,6 +89,7 @@ export type DirectoryCliContext = {
   log: (line: string) => void;
   error: (line: string) => void;
   db?: CorePlatformDatabase;
+  env?: Record<string, string | undefined>;
 };
 
 class NotFound extends Error {}
@@ -324,6 +327,8 @@ export async function runDirectoryCommand(command: DirectoryCommand, context: Di
   const pool = context.db ? undefined : new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
   const db = context.db ?? trustedDatabase(drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
   try {
+    // The product's license public keys, which a console gets from createConsole.
+    trustKeysFromEnv(context.env ?? process.env);
     return await run(command, db, context);
   } catch (error) {
     if (error instanceof NotFound || (error instanceof CorePlatformAdminError && error.code === "not-found")) {

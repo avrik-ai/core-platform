@@ -1069,7 +1069,6 @@ export function exportAuditRecords(access: Access, filters?: AuditFilters): Prom
 
 // @public
 export type Extension = Readonly<Required<Pick<ExtensionDeclaration, "id" | "version">> & {
-    certificate: ExtensionCertificate;
     feature: string | null;
     authorization: ExtensionAuthorization;
     signIn: {
@@ -1114,17 +1113,6 @@ export type ExtensionAuthorization = {
     auditActions?: Record<string, string>;
 };
 
-// @public (undocumented)
-export type ExtensionCertificate = {
-    id: string;
-    version: string;
-    feature: string | null;
-    namespaces: ExtensionNamespace[];
-    issuedAt: Date;
-    kid: string;
-    test: boolean;
-};
-
 // @public
 export type ExtensionDashboard = {
     id: string;
@@ -1137,7 +1125,10 @@ export type ExtensionDashboard = {
 export type ExtensionDeclaration = {
     id: string;
     version: string;
-    certificate: string;
+    licensing?: {
+        feature: string;
+        publicKeys?: JsonWebKeySet;
+    };
     authorization?: ExtensionAuthorization;
     signIn?: {
         providers: SignInProvider[];
@@ -1564,6 +1555,7 @@ export function licenseView(access: Access, options?: {
 // @public (undocumented)
 export type LicensingOptions = {
     keys?: boolean;
+    publicKeys?: JsonWebKeySet;
 };
 
 // @public
@@ -2686,6 +2678,7 @@ export function verifyLicense(key: string, options: {
     orgId?: string | undefined;
     installationId?: string | undefined;
     now?: Date | undefined;
+    publicKeys?: JsonWebKeySet | undefined;
     testKeys?: JsonWebKeySet | undefined;
 }): Promise<LicenseCheck>;
 
@@ -2717,8 +2710,7 @@ export function withSealedSql<T>(pool: pg.Pool, run: (query: SealedQuery) => Pro
 // types/server/console/create-console.d.ts:39:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:52:5 - (ae-forgotten-export) The symbol "ContentSecurityPolicySources" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:91:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
-// types/server/extensions/certificate.d.ts:20:5 - (ae-forgotten-export) The symbol "ExtensionNamespace" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:258:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:263:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
 // types/server/trust/keys.d.ts:58:5 - (ae-forgotten-export) The symbol "KeyServiceResolver" needs to be exported by the entry point index.d.ts
 

@@ -4,8 +4,8 @@
  */
 import "server-only";
 
-// The extension API (feature 012, specs/012-editions-extension-points/contracts/extensions.md), reserved for
-// extensions signed by Avrik.
+// The extension API (feature 012, specs/012-editions-extension-points/contracts/extensions.md), for the extensions a
+// product passes to createConsole.
 export type { DescribedRoute, RouteApi } from "./api/describe";
 export { type ErrorCode, errorResponse, RateLimitedError } from "./api/errors";
 export { type CorePlatformAudit, createCorePlatformAudit } from "./audit/create-audit";
@@ -259,7 +259,6 @@ export {
   type TeamRow,
   updateTeam,
 } from "./directory/teams";
-export type { ExtensionCertificate } from "./extensions/certificate";
 export { defineExtension } from "./extensions/define-extension";
 export { ExtensionDeclarationError, ExtensionServiceError, SecretUnreadableError } from "./extensions/errors";
 export { extensionServices } from "./extensions/services";

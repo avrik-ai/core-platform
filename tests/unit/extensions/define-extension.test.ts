@@ -1,25 +1,25 @@
 // @vitest-environment node
 /**
- * defineExtension and composition (feature 012, task T004, contracts/extensions.md): an extension loads only with a
- * certificate signed by an accepted key for its own id, uses `platform:` only when the certificate allows it, and
- * clashes are refused naming both sides.
+ * defineExtension and composition (feature 012, task T004, contracts/extensions.md): an extension declares its licensed
+ * feature and the public keys its license keys are signed with, and clashes are refused naming both sides.
  */
+
 import { afterEach, describe, expect, it } from "vitest";
 
 import { checkExtensions } from "../../../src/server/extensions/compose";
 import { defineExtension } from "../../../src/server/extensions/define-extension";
 import type { ExtensionDeclaration } from "../../../src/server/extensions/types";
-import { createCertificateSigner, TEST_KEYS_VARIABLE, testCertificate } from "../../extensions/certificates";
+import { forgetTrustedLicenseKeys, trustedKeys } from "../../../src/server/license/keys";
+import { generateKeyPairSync } from "node:crypto";
 
-const saved = { ...process.env };
 afterEach(() => {
-  process.env = { ...saved };
+  forgetTrustedLicenseKeys();
 });
 
 const base = (overrides: Partial<ExtensionDeclaration> = {}): ExtensionDeclaration => ({
   id: "acme",
   version: "1.0.0",
-  certificate: testCertificate({ id: "acme", features: ["acme-plus"] }),
+  licensing: { feature: "acme-plus" },
   ...overrides,
 });
 
@@ -31,55 +31,40 @@ const action = {
   use: "change" as const,
 };
 
+const publicJwk = (kid: string) => {
+  const x = String(generateKeyPairSync("ed25519").publicKey.export({ format: "jwk" }).x);
+  return { kty: "OKP", crv: "Ed25519", x, kid };
+};
+
 describe("defineExtension", () => {
-  it("admits an extension with a certificate for its id, and takes the feature from it", () => {
-    const extension = defineExtension(base());
-    expect(extension.id).toBe("acme");
-    expect(extension.feature).toBe("acme-plus");
-    expect(extension.certificate.test).toBe(true);
+  it("takes the licensed feature from the declaration", () => {
+    expect(defineExtension(base()).feature).toBe("acme-plus");
+    expect(defineExtension(base({ licensing: undefined as never })).feature).toBeNull();
   });
 
-  it("refuses a certificate no accepted key signed", () => {
-    const stranger = createCertificateSigner();
-    expect(() => defineExtension(base({ certificate: stranger.sign({ id: "acme" }) }))).toThrow(
-      /extension "acme": signed with a test key outside a test setup/,
-    );
-    const unknown = createCertificateSigner({ kid: "avrik-unknown" });
-    expect(() => defineExtension(base({ certificate: unknown.sign({ id: "acme" }) }))).toThrow(
-      /extension "acme": certificate isn't signed by Avrik/,
+  it("refuses a feature name outside the pattern", () => {
+    expect(() => defineExtension(base({ licensing: { feature: "Acme Plus" } }))).toThrow(
+      /extension "acme": the licensed feature must match/,
     );
   });
 
-  it("refuses a certificate for another id", () => {
-    expect(() => defineExtension(base({ certificate: testCertificate({ id: "other" }) }))).toThrow(
-      'extension "acme": certificate is for "other"',
-    );
+  it("trusts the extension's license public keys in this process", () => {
+    const key = publicJwk("acme-1");
+    defineExtension(base({ licensing: { feature: "acme-plus", publicKeys: { keys: [key] } } }));
+    expect(trustedKeys().map((trusted) => trusted.kid)).toEqual(["acme-1"]);
+    // Defining it again with the same key is fine.
+    defineExtension(base({ licensing: { feature: "acme-plus", publicKeys: { keys: [key] } } }));
+    expect(trustedKeys()).toHaveLength(1);
   });
 
-  it("refuses test-signed certificates in production without the opt-in", () => {
-    const certificate = testCertificate({ id: "acme" });
-    process.env = { ...process.env, NODE_ENV: "production" };
-    delete process.env.CORE_PLATFORM_ALLOW_TEST_LICENSES;
-    expect(() => defineExtension(base({ certificate }))).toThrow(/signed with a test key outside a test setup/);
-    process.env.CORE_PLATFORM_ALLOW_TEST_LICENSES = "1";
-    expect(defineExtension(base({ certificate })).id).toBe("acme");
-  });
-
-  it("refuses a tampered certificate", () => {
-    const [header, , signature] = testCertificate({ id: "acme" }).split(".");
-    const payload = Buffer.from(
-      JSON.stringify({ kind: "extension", id: "acme", version: "1", features: ["xyz"], namespaces: [], iat: 1 }),
-    ).toString("base64url");
-    expect(() => defineExtension(base({ certificate: `${header}.${payload}.${signature}` }))).toThrow(
-      /certificate isn't signed by Avrik/,
-    );
-  });
-
-  it("refuses platform actions the certificate doesn't allow", () => {
-    const certificate = testCertificate({ id: "acme", namespaces: [] });
-    expect(() =>
-      defineExtension(base({ certificate, authorization: { actions: { "platform:acme:manage": action } } })),
-    ).toThrow('extension "acme": the certificate doesn\'t allow the "platform" namespace');
+  it("refuses private keys, test key ids and a different key under a trusted id", () => {
+    const key = publicJwk("acme-1");
+    const withKeys = (keys: Record<string, unknown>[]) =>
+      defineExtension(base({ licensing: { feature: "acme-plus", publicKeys: { keys } } }));
+    expect(() => withKeys([{ ...key, d: "secret" }])).toThrow(/extension "acme": .*private key/);
+    expect(() => withKeys([{ ...key, kid: "test-acme" }])).toThrow(/is a test key id/);
+    withKeys([key]);
+    expect(() => withKeys([publicJwk("acme-1")])).toThrow(/already trusted with a different key/);
   });
 
   it("refuses actions outside platform:<noun>:<verb> and without a use", () => {
@@ -164,7 +149,7 @@ describe("checkExtensions", () => {
   const context = { moduleIds: ["notes"], platformAdminPaths: ["security/roles"] };
 
   it("refuses an extension with a module's id, naming both", () => {
-    const notes = defineExtension({ id: "notes", version: "1.0.0", certificate: testCertificate({ id: "notes" }) });
+    const notes = defineExtension({ id: "notes", version: "1.0.0" });
     expect(() => checkExtensions([notes], context)).toThrow(
       'extension "notes": the id "notes" is also declared by the module "notes"',
     );
@@ -188,10 +173,5 @@ describe("checkExtensions", () => {
     expect(() => checkExtensions([roles], context)).toThrow(
       /the Admin item security\/roles is also declared by the platform/,
     );
-  });
-
-  it("keeps the test key in the environment only for this process", () => {
-    testCertificate({ id: "acme" });
-    expect(process.env[TEST_KEYS_VARIABLE]).toContain("test-");
   });
 });

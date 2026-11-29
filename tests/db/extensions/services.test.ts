@@ -12,7 +12,6 @@ import { unlicensedView } from "../../../src/server/extensions/license-view.ts";
 import { extensionServices } from "../../../src/server/extensions/services.ts";
 import type { ExtensionAdminItem, ExtensionServices } from "../../../src/server/extensions/types.ts";
 import { ProvisioningError, SignInRequirementError } from "../../../src/server/index.ts";
-import { testCertificate } from "../../extensions/certificates.ts";
 import { TEST_PROVIDER, TEST_SIGN_IN_PATH, testExtension, testServices } from "../../extensions/test-extension.ts";
 import { BASE_URL, browser, TEST_SECRET } from "../auth/helpers.ts";
 import { builtInRole, worlds } from "../authz/helpers.ts";
@@ -28,7 +27,6 @@ describe("extension services", () => {
   const probe = defineExtension({
     id: "probe",
     version: "1.0.0",
-    certificate: testCertificate({ id: "probe" }),
     authorization: { actions: {}, auditActions: { "platform:probe:thing-done": "Thing done" } },
     connect: (services) => {
       probeServices.push(services);
@@ -323,7 +321,6 @@ describe("extension services", () => {
       const command = defineExtension({
         id: "command",
         version: "1.0.0",
-        certificate: testCertificate({ id: "command" }),
         authorization: { actions: {}, auditActions: { "platform:command:ran": "Command ran" } },
         connect: (handles) => {
           connected.push(handles);
@@ -382,7 +379,6 @@ describe("an Admin item's view without a license", () => {
       defineExtension({
         id: "chooser",
         version: "1.0.0",
-        certificate: testCertificate({ id: "chooser" }),
         authorization: {
           actions: {
             "platform:chooser:read": {

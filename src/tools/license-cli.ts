@@ -4,6 +4,7 @@
  * installation, with the actor `system` and source `cli`. Module ids are checked against `module_registry`, because
  * the CLI has no module definitions. A key's text is never printed.
  */
+
 import { and, eq, isNull, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -14,6 +15,7 @@ import { licenses } from "../db/schema/license";
 import { moduleRegistry } from "../db/schema/modules";
 import { CorePlatformAdminError } from "../server/auth/admin";
 import { grantEntitlement, listGrants, revokeEntitlement } from "../server/license/grants";
+import { trustKeysFromEnv } from "../server/license/keys";
 import { CLI_ACTOR, installInstallationKey, removeInstallationKey } from "../server/license/keys-store";
 import { installationIdOf, verifiedKeys } from "../server/license/org-licensing";
 import { trustedDatabase } from "../server/trust/database";
@@ -209,6 +211,8 @@ export async function runLicenseCommand(command: LicenseCommand, context: Licens
   const pool = context.db ? undefined : new pg.Pool({ connectionString: command.databaseUrl, max: 2 });
   const db = context.db ?? trustedDatabase(drizzle(pool as pg.Pool) as unknown as CorePlatformDatabase);
   try {
+    // The product's license public keys, which a console gets from createConsole.
+    trustKeysFromEnv(context.env ?? process.env);
     return await run(command, db, context);
   } catch (error) {
     if (error instanceof NotFound || (error instanceof CorePlatformAdminError && error.code === "not-found")) {

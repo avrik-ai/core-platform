@@ -33,7 +33,10 @@ type Options struct {
 	OrgID          string    // optional: an org-scoped key must name it
 	InstallationID string    // optional: an installation-scoped key must name it
 	Now            time.Time // zero means time.Now()
-	TestKeys       jwk.Set   // optional; never read from the environment
+	// Keys are the product's license public keys, the JWK set its console gets in createConsole. core-platform
+	// carries none: without them, only TestKeys can sign a key that verifies.
+	Keys     jwk.Set
+	TestKeys jwk.Set // optional; never read from the environment
 }
 
 // Check is the result. When Licensed is false, Reason is one of malformed, unknown-signer, invalid-signature,
@@ -232,7 +235,7 @@ func lookup(sets []jwk.Set, kid string) (jwk.Key, bool) {
 	return nil, false
 }
 
-// Verify checks a license key for a paid module, with Avrik's embedded keys plus opts.TestKeys. The checks run in
+// Verify checks a license key for a paid module, with opts.Keys plus opts.TestKeys. The checks run in
 // the order of contracts/license-key.md, and the first failure is the reason. It is pure: no network and no I/O.
 func Verify(token string, opts Options) Check {
 	now := opts.Now
@@ -281,7 +284,7 @@ func Verify(token string, opts Options) Check {
 		return refused("malformed")
 	}
 	// 2. unknown-signer.
-	key, ok := lookup([]jwk.Set{avrikKeys, opts.TestKeys}, kid)
+	key, ok := lookup([]jwk.Set{opts.Keys, opts.TestKeys}, kid)
 	if !ok {
 		return refused("unknown-signer")
 	}

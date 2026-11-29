@@ -1,18 +1,19 @@
 /**
- * defineExtension (feature 012, research R1 and R2, contracts/extensions.md): checks an extension's declaration and
- * its certificate, and returns it ready for createConsole. It throws ExtensionDeclarationError for anything wrong with
+ * defineExtension (feature 012, research R1, contracts/extensions.md): checks an extension's declaration, trusts its
+ * license public keys, and returns it ready for createConsole. It throws ExtensionDeclarationError for anything wrong with
  * one extension; clashes between extensions, modules and the platform are found by compose.ts when the console is
  * built.
  */
 import "server-only";
 
-import { certificateProblem, checkCertificate } from "./certificate";
+import { trustLicenseKeys } from "../license/keys";
 import { ExtensionDeclarationError } from "./errors";
 import type { Extension, ExtensionDeclaration } from "./types";
 
 export const EXTENSION_ID = /^[a-z][a-z0-9-]{1,30}$/;
 const PLATFORM_ACTION = /^platform:[a-z0-9-]+:[a-z0-9-]+$/;
 const PROVIDER_ID = /^[a-z0-9-]{1,63}$/;
+const FEATURE = /^[a-z][a-z0-9-]{1,62}$/;
 /**
  * Paths core-platform and Better Auth serve, whose limits a provider's rate limits can't change or switch off: the
  * password and email routes, the provider callbacks, sessions, accounts and backend tokens.
@@ -69,26 +70,18 @@ export function defineExtension(declaration: ExtensionDeclaration): Extension {
   if (!EXTENSION_ID.test(id)) refuse("the id must match ^[a-z][a-z0-9-]{1,30}$");
   if (id === "platform") refuse('the id "platform" is the platform\'s');
 
-  const check = checkCertificate(declaration.certificate);
-  if (!check.ok) refuse(certificateProblem(check.reason));
-  const certificate = (check as Extract<typeof check, { ok: true }>).certificate;
-  if (certificate.id !== id) refuse(`certificate is for "${certificate.id}"`);
+  const feature = declaration.licensing?.feature ?? null;
+  if (feature !== null && !FEATURE.test(feature)) refuse("the licensed feature must match ^[a-z][a-z0-9-]{1,62}$");
 
   const authorization = declaration.authorization ?? { actions: {} };
   for (const [action, declared] of Object.entries(authorization.actions)) {
     if (!action.startsWith("platform:") || !PLATFORM_ACTION.test(action)) {
       refuse(`action "${action}" must be named "platform:<noun>:<verb>"`);
     }
-    if (!certificate.namespaces.includes("platform")) {
-      refuse('the certificate doesn\'t allow the "platform" namespace');
-    }
     if (!USES.has(declared.use)) refuse(`action "${action}" needs a use of read, remove or change`);
   }
   for (const action of Object.keys(authorization.auditActions ?? {})) {
     if (!PLATFORM_ACTION.test(action)) refuse(`audit action "${action}" must be named "platform:<noun>:<verb>"`);
-    if (!certificate.namespaces.includes("platform")) {
-      refuse('the certificate doesn\'t allow the "platform" namespace');
-    }
   }
 
   const providers = declaration.signIn?.providers ?? [];
@@ -155,12 +148,19 @@ export function defineExtension(declaration: ExtensionDeclaration): Extension {
   }
   if (declaration.connect !== undefined && typeof declaration.connect !== "function")
     refuse("connect must be a function");
+  const publicKeys = declaration.licensing?.publicKeys;
+  if (publicKeys !== undefined) {
+    try {
+      trustLicenseKeys(publicKeys, "licensing.publicKeys");
+    } catch (error) {
+      refuse(error instanceof Error ? error.message : "licensing.publicKeys isn't a JWK set");
+    }
+  }
 
   return Object.freeze({
     id,
     version: declaration.version,
-    certificate,
-    feature: certificate.feature,
+    feature,
     authorization,
     signIn: { providers },
     provisioning: declaration.provisioning ?? null,

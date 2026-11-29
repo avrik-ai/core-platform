@@ -11,6 +11,7 @@ import type { CorePlatformDirectory } from "../directory/create-directory";
 import { directoryInternalsOf } from "../directory/internals";
 import { type Grant, grantEntitlement, listGrants, revokeEntitlement } from "./grants";
 import { type LicensingInternals, registerLicensing } from "./internals";
+import { type JsonWebKeySet, trustLicenseKeys } from "./keys";
 import { sendNotices } from "./notices";
 import { installationIdOf } from "./org-licensing";
 import { registerRoutes } from "./routes";
@@ -18,6 +19,11 @@ import { registerRoutes } from "./routes";
 export type LicensingOptions = {
   /** Default true. False hides the key controls and refuses key changes, for hosted installs (FR-038). */
   keys?: boolean;
+  /**
+   * The public keys the product's license keys are signed with, a JWK set of Ed25519 keys. core-platform carries
+   * none, so without them only billing grants license paid modules. Extensions add their own.
+   */
+  publicKeys?: JsonWebKeySet;
 };
 
 export type CorePlatformLicensing = {
@@ -43,6 +49,7 @@ export function createCorePlatformLicensing(
   directory: CorePlatformDirectory,
   options: LicensingOptions = {},
 ): CorePlatformLicensing {
+  if (options.publicKeys !== undefined) trustLicenseKeys(options.publicKeys, "licensing.publicKeys");
   const directoryInternals = directoryInternalsOf(directory);
   const auth003 = internalsOf(directory.auth);
   const internals: LicensingInternals = { directory: directoryInternals, keys: options.keys ?? true, routes: [] };

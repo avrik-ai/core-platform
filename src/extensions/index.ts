@@ -11,7 +11,6 @@ export {
   type ProvisioningAudit,
   ProvisioningError,
 } from "../server/directory/provisioning";
-export type { ExtensionCertificate } from "../server/extensions/certificate";
 export { defineExtension } from "../server/extensions/define-extension";
 export { ExtensionDeclarationError, ExtensionServiceError, SecretUnreadableError } from "../server/extensions/errors";
 export { extensionServices } from "../server/extensions/services";
@@ -23,6 +22,7 @@ export type {
   ExtensionDeclaration,
   ExtensionServices,
 } from "../server/extensions/types";
+export type { JsonWebKeySet } from "../server/license/keys";
 export {
   ExtensionTablesError,
   sealExtensionTables,

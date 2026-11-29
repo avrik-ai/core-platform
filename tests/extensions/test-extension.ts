@@ -1,5 +1,5 @@
 /**
- * The test extension (feature 012, research R14): a generic extension, signed with an in-memory test key, that core's
+ * The test extension (feature 012, research R14): a generic extension that core's
  * tests use to exercise every extension point. It's never published, and it isn't the enterprise implementation: its
  * condition kinds are small stand-ins with their own names.
  *
@@ -27,7 +27,6 @@ import {
   type SignInProvider,
   SignInRequirementError,
 } from "../../src/server/index.ts";
-import { testCertificate } from "./certificates.ts";
 
 export const TEST_PROVIDER = "test-sso";
 export const TEST_SIGN_IN_PATH = "/sign-in/test-sso";
@@ -109,7 +108,7 @@ export const TEST_PROVISIONING_TOKEN = "test-provisioning-token-0123456789";
 export const testExtension = defineExtension({
   id: "testext",
   version: "1.0.0",
-  certificate: testCertificate({ id: "testext", features: ["test-enterprise"] }),
+  licensing: { feature: "test-enterprise" },
   signIn: { providers: [testProvider] },
   authorization: {
     actions: {

@@ -1,7 +1,8 @@
 // @vitest-environment node
 /** verifyLicense for paid modules' own code (feature 009 task T062, contracts/server.md, research R12). */
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { forgetTrustedLicenseKeys, trustLicenseKeys } from "../../../src/server/license/keys.ts";
 import { verifyLicense } from "../../../src/server/license/verify.ts";
 import { claims, createTestSigner, type TestSigner } from "../../support/license-signer.ts";
 
@@ -18,7 +19,25 @@ beforeAll(async () => {
 const base = (overrides = {}) =>
   claims({ scope: { org: ORG }, iat: S - 400 * DAY, nbf: S - 400 * DAY, exp: S + 100 * DAY, ...overrides });
 
+afterEach(() => {
+  forgetTrustedLicenseKeys();
+});
+
 describe("verifyLicense", () => {
+  it("accepts the keys the product trusts, and keys passed as publicKeys", async () => {
+    const product = await createTestSigner({ kid: "reports-1" });
+    const key = await product.sign(base());
+    expect(await verifyLicense(key, { module: "reports", now: NOW })).toEqual({
+      licensed: false,
+      reason: "unknown-signer",
+    });
+    expect((await verifyLicense(key, { module: "reports", now: NOW, publicKeys: product.publicJwks })).licensed).toBe(
+      true,
+    );
+    trustLicenseKeys(product.publicJwks, "licensing.publicKeys");
+    expect((await verifyLicense(key, { module: "reports", now: NOW })).licensed).toBe(true);
+  });
+
   it("never reads CORE_PLATFORM_LICENSE_TEST_KEYS, even outside production: test keys only through testKeys", async () => {
     const saved = process.env.CORE_PLATFORM_LICENSE_TEST_KEYS;
     process.env.CORE_PLATFORM_LICENSE_TEST_KEYS = JSON.stringify(signer.publicJwks);

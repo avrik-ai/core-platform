@@ -1,7 +1,7 @@
 /**
  * The extension API's shapes (feature 012, specs/012-editions-extension-points/contracts/extensions.md). They are
- * contract under constitution Principle V: they change only additively in minor versions. The extension points are
- * reserved for extensions signed by Avrik (FR-006a), and described for their maintainers in the feature's contracts
+ * contract under constitution Principle V: they change only additively in minor versions. A product chooses its
+ * extensions by passing them to createConsole; they're described for their maintainers in the feature's contracts
  * rather than in the public docs (FR-006b).
  */
 import "server-only";
@@ -14,8 +14,8 @@ import type { CorePlatformAuthz } from "../authz/create-authz";
 import type { ActionDeclaration } from "../authz/declarations";
 import type { ModuleAdminPageProps, ModulePageProps } from "../console/types";
 import type { ProvisioningApi } from "../directory/provisioning";
+import type { JsonWebKeySet } from "../license/keys";
 import type { SealedTableDefinition } from "../trust/registry";
-import type { ExtensionCertificate } from "./certificate";
 
 /** What an action is for, which decides what still works without a license (FR-026, research R10). */
 export type ActionUse = "read" | "remove" | "change";
@@ -180,11 +180,14 @@ export type ExtensionServices = {
 };
 
 export type ExtensionDeclaration = {
-  /** `^[a-z][a-z0-9-]{1,30}$`; must equal the certificate's id. */
+  /** `^[a-z][a-z0-9-]{1,30}$`. */
   id: string;
   version: string;
-  /** The signed text that admits the extension (research R2). */
-  certificate: string;
+  /**
+   * The extension's licensed feature, such as "enterprise", which license keys and grants name like a module, and the
+   * public keys its license keys are signed with. Those keys are trusted for every license key in the process.
+   */
+  licensing?: { feature: string; publicKeys?: JsonWebKeySet };
   authorization?: ExtensionAuthorization;
   signIn?: { providers: SignInProvider[] };
   provisioning?: ProvisioningContribution;
@@ -207,8 +210,7 @@ export type ExtensionDeclaration = {
 /** A checked extension, as `defineExtension` returns it. */
 export type Extension = Readonly<
   Required<Pick<ExtensionDeclaration, "id" | "version">> & {
-    certificate: ExtensionCertificate;
-    /** The licensed feature from the certificate, or null. */
+    /** The licensed feature, or null. */
     feature: string | null;
     authorization: ExtensionAuthorization;
     signIn: { providers: SignInProvider[] };
