@@ -118,7 +118,7 @@ describe("entry point boundaries", () => {
     ).toEqual([]);
     // Package names, without subpaths such as drizzle-orm/pg-core.
     const names = new Set(packages.filter((name) => !name.startsWith("node:")).map((name) => name.split("/")[0]));
-    expect([...names].sort()).toEqual(["drizzle-orm", "server-only", "uuid", "zod"]);
+    expect([...names].sort()).toEqual(["drizzle-orm", "server-only", "uuid"]);
   });
 
   it("./ui imports nothing from the other entry points", () => {
