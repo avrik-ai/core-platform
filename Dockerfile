@@ -10,7 +10,9 @@
 # The build stage runs on the build machine's platform: its output is plain JavaScript and WASM, so only the runtime
 # stage runs per target platform (linux/amd64 and linux/arm64).
 
-FROM --platform=$BUILDPLATFORM node:24-slim AS deps
+# Base images are named by digest as well as tag, so a build gets the image that was checked, not whatever the tag
+# points to that day. To move to a newer one: `docker buildx imagetools inspect node:24-slim`, and put its digest here.
+FROM --platform=$BUILDPLATFORM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -40,7 +42,7 @@ RUN DATABASE_URL=postgres://build@127.0.0.1:9/none \
 EXPOSE 3000
 CMD ["pnpm", "start"]
 
-FROM node:24-slim AS runtime
+FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS runtime
 ARG VERSION=0.0.0
 ARG REVISION=unknown
 ARG CREATED=unknown

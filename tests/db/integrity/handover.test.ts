@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import { HANDOVER_TABLES } from "../../../scripts/check-migrations.ts";
 import { migrateCorePlatform } from "../../../src/db/migrate.ts";
+import { handoverNotice } from "../../../src/tools/db-cli.ts";
 import { browser, createTestAuth } from "../auth/helpers.ts";
 import { loadRepresentativeData } from "../fixtures/representative-data.ts";
 import { createDatabase, dropDatabase, type TestDatabase } from "../helpers.ts";
@@ -61,6 +62,11 @@ describe("migration 0021 hands the enterprise tables over", () => {
       expect(required).toBeDefined();
 
       await migrateCorePlatform(database.db);
+      // The migrate command says the moved tables are there, since nothing manages them until they're adopted.
+      const warnings: string[] = [];
+      await handoverNotice(database.db as never, { error: (line) => warnings.push(line) });
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(`core_platform_handover holds ${HANDOVER_TABLES.length} table(s)`);
 
       for (const table of HANDOVER_TABLES) {
         expect(await exists(database, `core_platform.${table}`), table).toBe(false);
@@ -107,6 +113,9 @@ describe("migration 0021 hands the enterprise tables over", () => {
         "select 1 from information_schema.schemata where schema_name = 'core_platform_handover'",
       );
       expect(schemas).toEqual([]);
+      const warnings: string[] = [];
+      await handoverNotice(database.db as never, { error: (line) => warnings.push(line) });
+      expect(warnings).toEqual([]);
     } finally {
       await dropDatabase(database);
     }

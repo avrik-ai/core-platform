@@ -22,6 +22,13 @@ export function corePlatformPoolOptions(
   connectionString: string,
   overrides: Partial<Omit<CorePlatformPoolOptions, "connectionString">> = {},
 ): CorePlatformPoolOptions {
+  if (process.env.NODE_ENV === "production" && !warnedAboutEncryption && !("ssl" in overrides)) {
+    const problem = unencryptedConnection(connectionString);
+    if (problem) {
+      warnedAboutEncryption = true;
+      console.warn(`[core-platform] database: ${problem}`);
+    }
+  }
   return {
     connectionString,
     max: 10,
@@ -31,6 +38,31 @@ export function corePlatformPoolOptions(
     idle_in_transaction_session_timeout: 60_000,
     ...overrides,
   };
+}
+
+let warnedAboutEncryption = false;
+
+/**
+ * Why a connection to this database wouldn't be encrypted, or null when it would be, or when it stays on one host or
+ * a private network name. Sessions, password hashes and every access record cross this connection, so on any other
+ * network it needs TLS that checks the server's certificate (docs/database.md, section 3).
+ */
+export function unencryptedConnection(connectionString: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(connectionString);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  // A socket, this machine, or a single-label name such as a compose service: the traffic doesn't leave the host's
+  // own network.
+  if (host === "" || host === "localhost" || host === "::1" || /^127\./.test(host) || !host.includes(".")) return null;
+  const mode = url.searchParams.get("sslmode");
+  if (url.searchParams.get("ssl") === "true" || mode === "require" || mode === "verify-ca" || mode === "verify-full") {
+    return null;
+  }
+  return `DATABASE_URL names ${host} with no sslmode, so the connection isn't encrypted and the server isn't checked. Add sslmode=verify-full (docs/database.md, section 3).`;
 }
 
 /** What watchPool needs of a pool: node-postgres's Pool has it. */
