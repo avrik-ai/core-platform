@@ -147,3 +147,23 @@ export async function schemaProblem(db: Executor): Promise<SchemaProblem | null>
     ? { reason: "rule", detail: `${rule.relation} has a rewrite rule, which could add changes to the platform's own.` }
     : null;
 }
+
+/**
+ * What's wrong with the role this connection uses, or null: a superuser, or a role that owns the platform's tables,
+ * can turn off the triggers that guard platform records and change the schema, so anything that can run SQL through
+ * the console's connection, such as an injection in a product's module, can too. Seals still catch what it then
+ * changes, but the audit log's append-only rule and the retention floor are the database's alone to keep
+ * (docs/database.md, section 8).
+ */
+export async function databaseRoleProblem(db: Executor): Promise<string | null> {
+  const { rows } = await db.execute(
+    sql`select current_user::text as role,
+               coalesce((select rolsuper from pg_roles where rolname = current_user), false) as superuser,
+               pg_has_role(current_user, (select relowner from pg_class where oid = 'core_platform.audit_log'::regclass),
+                           'USAGE') as owner`,
+  );
+  const row = rows[0] as { role?: string; superuser?: boolean; owner?: boolean } | undefined;
+  if (!row || (!row.superuser && !row.owner)) return null;
+  const what = row.superuser ? "a superuser" : "the owner of the core_platform tables";
+  return `The database role "${row.role}" is ${what}: it can turn off the triggers that guard platform records. Run the console as a role with only SELECT, INSERT, UPDATE and DELETE on the tables, and keep this one for migrations (docs/database.md, section 8).`;
+}

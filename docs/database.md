@@ -325,6 +325,10 @@ GRANT EXECUTE ON FUNCTION core_platform.remove_expired_audit(uuid, timestamptz, 
   transactions, and a runtime role can set them with SQL too. Those triggers catch mistakes; they aren't the
   protection. A record written that way has no valid seal, so it's refused when read and its group is locked
   ([security.md](security.md)). The audit log is the exception: its trigger opens only for the owner role.
+- **The console says when it isn't set up this way.** In production it warns once at start when its role is a
+  superuser or owns the tables, and `core-platform trust status` says the same of the role it runs as. The compose
+  files in this repository and the product starter run everything as one role, to start with one command: split the
+  roles before production.
 - **Without the grant, the daily retention run fails** with "permission denied for function", and removes nothing.
 - **Turn on the database's activity logging** (such as `pgaudit`, or your provider's equivalent), so a change made
   outside the platform leaves a trace there too.
