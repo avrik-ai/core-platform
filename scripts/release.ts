@@ -852,19 +852,14 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
       );
       return;
     }
-    // Pushing the go/ tag is the Go module's release.
+    // Pushing the go/ tags is the Go modules' release. The vX.Y.Z tag goes in a push of its own: GitHub starts no
+    // workflow for a push of more than three tags, and that tag is what starts the release workflow.
     run(
       "git",
-      [
-        "push",
-        "--atomic",
-        "origin",
-        "HEAD:refs/heads/main",
-        `refs/tags/v${version}`,
-        ...goTags(version).map((tag) => `refs/tags/${tag}`),
-      ],
+      ["push", "--atomic", "origin", "HEAD:refs/heads/main", ...goTags(version).map((tag) => `refs/tags/${tag}`)],
       root,
     );
+    run("git", ["push", "origin", `refs/tags/v${version}`], root);
   },
 
   workflow: followWorkflow,

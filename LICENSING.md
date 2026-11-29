@@ -1,9 +1,9 @@
 # Licensing
 
 core-platform is source-available under the [Business Source License 1.1](LICENSE) (BSL, SPDX `BUSL-1.1`). The
-licensor and copyright holder is Avrik AI, Inc. ("Avrik"). This page
-explains the license in plain language. It's a summary, not legal advice; if the two ever differ, [LICENSE](LICENSE)
-is what applies.
+licensor and copyright holder is ModelX AI, Inc., which offers core-platform under its Avrik AI brand; "Avrik" on this
+page means ModelX AI, Inc. This page explains the license in plain language. It's a summary, not legal advice; if
+the two ever differ, [LICENSE](LICENSE) is what applies.
 
 ## In short
 

@@ -64,8 +64,8 @@ maintainers do for work done with Claude Code.
 
 ## License of contributions
 
-core-platform is distributed under the Business Source License 1.1 ([LICENSING.md](LICENSING.md)), and Avrik AI, Inc.
-is its licensor. Contributions are accepted under the Apache License, Version 2.0, which lets Avrik include them in
-core-platform under the BSL; each contribution also stays available under Apache-2.0 from its author. Contributors
-keep the copyright in their contributions. [CONTRIBUTORS.md](CONTRIBUTORS.md) lists the maintainer and contributors;
+core-platform is distributed under the Business Source License 1.1 ([LICENSING.md](LICENSING.md)), and ModelX AI, Inc.,
+whose brand Avrik AI is, is its licensor. Contributions are accepted under the Apache License, Version 2.0, which lets
+ModelX AI, Inc. include them in core-platform under the BSL; each contribution also stays available under Apache-2.0
+from its author. Contributors keep the copyright in their contributions. [CONTRIBUTORS.md](CONTRIBUTORS.md) lists the maintainer and contributors;
 add yourself in your first pull request if you'd like to be listed.

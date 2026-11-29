@@ -1,10 +1,11 @@
 # Contributors
 
-core-platform is maintained by Avrik AI, Inc., the licensor and copyright holder ([LICENSING.md](LICENSING.md)).
+core-platform is maintained by ModelX AI, Inc., the licensor and copyright holder ([LICENSING.md](LICENSING.md)),
+under its Avrik AI brand.
 
 ## Maintainer
 
-- [@avrikai](https://github.com/avrikai), for Avrik AI, Inc. Reviews, merges and releases. Security reports go to the
+- [@avrikai](https://github.com/avrikai), for ModelX AI, Inc. Reviews, merges and releases. Security reports go to the
   maintainer as [SECURITY.md](SECURITY.md) describes.
 
 ## Contributors
@@ -15,7 +16,7 @@ core-platform is maintained by Avrik AI, Inc., the licensor and copyright holder
 
 Much of core-platform was written with Claude, an AI assistant, working with the maintainer. Those commits carry a
 `Co-Authored-By: Claude` trailer. Claude is credited here as a tool that did much of the work. It holds no rights in
-the code. The maintainer reviewed, tested and submitted every change, and Avrik AI, Inc. licenses it as part of
+the code. The maintainer reviewed, tested and submitted every change, and ModelX AI, Inc. licenses it as part of
 core-platform.
 
 ## Third-party work
