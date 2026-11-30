@@ -6,9 +6,11 @@ Licensor:             ModelX AI, Inc.
 Licensed Work:        core-platform, including the @avrik-ai/core-platform package, its Go modules and its
                       Python package. The Licensed Work is (c) 2026 ModelX AI, Inc.
 Additional Use Grant: You may make production use of the Licensed Work, provided that, at the time of
-                      that use, your Organization (a) had total revenue of less than US$5,000,000 in its
-                      most recently completed fiscal year, and (b) has received total funding of less
-                      than US$5,000,000 since it was formed.
+                      that use, your Organization has (a) annual recurring revenue (ARR) of less than
+                      US$5,000,000, and (b) received total funding of less than US$5,000,000 since it was
+                      formed. An Organization with ARR of US$5,000,000 or more, or with total funding of
+                      US$5,000,000 or more, may not make production use of the Licensed Work under this
+                      Additional Use Grant, and needs a commercial license from the Licensor for it.
 
                       For clarity, development, testing, continuous integration, evaluation, staging and
                       other pre-production environments, demonstrations, education and research are
@@ -25,16 +27,17 @@ Additional Use Grant: You may make production use of the Licensed Work, provided
                       than 50% of an entity's voting interests or having the power to direct its
                       management and policies.
 
-                      "Total revenue" means the Organization's combined gross revenue from all sources,
-                      before any deductions.
+                      "Annual recurring revenue" or "ARR" means the Organization's recurring revenue for
+                      the most recent full calendar month, multiplied by twelve. Recurring revenue is
+                      revenue from subscriptions, licenses, maintenance, support, usage-based fees and
+                      other agreements that renew or recur, before any deductions.
 
                       "Total funding" means the combined amount of money the Organization has received
                       from investors, including through the sale of equity, convertible notes, simple
                       agreements for future equity (SAFEs) and similar instruments.
 
                       Amounts in another currency are converted to US dollars at the exchange rate on the
-                      last day of the fiscal year, for revenue, or on the day the money was received, for
-                      funding.
+                      last day of that month, for ARR, or on the day the money was received, for funding.
 
                       An Organization that stops meeting these conditions may not continue production
                       use under this Additional Use Grant, and needs a commercial license from the
