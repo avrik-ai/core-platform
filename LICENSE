@@ -3,12 +3,12 @@ Business Source License 1.1
 Parameters
 
 Licensor:             ModelX AI, Inc.
-Licensed Work:        core-platform, including the @avrik-ai/core-platform package, its Go module and its
+Licensed Work:        core-platform, including the @avrik-ai/core-platform package, its Go modules and its
                       Python package. The Licensed Work is (c) 2026 ModelX AI, Inc.
 Additional Use Grant: You may make production use of the Licensed Work, provided that, at the time of
-                      that use, your Organization (a) had total revenue of less than US$1,000,000 in its
+                      that use, your Organization (a) had total revenue of less than US$5,000,000 in its
                       most recently completed fiscal year, and (b) has received total funding of less
-                      than US$1,000,000 since it was formed.
+                      than US$5,000,000 since it was formed.
 
                       For clarity, development, testing, continuous integration, evaluation, staging and
                       other pre-production environments, demonstrations, education and research are

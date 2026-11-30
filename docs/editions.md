@@ -3,7 +3,7 @@
 The platform ships in two editions:
 
 - **core-platform**, this repository: source-available under the Business Source License 1.1, complete and secure on
-  its own. Non-production use is free for everyone, and production use is free for organizations under US$1M in
+  its own. Non-production use is free for everyone, and production use is free for organizations under US$5M in
   revenue and funding ([LICENSING.md](../LICENSING.md)).
 - **core-platform-ee**: the commercial enterprise edition, a separate package that builds on core-platform through its
   extension points. It's licensed with one feature, `enterprise`, which a license key or billing grant names like a

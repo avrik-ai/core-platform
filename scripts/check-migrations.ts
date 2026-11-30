@@ -70,7 +70,7 @@ export function handoverProblem(code: string): string | null {
     const listed = [...(code.match(/ARRAY\[([^\]]*)\]/i)?.[1] ?? "").matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
     if (listed.length === 0) return "a handover block must list the tables it moves";
     const other = listed.find((name) => !HANDOVER_TABLES.includes(name as string));
-    return other ? `hands over ${other}, which isn't one of feature 012's tables` : null;
+    return other ? `hands over ${other}, which isn't one of the extension tables` : null;
   }
   const targets = [
     ...code.matchAll(
@@ -78,7 +78,7 @@ export function handoverProblem(code: string): string | null {
     ),
   ].map((match) => match[1] as string);
   const other = targets.find((name) => !HANDOVER_OBJECTS.has(name));
-  return other ? `removes ${other}, which isn't one of feature 012's tables or their guards` : null;
+  return other ? `removes ${other}, which isn't one of the extension tables or their guards` : null;
 }
 
 function statements(sql: string): string[] {

@@ -12,9 +12,9 @@ the two ever differ, [LICENSE](LICENSE) is what applies.
   the size of your organization.
 - **Production use is free for small organizations.** Your organization can run core-platform in production at no
   cost while both are true:
-  - its total revenue in its most recently completed fiscal year was under US$1,000,000, and
-  - the total funding it has raised since it was formed is under US$1,000,000.
-- **Larger organizations need a commercial license for production use.** If either amount is US$1,000,000 or more,
+  - its total revenue in its most recently completed fiscal year was under US$5,000,000, and
+  - the total funding it has raised since it was formed is under US$5,000,000.
+- **Larger organizations need a commercial license for production use.** If either amount is US$5,000,000 or more,
   production use needs a paid license from Avrik.
 - **Every version becomes open source after four years.** Four years after a version is published, that version is
   also available under the Apache License, Version 2.0.
@@ -42,9 +42,10 @@ If you use core-platform only for yourself, as an individual, your organization 
 | --- | --- |
 | A developer at a large bank trying core-platform on a laptop | No: non-production use |
 | A large company running core-platform in its test and staging environments | No: non-production use |
-| A bootstrapped startup with US$400,000 revenue, in production | No |
-| A startup with no revenue that raised a US$2,000,000 seed round, in production | Yes: funding over the cap |
-| A company with US$5,000,000 revenue, in production | Yes: revenue over the cap |
+| A bootstrapped company with US$2,000,000 revenue, in production | No |
+| A startup with no revenue that raised a US$3,000,000 seed round, in production | No |
+| A startup that has raised US$8,000,000 in total, in production | Yes: funding over the cap |
+| A company with US$12,000,000 revenue, in production | Yes: revenue over the cap |
 | A student or researcher using it for a project | No |
 | An agency building a product on core-platform for a client, which the client runs in production | The client's size decides whether the client needs a license |
 
