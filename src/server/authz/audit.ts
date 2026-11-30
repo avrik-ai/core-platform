@@ -57,7 +57,7 @@ export const auditFaults = { failNext: 0 };
 
 export class AuditWriteError extends Error {
   constructor(cause: unknown) {
-    super("The authorization decision couldn't be recorded, so it was refused (FR-032a).", { cause });
+    super("The authorization decision couldn't be recorded, so it was refused.", { cause });
     this.name = "AuditWriteError";
   }
 }

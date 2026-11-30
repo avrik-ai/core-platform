@@ -650,8 +650,8 @@ async function checkProduct(
     compose(["down", "--volumes"]);
     for (const image of [...images, POSTGRES_IMAGE]) capture("docker", ["image", "rm", "--force", image]);
     const cold = await up("cold", ["compose.yaml", "compose.override.yaml", "compose.cold.yaml"]);
-    note(log, `product cold start: ${cold}s (SC-008: under 600s)`);
-    if (cold >= 600) throw new CheckFailed(`the product's cold start took ${cold}s, over SC-008's 10 minutes`);
+    note(log, `product cold start: ${cold}s (under 600s)`);
+    if (cold >= 600) throw new CheckFailed(`the product's cold start took ${cold}s, over 10 minutes`);
     if (compose(["down", "--volumes"]) !== 0) throw new CheckFailed("docker compose down --volumes failed");
     const warm = await up("warm", []);
     note(log, `product warm start: ${warm}s`);
@@ -759,7 +759,7 @@ export async function runReleaseJob(
 
     return {
       passed: true,
-      note: `v${version}: rehearsal ${rehearsal}s; product cold ${cold}s, warm ${warm}s (SC-008); ${openapi}`,
+      note: `v${version}: rehearsal ${rehearsal}s; product cold ${cold}s, warm ${warm}s; ${openapi}`,
     };
   } catch (error) {
     if (error instanceof CheckFailed) return { passed: false, note: error.message };

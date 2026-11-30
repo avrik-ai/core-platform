@@ -120,7 +120,7 @@ function validate(options: CorePlatformAuthOptions) {
   if (published) throw new Error(`createCorePlatformAuth: ${published}`);
   const url = new URL(options.baseURL);
   if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
-    throw new Error("createCorePlatformAuth: `baseURL` must use https outside local development (FR-032).");
+    throw new Error("createCorePlatformAuth: `baseURL` must use https outside local development.");
   }
 }
 
