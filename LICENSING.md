@@ -12,10 +12,10 @@ the two ever differ, [LICENSE](LICENSE) is what applies.
   the size of your organization.
 - **Production use is free for small organizations.** Your organization can run core-platform in production at no
   cost while both are true:
-  - its total revenue in its most recently completed fiscal year was under US$5,000,000, and
+  - its annual recurring revenue (ARR) is under US$5,000,000, and
   - the total funding it has raised since it was formed is under US$5,000,000.
-- **Larger organizations need a commercial license for production use.** If either amount is US$5,000,000 or more,
-  production use needs a paid license from Avrik.
+- **Larger organizations need a commercial license for production use.** An organization with ARR of US$5,000,000 or
+  more, or with total funding of US$5,000,000 or more, needs a paid license from Avrik for production use.
 - **Every version becomes open source after four years.** Four years after a version is published, that version is
   also available under the Apache License, Version 2.0.
 
@@ -28,13 +28,15 @@ company is not a small organization, even if the subsidiary itself is small.
 
 If you use core-platform only for yourself, as an individual, your organization is you.
 
-## Revenue and funding
+## ARR and funding
 
-- **Revenue** is gross revenue from all sources, before deductions, in the most recently completed fiscal year.
+- **ARR** (annual recurring revenue) is the organization's recurring revenue for the most recent full calendar month,
+  multiplied by twelve. Recurring revenue comes from subscriptions, licenses, maintenance, support, usage-based fees
+  and other agreements that renew or recur, before deductions.
 - **Funding** is all the money the organization has received from investors since it was formed, through equity,
   convertible notes, SAFEs and similar instruments, added up over every round.
-- Amounts in other currencies are converted to US dollars at the exchange rate on the last day of the fiscal year,
-  for revenue, or on the day the money was received, for funding.
+- Amounts in other currencies are converted to US dollars at the exchange rate on the last day of that month, for
+  ARR, or on the day the money was received, for funding.
 
 ## Examples
 
@@ -42,10 +44,11 @@ If you use core-platform only for yourself, as an individual, your organization 
 | --- | --- |
 | A developer at a large bank trying core-platform on a laptop | No: non-production use |
 | A large company running core-platform in its test and staging environments | No: non-production use |
-| A bootstrapped company with US$2,000,000 revenue, in production | No |
+| A bootstrapped company with US$2,000,000 ARR, in production | No |
 | A startup with no revenue that raised a US$3,000,000 seed round, in production | No |
 | A startup that has raised US$8,000,000 in total, in production | Yes: funding over the cap |
-| A company with US$12,000,000 revenue, in production | Yes: revenue over the cap |
+| A company with US$5,000,000 ARR, in production | Yes: ARR at the cap |
+| A company with US$12,000,000 ARR, in production | Yes: ARR over the cap |
 | A student or researcher using it for a project | No |
 | An agency building a product on core-platform for a client, which the client runs in production | The client's size decides whether the client needs a license |
 
