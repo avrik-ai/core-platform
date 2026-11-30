@@ -9,6 +9,7 @@
  */
 
 import { bundledPackages } from "./build-cli.ts";
+import { GO_MODULES } from "./go-modules.ts";
 import { exceptions, licenseAllowed, noticesSection, type PackageLicense, withSection } from "./licenses.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -57,6 +58,15 @@ if (expected !== notices) {
     problems.push(
       "THIRD_PARTY_NOTICES.md's dependency section is out of date. Run: node scripts/check-licenses.ts --write",
     );
+}
+
+// Each published module carries the license: a Go module's zip holds only its own folder, and the wheel only python/.
+const license = readFileSync(resolve(root, "LICENSE"), "utf8");
+for (const folder of [...GO_MODULES, "python"]) {
+  const copy = resolve(root, folder, "LICENSE");
+  if (!existsSync(copy) || readFileSync(copy, "utf8") !== license) {
+    problems.push(`${folder}/LICENSE must be a copy of LICENSE, since that module is published on its own`);
+  }
 }
 
 const readme = readFileSync(resolve(root, "README.md"), "utf8");

@@ -1,7 +1,7 @@
 {
   "name": "@avrik-ai/core-platform",
   "version": "0.1.0",
-  "description": "Shared source-available platform layer for Avrik products: design system, theme tokens and data widgets.",
+  "description": "The source-available platform layer for products: sign-in, server-side authorization with Cedar, orgs and teams, audit, licensing and a brandable admin console, with Go and Python SDKs.",
   "license": "BUSL-1.1",
   "author": "ModelX AI, Inc. <avriktech.ai@gmail.com>",
   "maintainers": ["avrikai <avriktech.ai@gmail.com> (https://github.com/avrikai)"],
