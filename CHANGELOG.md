@@ -1,5 +1,30 @@
 # @avrik-ai/core-platform
 
+## 0.1.1
+
+### Patch Changes
+
+- 62a5f8d: The licensor and copyright holder is ModelX AI, Inc., which offers core-platform under its Avrik AI brand. The
+  license, the notices and the package and Python metadata name it, in place of "Avrik AI, Inc.", which 0.1.0's tags
+  named. `pnpm release` pushes the `vX.Y.Z` tag on its own, so GitHub starts the release workflow; it starts none for a
+  push of more than three tags, which is why 0.1.0 was never published to npm or PyPI.
+  
+  `THIRD_PARTY_NOTICES.md` now lists the packages bundled into the `core-platform` command (`dist/cli.mjs`) with their
+  license texts and notices, which travel with their code, and credits shadcn/ui for the components in
+  `src/ui/components/`.
+- 1c2c47a: The Go key-service modules (`go/keyservice/awskms`, `gcpkms` and `azurekv`) carry the license. Each is published as
+  its own Go module, whose download holds only its own folder, so they shipped without it. `check:licenses` fails when
+  a published module's `LICENSE` differs from the repository's. The license's Licensed Work names the Go modules, and
+  the package description says what core-platform is.
+  
+  Two error messages no longer end with an internal requirement reference: `createCorePlatformAuth`'s refusal of an
+  `http` `baseURL` outside local development, and `AuditWriteError`'s.
+- 1c2c47a: Production use is free for organizations with under US$5,000,000 in annual recurring revenue (ARR) and under
+  US$5,000,000 in total funding, up from US$1,000,000 in revenue and in funding. An organization with ARR of
+  US$5,000,000 or more, or total funding of US$5,000,000 or more, needs a commercial license for production use. ARR is
+  the most recent full month's recurring revenue multiplied by twelve. `LICENSE` and `LICENSING.md`, with its examples,
+  say so.
+
 ## 0.1.0
 
 ### Minor Changes
