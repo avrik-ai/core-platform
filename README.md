@@ -1,19 +1,72 @@
-# core-platform
+# Core Platform - by Avrik AI
 
-The foundation for multi-tenant B2B products: sign-in, organizations, teams and workspaces, Cedar-based authorization,
-API keys and service accounts, an audit log, licensing for paid modules, and a brandable admin console. It runs inside
-your product's Next.js console, and your Go and Python services use the same identities and permissions through small
-SDKs.
+Core Platform is an open-source base platform for building enterprise apps. Anyone can use it to build an
+enterprise-ready app for any project, without building sign-in, organizations, permissions, audit and licensing again.
+It's free to use, change and ship under the [Apache License, Version 2.0](LICENSE).
 
-- **Authentication**: email and password, social sign-in, sessions, account recovery, and short-lived tokens for
-  services, command-line tools and agents.
-- **Orgs, teams and workspaces**: invitations, memberships, single-org or multi-org installations.
-- **Authorization**: built-in and custom roles with Allow and Deny rules, guardrails, a policy simulator, and the same
-  decisions in TypeScript, Go and Python. Admins never write policy code.
-- **API keys and the audit log**: service accounts, personal tokens, key rotation, and a searchable, exportable record
-  of every decision and admin change.
-- **A console you brand**: platform screens, a module system for your own features, and a design system of components
-  and data widgets built on theme tokens.
+It runs inside your product's Next.js console. Your product adds its own features as modules, and your Go and Python
+services use the same identities, permissions and audit log through small SDKs.
+
+## Features
+
+### Identity and access
+
+- **Authentication**: email and password, Google, GitHub and Microsoft sign-in, email verification, account recovery,
+  sessions, and short-lived tokens for services, command-line tools and agents.
+- **Single sign-on**: an org connects its own identity provider over OIDC or SAML, verifies its email domains, and can
+  require single sign-on for them.
+- **SCIM provisioning**: an org's identity provider adds and removes people, and keeps teams in step with its groups.
+  Single sign-on and SCIM are optional, each with its own switch.
+- **Orgs, teams and workspaces**: single-org or multi-org installations, invitations with roles, members, teams, Apps
+  (workspaces) with their own members and modules, org settings and scheduled deletion.
+- **Authorization**: built-in and custom roles, permission sets with Allow and Deny rules, guardrails that cap what any
+  role can grant, a policy simulator and an effective permissions view. Decisions are made with Cedar, and admins never
+  write policy code. The same decisions are available in TypeScript, Go and Python.
+- **Service accounts and API keys**: service accounts, API keys, personal tokens, rotation and expiry warnings.
+
+### Security and compliance
+
+- **Audit log**: a searchable, exportable record of every access decision and admin change, with retention settings.
+  Modules record their own events in it, from the console, Go or Python.
+- **Tamper protection**: every record that grants access carries a keyed seal, and each group of records has a signed
+  statement. Someone with database access alone can't grant anyone access: a record they add, change, delete or
+  restore from a backup is caught and raises an alert.
+- **Audit chain**: audit records are chained, so a removed or changed record shows up in `core-platform audit verify`.
+- **Key protection**: passwords are hashed with the installation key, and stored policies are encrypted. The
+  installation key can be held by AWS KMS, Google Cloud KMS, Azure Key Vault or HashiCorp Vault.
+- **Accessibility**: screens are tested against WCAG 2.2 AA.
+
+### Building your product
+
+- **A console you brand**: your name, logos and colors from one folder, light and dark themes, and a brand checker for
+  contrast.
+- **Modules**: your product's features plug into the console's navigation, routing, authorization and licensing with
+  `defineModule()`.
+- **Design system**: components and data widgets, such as tables, charts, forms and dashboards, built on theme tokens,
+  with a playground that shows every one of them.
+- **Extensions**: add ways to sign in, provisioning sources, Admin pages and API routes to a console.
+- **REST API**: every platform feature under `/api/core-platform/v1`, with an OpenAPI description and a typed client.
+- **Cloud accounts**: customers connect their AWS accounts through a role they create, and modules get short-lived
+  access, with no credential stored.
+- **Licensing for paid modules**: signed license keys verified offline (air-gapped installs work), billing grants, seat
+  and App limits, and a grace period before a license locks. No data is ever deleted.
+- **Operator CLI**: `core-platform` migrates, seeds, and manages orgs, authorization, licenses, keys and tamper
+  protection.
+- **Product starter**: a product repository that runs with one `docker compose up`, and a reference console with
+  example modules.
+
+## Tech stack
+
+| Area | Technology |
+| --- | --- |
+| Console and UI | Next.js 16, React 19, TypeScript, Tailwind CSS 4, shadcn/ui on Radix UI and Base UI, TanStack Table, Recharts |
+| Authentication | Better Auth, with its SSO (OIDC and SAML) and SCIM plugins |
+| Authorization | Cedar, through `@cedar-policy/cedar-wasm` |
+| Database | PostgreSQL 16, 17 or 18, Drizzle ORM and drizzle-kit migrations |
+| Backend SDKs | Go 1.26 or later (`github.com/avrik-ai/core-platform/go`), Python 3.12 or 3.13 (`avrik-core-platform`, with FastAPI and gRPC integrations) |
+| Cloud and key services | AWS (IAM, STS, KMS, SES, S3), Google Cloud KMS, Azure Key Vault, HashiCorp Vault |
+| Testing | Vitest, Playwright with axe accessibility checks, Testcontainers for real Postgres, pytest |
+| Tooling | pnpm, Biome, Changesets, API Extractor, Docker |
 
 [docs/](docs/README.md) has the architecture and the guides.
 
