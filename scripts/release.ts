@@ -1021,7 +1021,7 @@ function imageBuildArgs(
     "--annotation",
     "index:org.opencontainers.image.source=https://github.com/avrik-ai/core-platform",
     "--annotation",
-    "index:org.opencontainers.image.licenses=BUSL-1.1",
+    "index:org.opencontainers.image.licenses=Apache-2.0",
     "--annotation",
     `index:org.opencontainers.image.version=${version}`,
     ".",

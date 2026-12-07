@@ -4,7 +4,7 @@ This page covers the platform's license-key feature: how a product's paid module
 isn't about the license of this repository, which is in [LICENSING.md](../LICENSING.md).
 
 Paid modules need a license. An org gets one from a license key, from the installation's key, or from a billing grant.
-Free modules and every feature of core-platform, the source-available edition, work with no license at all. Features
+Free modules and every feature of core-platform, the open source edition, work with no license at all. Features
 of the commercial edition, core-platform-ee, need one the same way paid modules do ([editions.md](editions.md)). This
 page covers:
 

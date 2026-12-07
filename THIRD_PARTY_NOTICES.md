@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-`@avrik-ai/core-platform` is Copyright (c) 2026 ModelX AI, Inc., and licensed under the Business Source License 1.1
+`@avrik-ai/core-platform` is Copyright (c) 2026 ModelX AI, Inc., and licensed under the Apache License, Version 2.0
 (`LICENSE`). It includes code from the projects below, which remain under their own licenses.
 
 ## next-shadcn-admin-dashboard
