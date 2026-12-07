@@ -9,8 +9,9 @@ owner's role. It covers the installation key, protecting an installation, and wh
 Every record that grants, shapes or restricts access is **sealed**: it carries a keyed hash over its fields and its
 identity, which only someone holding the installation key can make. That covers orgs, members, teams, Apps and their
 modules, roles, permission sets, policies, role assignments, guardrails, service accounts, API keys, invitations,
-sign-in requirements, verified domains, single sign-on connections, SCIM tokens, licenses and billing grants, cloud
-accounts, users, sign-in accounts, password resets and email verifications, and the token-signing keys.
+sign-in requirements, verified domains, single sign-on connections, SCIM tokens and the console's copy of each SCIM
+directory (its people, groups, group members and the teams they became), licenses and billing grants, cloud accounts,
+users, sign-in accounts, password resets and email verifications, and the token-signing keys.
 
 - **A record changed with SQL doesn't verify.** A seal covers a record's table, its primary key and every field that
   decides access, so changing a field, copying a record's seal to another record, or inserting a record with a made-up
@@ -46,10 +47,14 @@ accounts, users, sign-in accounts, password resets and email verifications, and 
 The limit: these protections hold against **database access alone**. Someone who holds the installation key as well as
 the database can do anything the platform can. Keep the key and the database apart (section 4).
 
-One exception, only for orgs that use SCIM: the console's copy of the identity provider's directory isn't sealed. Someone
-who can write to the database could add a person to a group in that copy, and the group's next sync would add them to its
-team, with the team's roles. Members and teams changed with SQL are still caught. An org that gives roles to SCIM teams
-relies on who can write to the database until the copy is sealed too.
+For SCIM, a person or group membership in the directory's copy that doesn't verify grants nothing. A person whose
+record doesn't verify loses the membership the directory gave them. A group whose records don't add up keeps its team
+and the team's roles, but the team loses its members until an operator repairs the group's records (section 5). Each
+one raises an alert.
+
+An installation protected on an earlier version brings the SCIM directory's existing records under seal once, as they
+are, with `core-platform trust upgrade` after migrating. Until then a production console doesn't start, and says so.
+While the tables are still empty, a console brings them under seal as it starts.
 
 ### What a copy of the database shows
 

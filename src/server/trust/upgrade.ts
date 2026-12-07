@@ -23,11 +23,12 @@ import {
   ExtensionTablesError,
   extensionTableStatus,
   extensionTablesProblem,
+  sealCommand,
   sealPendingTables,
 } from "./extension-tables";
 import { checkValue, KeyUnavailableError, rootPublicValue } from "./keys";
 import { loadRecordedTables } from "./recorded-tables";
-import { presentTables, SEALED_TABLES, type SealedTable, tableName } from "./registry";
+import { joinedLater, presentTables, SEALED_TABLES, type SealedTable, tableName } from "./registry";
 import type { TrustRuntime } from "./runtime";
 import {
   checkSeal,
@@ -112,18 +113,26 @@ export async function assertTrustReady(
       );
     }
     await markSeenProtected(db, keys);
-    // An extension's tables join the seal through its migrate command, never as a side effect of starting.
+    // In production, an extension's tables join the seal through its migrate command, never as a side effect of
+    // starting. The platform's own tables that joined later do as a console starts only while they hold no records,
+    // which accepts nothing; with records, through `core-platform trust upgrade`.
     const tables = await extensionTableStatus(db, keys);
     const tablesProblem = extensionTablesProblem(tables);
     if (tablesProblem) throw new TrustNotReadyError(`[core-platform] ${tablesProblem}`);
+    const extensions = tables.pending.filter((table) => !joinedLater(table.name));
+    if (production && extensions.length > 0) {
+      throw new TrustNotReadyError(`[core-platform] ${sealCommand(extensions)} Then start the console again.`);
+    }
     if (tables.pending.length > 0) {
-      if (production) {
-        const names = tables.pending.map(tableName);
+      const log = options.log ?? ((line: string) => console.info(`[core-platform] trust: ${line}`));
+      try {
+        await sealPendingTables(db, runtime, log, { onlyEmpty: production });
+      } catch (error) {
+        if (!(error instanceof ExtensionTablesError)) throw error;
         throw new TrustNotReadyError(
-          `[core-platform] ${names.join(", ")} ${names.length === 1 ? "isn't" : "aren't"} under seal yet. Run the migrate command of the extension ${names.length === 1 ? "it belongs" : "they belong"} to, then start the console again.`,
+          `[core-platform] ${error.message.replace(/ Nothing was changed\.$/, "")} Then start the console again.`,
         );
       }
-      await bringUnderSeal(db, runtime, options.log ?? ((line) => console.info(`[core-platform] trust: ${line}`)));
     }
     return;
   }
@@ -208,7 +217,32 @@ async function sealTable(
 export async function allStateKeys(db: CorePlatformDatabase): Promise<string[]> {
   const orgRows = await db.select({ id: orgs.id }).from(orgs);
   const groups = Array.from({ length: 256 }, (_, index) => `cred:${index.toString(16).padStart(2, "0")}`);
-  return ["builtins", "install", ...orgRows.map((row) => `org:${row.id}`), ...groups];
+  return ["builtins", "install", ...orgRows.map((row) => `org:${row.id}`), ...groups, ...(await keyedStateKeys(db))];
+}
+
+/**
+ * The keys of `keyed` tables: one for each value their rows hold, and each one signed before, whose rows may all be
+ * gone since.
+ */
+async function keyedStateKeys(db: CorePlatformDatabase): Promise<string[]> {
+  const found = new Set<string>();
+  const present = await presentTables(db as never);
+  for (const table of SEALED_TABLES) {
+    if (table.scope !== "keyed" || !table.stateKey || !present.has(tableName(table))) continue;
+    const { prefix, property } = table.stateKey;
+    const column = table.columns[property] as never;
+    const rows = await db
+      .selectDistinct({ value: column })
+      .from(table.table as never)
+      .where(isNotNull(column));
+    for (const row of rows as { value: unknown }[]) found.add(`${prefix}:${String(row.value)}`);
+  }
+  const signed = await db.select({ key: authzVersions.key }).from(authzVersions);
+  for (const { key } of signed) {
+    const kind = key.includes(":") ? key.slice(0, key.indexOf(":")) : key;
+    if (!["builtins", "install", "org", "cred"].includes(kind)) found.add(key);
+  }
+  return [...found].sort();
 }
 
 /** Signs a state key's statement from the rows under it. */

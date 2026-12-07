@@ -25,8 +25,9 @@ import {
 import type { CorePlatformAuthz } from "../authz/create-authz";
 import { createProvisioningApi, type ProvisioningApi, ProvisioningError } from "../directory/provisioning";
 import { trustedDatabase } from "../trust/database";
-import { registerSealedTables } from "../trust/registry";
-import { rowVerifies } from "../trust/verify";
+import { registerSealedTables, sealedTableFor } from "../trust/registry";
+import { loadVerifiedState, rowsOf } from "../trust/state";
+import { keysOf, rowVerifies } from "../trust/verify";
 import { ExtensionServiceError, SecretUnreadableError } from "./errors";
 import type { Extension, ExtensionActor, ExtensionServices, SignInProvider } from "./types";
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
@@ -118,7 +119,20 @@ export function createExtensionServices(context: ServiceContext): ExtensionServi
 
   return {
     db,
-    trust: { verifies: (table, row) => rowVerifies(db, table, row) },
+    trust: {
+      verifies: (table, row) => rowVerifies(db, table, row),
+      async state(key) {
+        const state = await loadVerifiedState(db, await keysOf(db), key);
+        return {
+          locked: state.locked !== null,
+          rows: <Row extends Record<string, unknown>>(table: unknown) => {
+            const sealed = sealedTableFor(table);
+            if (!sealed) throw new ExtensionServiceError(extension.id, "that table isn't sealed");
+            return rowsOf<Row>(state, sealed.name);
+          },
+        };
+      },
+    },
     authz: context.authz,
     auth: context.authHandler ? { handler: authHandler(extension, context.authHandler) } : null,
     requirements: {

@@ -5,7 +5,9 @@
  * that don't exist yet. Minor versions only add optional columns, so the same inserts must keep working against every
  * later version; the upgrade test runs them again after upgrading, as an application on the older version would.
  */
+
 import { newId } from "../../../src/db/ids.ts";
+import { joinedLater } from "../../../src/server/trust/registry.ts";
 import type { TestDatabase } from "../helpers.ts";
 
 /**
@@ -490,7 +492,11 @@ export async function loadRepresentativeData(database: TestDatabase): Promise<nu
   for (const insert of inserts()) {
     if (!tables.has(insert.table) || insert.requires?.some((table) => !tables.has(table))) continue;
     if (insert.when && columns.has(`${insert.table}.${insert.when.column}`) !== insert.when.exists) continue;
-    await database.query(insert.sql, insert.values());
+    // The platform's tables that joined the seal later take sealed records only once a console or `trust upgrade` has
+    // brought them under it, which these rows' made-up trust records don't allow. They're written unsealed, as the
+    // version before wrote them: this checks the schema, and the trust tests check sealing.
+    if (joinedLater(insert.table.replace(/^core_platform\./, ""))) await database.tamper(insert.sql, insert.values());
+    else await database.query(insert.sql, insert.values());
     count++;
   }
   return count;

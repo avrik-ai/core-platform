@@ -101,10 +101,12 @@ export type SealedTableRecord = {
   scope: string;
   restricts: boolean;
   orgProperty?: string;
+  stateKey?: { prefix: string; property: string };
 };
 
 /**
- * The tables outside the platform's own that are under seal, such as an extension's. A table joins when
+ * The tables that came under seal on their own: an extension's, and the platform's tables that joined the seal after
+ * installations were already protected (src/server/trust/registry.ts, LATER_DEFINITIONS). A table joins when
  * `core-platform trust upgrade` seals its records; from then on a record of it without a valid seal is a change made
  * outside the platform, never one to seal as it is. The shape lets commands that load no extension check its records.
  */
@@ -121,7 +123,6 @@ export const sealedExtensionTables = corePlatform.table(
   (t) => [
     maxLengthCheck("sealed_extension_tables_name_length", t.name, 63, 1),
     maxLengthCheck("sealed_extension_tables_schema_length", t.schema, 63, 1),
-    check("sealed_extension_tables_not_platform", sql`${t.schema} <> 'core_platform'`),
   ],
 );
 

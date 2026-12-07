@@ -1169,6 +1169,7 @@ export class ExtensionServiceError extends Error {
 export type ExtensionServices = {
     trust: {
         verifies(table: unknown, row: Record<string, unknown> | null | undefined): Promise<boolean>;
+        state(key: string): Promise<VerifiedRecords>;
     };
     db: CorePlatformDatabase;
     authz: CorePlatformAuthz | null;
@@ -2710,7 +2711,8 @@ export function withSealedSql<T>(pool: pg.Pool, run: (query: SealedQuery) => Pro
 // types/server/console/create-console.d.ts:39:5 - (ae-forgotten-export) The symbol "CorePlatformDatabase" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:52:5 - (ae-forgotten-export) The symbol "ContentSecurityPolicySources" needs to be exported by the entry point index.d.ts
 // types/server/console/create-console.d.ts:91:9 - (ae-forgotten-export) The symbol "PathParams" needs to be exported by the entry point index.d.ts
-// types/server/extensions/types.d.ts:263:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:152:9 - (ae-forgotten-export) The symbol "VerifiedRecords" needs to be exported by the entry point index.d.ts
+// types/server/extensions/types.d.ts:276:5 - (ae-forgotten-export) The symbol "SealedTableDefinition" needs to be exported by the entry point index.d.ts
 // types/server/license/keys-store.d.ts:41:9 - (ae-forgotten-export) The symbol "LicenseSource" needs to be exported by the entry point index.d.ts
 // types/server/trust/keys.d.ts:58:5 - (ae-forgotten-export) The symbol "KeyServiceResolver" needs to be exported by the entry point index.d.ts
 

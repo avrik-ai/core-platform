@@ -153,7 +153,10 @@ function keyServiceTarget(options: Record<string, string>): { keyService?: KeySe
   return { keyService: { provider, keyRef } };
 }
 
-const STATE_KEY = /^(builtins|install|org:[0-9a-f-]{36}|cred:[0-9a-f]{2})$/;
+/** The forms `authz_versions_key_valid` accepts; `<prefix>:<value>` is a keyed table's, such as `scim-group:<id>`. */
+const STATE_KEY = /^(builtins|install|org:[0-9a-f-]{36}|cred:[0-9a-f]{2}|[a-z][a-z0-9-]{1,30}:[A-Za-z0-9_-]{1,64})$/;
+const STATE_KEY_FORMS =
+  "builtins, install, org:<org id>, cred:<2 hex digits> or <prefix>:<value>, such as scim-group:<id>";
 
 /** `trust repair <state key> --by <name> --accept|--remove [--yes]`, `trust accept-restore --by <name> [--yes]` */
 function parseRepair(
@@ -186,7 +189,7 @@ function parseRepair(
   if (!by) return { error: `${sub} needs --by <your name>, recorded in the audit log` };
   if (sub === "accept-restore") return { command: "accept-restore", databaseUrl, by, yes };
   if (!key || !STATE_KEY.test(key)) {
-    return { error: "repair needs a state key: builtins, install, org:<org id> or cred:<2 hex digits>" };
+    return { error: `repair needs a state key: ${STATE_KEY_FORMS}` };
   }
   if (!mode) return { error: "repair needs --accept (seal what fails as it is) or --remove (delete what fails)" };
   return { command: "repair", databaseUrl, key, by, mode, yes };
@@ -252,8 +255,8 @@ function parseVerify(rest: string[], env: Record<string, string | undefined>): T
     else key = arg;
   }
   if (!databaseUrl) return { error: "Set DATABASE_URL or pass --database-url" };
-  if (key && !/^(builtins|install|org:[0-9a-f-]{36}|cred:[0-9a-f]{2})$/.test(key)) {
-    return { error: `${key} isn't a state key: builtins, install, org:<org id> or cred:<2 hex digits>` };
+  if (key && !STATE_KEY.test(key)) {
+    return { error: `${key} isn't a state key: ${STATE_KEY_FORMS}` };
   }
   return { command: "verify", databaseUrl, ...(key ? { key } : {}) };
 }

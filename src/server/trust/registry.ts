@@ -10,6 +10,8 @@
  * - `builtins`: the built-in roles, permission sets, versions and policies, which have no org.
  * - `cred:<2 hex>`: users and their sign-in account links, grouped by the last two hex digits of the user id.
  * - `install`: installation-wide rows.
+ * - `<prefix>:<value>`: a `keyed` table's rows that share a value, such as one SCIM group's records. For tables with
+ *   many rows per org that are read a few at a time: checking one key reads only its own rows.
  *
  * A key of null means the row is sealed but not counted in any statement: it's checked on its own when it's read.
  */
@@ -35,7 +37,15 @@ import { invitations } from "../../db/schema/directory";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { installationSettings } from "../../db/schema/keys";
 import { installation, licenses, moduleSeats } from "../../db/schema/license";
-import { scimTokens } from "../../db/schema/scim";
+import {
+  scimGroupMembers,
+  scimGroups,
+  scimIdentityTombstones,
+  scimSubjects,
+  scimTokens,
+  scimUsers,
+  teamScimLinks,
+} from "../../db/schema/scim";
 import { signInRequirements } from "../../db/schema/sign-in-requirements";
 import { orgDomains, ssoProviders } from "../../db/schema/sso";
 import { teamMembers, teams } from "../../db/schema/teams";
@@ -50,6 +60,7 @@ type Row = Record<string, unknown>;
  * - `org-or-builtins` / `org-or-install`: `org:<orgId>`, or `builtins` / `install` when the row has no org.
  * - `org-or-cred`: `org:<orgId>`, or the owner's credential group when the row has no org (personal tokens).
  * - `install`: `install`. `cred-user` / `cred-owner`: the credential group of the row's id / its `userId`.
+ * - `keyed`: `<prefix>:<value>`, from the definition's `stateKey`. Tables that share a prefix share their keys.
  * - `none`: checked on its own when read, and in no statement.
  */
 export type SealScope =
@@ -61,7 +72,19 @@ export type SealScope =
   | "install"
   | "cred-user"
   | "cred-owner"
+  | "keyed"
   | "none";
+
+/** State key prefixes the platform's own scopes use, which a `keyed` table can't. */
+const RESERVED_PREFIXES = new Set(["org", "cred", "builtins", "install"]);
+
+/** A `keyed` table's prefix, and the values its keys take: those the database's check on state keys allows. */
+const STATE_KEY_PREFIX = /^[a-z][a-z0-9-]{1,30}$/;
+
+/** Whether a `keyed` table may use a prefix. */
+export function keyedPrefixAllowed(prefix: string): boolean {
+  return STATE_KEY_PREFIX.test(prefix) && !RESERVED_PREFIXES.has(prefix);
+}
 
 export type SealedTableDefinition = {
   table: PgTable;
@@ -75,6 +98,12 @@ export type SealedTableDefinition = {
   restricts: boolean;
   /** The property that holds the row's org, for the scopes that read one. Default `orgId`. */
   orgProperty?: string;
+  /**
+   * For the `keyed` scope: a row's key is `<prefix>:<value of property>`. The prefix is lowercase letters, digits and
+   * hyphens, and none of the platform's own (`org`, `cred`, `builtins`, `install`); the property's values are up to 64
+   * letters, digits, hyphens and underscores.
+   */
+  stateKey?: { prefix: string; property: string };
   /**
    * For a table outside the platform's schema: the fingerprint of its triggers, rules, row policies and defaults as
    * its own migrations make them (`sealedTableFingerprint`). The platform then seals nothing written to the table
@@ -261,9 +290,18 @@ export function describeTable(definition: SealedTableDefinition): SealedTable {
         .filter(([, column]) => column.primary)
         .map(([property]) => property);
   const sealed = Object.keys(columns).filter((property) => property !== "seal" && !(property in definition.excluded));
+  const name = getTableName(definition.table);
+  if (definition.scope === "keyed") {
+    const { prefix, property } = definition.stateKey ?? { prefix: "", property: "" };
+    if (!keyedPrefixAllowed(prefix) || !(property in columns)) {
+      throw new Error(`core-platform: ${name} is keyed, so it needs a stateKey with a prefix of its own and a column`);
+    }
+  } else if (definition.stateKey) {
+    throw new Error(`core-platform: ${name} has a stateKey, which only the keyed scope uses`);
+  }
   return {
     ...definition,
-    name: getTableName(definition.table),
+    name,
     schema: config.schema ?? "public",
     primaryKey,
     sealed,
@@ -272,14 +310,80 @@ export function describeTable(definition: SealedTableDefinition): SealedTable {
   };
 }
 
+/**
+ * The platform's tables that came under seal after installations were already protected: SCIM's copy of each identity
+ * provider's directory, which decides who the provider's people and groups are. They join the seal as an extension's
+ * tables do (extension-tables.ts): on a protected installation, once, with the records they hold then.
+ *
+ * Each SCIM user is under a key of its own, and each SCIM group's records, with the team it became, under the group's:
+ * syncing one person or group checks only theirs, and a record put back from before shows even though its seal fits.
+ * The plugin's other tables, its role grants and its record of each connection, decide nothing the console reads
+ * (UNSEALED_TABLES).
+ */
+/**
+ * The SCIM plugin's counter of writes to a record, which it bumps to notice concurrent ones. Every group write bumps
+ * each member's, so sealing it would make each one re-sign the statements of every member's credential group.
+ */
+const REVISION = "a counter the SCIM plugin bumps to notice concurrent writes; changing it only makes a write retry";
+
+const LATER_DEFINITIONS: SealedTableDefinition[] = [
+  {
+    table: scimUsers,
+    excluded: { updatedAt: UPDATED },
+    scope: "keyed",
+    stateKey: { prefix: "scim-user", property: "id" },
+    restricts: false,
+  },
+  {
+    table: scimGroups,
+    excluded: { updatedAt: UPDATED, revision: REVISION },
+    scope: "keyed",
+    stateKey: { prefix: "scim-group", property: "id" },
+    restricts: false,
+  },
+  {
+    table: scimGroupMembers,
+    excluded: {},
+    scope: "keyed",
+    stateKey: { prefix: "scim-group", property: "groupId" },
+    restricts: false,
+  },
+  {
+    table: teamScimLinks,
+    excluded: {},
+    scope: "keyed",
+    stateKey: { prefix: "scim-group", property: "scimGroupId" },
+    restricts: false,
+  },
+  // Which connection may change a person's profile, and who a deleted SCIM user was: under their person's key.
+  { table: scimSubjects, excluded: { updatedAt: UPDATED, revision: REVISION }, scope: "cred-owner", restricts: false },
+  { table: scimIdentityTombstones, excluded: {}, scope: "cred-owner", restricts: false },
+];
+
 export const SEALED_TABLES: SealedTable[] = DEFINITIONS.map(describeTable);
 const BY_NAME = new Map(SEALED_TABLES.map((table) => [table.name, table]));
 const BY_TABLE = new Map(SEALED_TABLES.map((table) => [table.table, table]));
 const PLATFORM = new Set(SEALED_TABLES.map((table) => table.name));
 /** Tables registered from an installation's own record of them, not by code (extension-tables.ts). */
 const FROM_RECORD = new Set<string>();
+/** The platform's tables that joined the seal later (LATER_DEFINITIONS), in the platform's own schema. */
+const LATER = new Set<string>();
+for (const table of LATER_DEFINITIONS.map(describeTable)) {
+  SEALED_TABLES.push(table);
+  BY_NAME.set(table.name, table);
+  BY_TABLE.set(table.table, table);
+  LATER.add(table.name);
+}
 
-/** The sealed tables outside the platform's own that this process's code declared. */
+/** Whether a table is one of the platform's own that joined the seal later. */
+export function joinedLater(name: string): boolean {
+  return LATER.has(name);
+}
+
+/**
+ * The sealed tables this process's code declared that join the seal on their own, after protection: extensions' tables
+ * and the platform's later ones.
+ */
 export function declaredExtensionTables(): SealedTable[] {
   return SEALED_TABLES.filter((table) => !PLATFORM.has(table.name) && !FROM_RECORD.has(table.name));
 }
@@ -354,6 +458,11 @@ export function stateKeyOf(table: SealedTable, row: Row): string | null {
       return credentialGroup(row.id as string);
     case "cred-owner":
       return credentialGroup(row.userId as string);
+    case "keyed": {
+      const { prefix, property } = table.stateKey as { prefix: string; property: string };
+      const value = row[property];
+      return value === null || value === undefined ? null : `${prefix}:${String(value)}`;
+    }
     case "none":
       return null;
   }
@@ -388,6 +497,10 @@ export function keyCondition(table: SealedTable, key: string): SQL | null {
       return kind === "cred" ? groupOf("id") : null;
     case "cred-owner":
       return kind === "cred" ? groupOf("userId") : null;
+    case "keyed": {
+      const { prefix, property } = table.stateKey as { prefix: string; property: string };
+      return kind === prefix ? eq(column(property), value) : null;
+    }
     case "none":
       return null;
   }
@@ -408,8 +521,6 @@ export function primaryKeyOf(table: SealedTable, row: Row): unknown[] {
   return table.primaryKey.map((property) => row[property]);
 }
 
-const SCIM_COPY = "the directory as its identity provider sent it; access comes from the sealed members and teams";
-
 /** Tables that aren't sealed, so the registry test can tell a forgotten table from a deliberate one. */
 export const UNSEALED_TABLES: Record<string, string> = {
   audit_log: "protected by its own chain (audit/segments.ts)",
@@ -429,28 +540,26 @@ export const UNSEALED_TABLES: Record<string, string> = {
   audit_inbox: "each batch signed by its backend, and checked when collected (trust/inbox.ts)",
   inbox_streams: "the inbox's progress; resetting it lets a batch already collected in again, whose records count once",
   scim_request_counts: "counters; resetting one only lifts a limit",
-  team_scim_links: "names the team a SCIM group became; the team and its members are sealed",
-  scim_connection_bindings: SCIM_COPY,
-  scim_subjects: SCIM_COPY,
-  scim_users: SCIM_COPY,
-  scim_groups: SCIM_COPY,
-  scim_group_members: SCIM_COPY,
-  scim_projection_grants: SCIM_COPY,
-  scim_identity_tombstones: SCIM_COPY,
+  scim_connection_bindings:
+    "whether the SCIM plugin still serves a connection; the sealed SCIM token decides who can call it",
+  scim_projection_grants: "the SCIM plugin's own role grants, which the console doesn't use: it maps no roles",
 };
 
 export { authzVersions };
 
 /**
- * The sealed tables the database has: one a later migration adds is missing until it runs, and counts as having no
- * records. A table removed while it held records still changes its state keys' digests.
+ * The sealed tables the database has, as tables with a `seal` column: one a later migration adds, or gives its seal
+ * column, is missing until it runs, and counts as having no records. A table removed while it held records, or its
+ * seal column, still changes its state keys' digests.
  */
 export async function presentTables(db: {
   execute: (query: ReturnType<typeof sql>) => Promise<{ rows: unknown[] }>;
 }): Promise<Set<string>> {
   const { rows } = await db.execute(
     sql`select n.nspname || '.' || c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-         where c.relkind in ('r', 'p') and n.nspname not in ('pg_catalog', 'information_schema')`,
+         where c.relkind in ('r', 'p') and n.nspname not in ('pg_catalog', 'information_schema')
+           and exists (select 1 from pg_attribute a
+                        where a.attrelid = c.oid and a.attname = 'seal' and a.attnum > 0 and not a.attisdropped)`,
   );
   return new Set((rows as { name: string }[]).map((row) => row.name));
 }

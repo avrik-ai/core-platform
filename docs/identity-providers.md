@@ -168,9 +168,6 @@ syncing. Admins can view and remove connections, domains and tokens, and lift a 
 | `platform:sso:read` | Org Owner, Org Admin, Security Admin, Auditor |
 | `platform:sso:manage`, `platform:sso:remove` | Org Owner, Org Admin |
 
-Every change is in the audit log. Domains, connections and SCIM tokens are sealed, like the platform's other records that
-grant access: one written or changed with SQL signs nobody in and provisions nothing ([security.md](security.md)).
-
-The console's copy of the SCIM directory isn't sealed. Someone who can write to the database could change a group there,
-and the group's next sync would apply it to the team ([security.md](security.md), section 1). Let only the console write
-to the database.
+Every change is in the audit log. Domains, connections, SCIM tokens and the console's copy of each SCIM directory are
+sealed, like the platform's other records that grant access: one written, changed, removed or put back with SQL signs
+nobody in, makes nobody a member and puts nobody on a team ([security.md](security.md), section 1).

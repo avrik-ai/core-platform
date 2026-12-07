@@ -17,6 +17,7 @@ import { loadRecordedTables, recordOf } from "./recorded-tables";
 import {
   declaredExtensionTables,
   describeTable,
+  joinedLater,
   presentTables,
   registerSealedTables,
   type SealedTable,
@@ -79,6 +80,19 @@ export async function extensionTableStatus(db: CorePlatformDatabase, keys: KeyCa
 
 const list = (names: string[]) => names.join(", ");
 
+/**
+ * What brings tables under seal, as the operator's message: an extension's migrate command, or for the platform's own
+ * tables that joined the seal later, `core-platform trust upgrade`.
+ */
+export function sealCommand(tables: SealedTable[]): string {
+  const names = tables.map(tableName);
+  const own = tables.every((table) => joinedLater(table.name));
+  const subject = `${list(names)} ${names.length === 1 ? "isn't" : "aren't"} under seal yet.`;
+  return own
+    ? `${subject} Run \`core-platform trust upgrade\` to bring ${names.length === 1 ? "it" : "them"} under seal with the records ${names.length === 1 ? "it holds" : "they hold"}.`
+    : `${subject} Run the migrate command of the extension ${names.length === 1 ? "it belongs" : "they belong"} to.`;
+}
+
 /** Why the tables' record can't be relied on, or null. Tables still to seal aren't a problem here. */
 export function extensionTablesProblem(status: ExtensionTableStatus): string | null {
   if (status.unverified.length) {
@@ -103,6 +117,7 @@ export async function sealPendingTables(
   database: CorePlatformDatabase,
   runtime: TrustRuntime,
   log: (line: string) => void = () => undefined,
+  options: { onlyEmpty?: boolean } = {},
 ): Promise<{ tables: string[]; sealed: number }> {
   const keys = await runtime.keys();
   const db = trustedDatabase(database, runtime);
@@ -127,6 +142,15 @@ export async function sealPendingTables(
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('core_platform.sealed_extension_tables'))`);
     const { pending } = await extensionTableStatus(tx as never, keys);
     names = pending.map(tableName);
+    if (options.onlyEmpty) {
+      // Recording an empty table accepts nothing; one that holds records waits for the operator's command.
+      for (const table of pending) {
+        const { rows } = await tx.execute(
+          sql`select 1 from ${sql.identifier(table.schema)}.${sql.identifier(table.name)} limit 1`,
+        );
+        if (rows.length > 0) throw new ExtensionTablesError(`${sealCommand([table])} Nothing was changed.`);
+      }
+    }
     for (const table of pending) {
       if (isProtected) {
         // As if the platform had just written each record: the transaction seals them and adds them to their
