@@ -2,15 +2,13 @@
 
 The platform ships in two editions:
 
-- **core-platform**, this repository: source-available under the Business Source License 1.1, complete and secure on
-  its own. Non-production use is free for everyone, and production use is free for organizations under US$5M in
-  ARR and in funding ([LICENSING.md](../LICENSING.md)).
+- **core-platform**, this repository: open source under the Apache License, Version 2.0, complete and secure on its own
+  ([LICENSING.md](../LICENSING.md)).
 - **core-platform-ee**: the commercial enterprise edition, a separate package that builds on core-platform through its
   extension points. It's licensed with one feature, `enterprise`, which a license key or billing grant names like a
   paid module ([licensing.md](licensing.md)).
 
-Every feature is in exactly one edition. Nothing in core-platform needs the enterprise edition or a license key. The
-BSL's terms for production use are a separate matter ([LICENSING.md](../LICENSING.md)).
+Every feature is in exactly one edition. Nothing in core-platform needs the enterprise edition or a license key.
 
 ## core-platform
 

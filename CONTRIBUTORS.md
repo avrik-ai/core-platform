@@ -1,6 +1,6 @@
 # Contributors
 
-core-platform is maintained by ModelX AI, Inc., the licensor and copyright holder ([LICENSING.md](LICENSING.md)),
+core-platform is maintained by ModelX AI, Inc., the copyright holder ([LICENSING.md](LICENSING.md)),
 under its Avrik AI brand.
 
 ## Maintainer

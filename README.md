@@ -19,11 +19,8 @@ SDKs.
 
 ## License
 
-core-platform is source-available under the [Business Source License 1.1](LICENSE). Non-production use is free for
-everyone, and production use is free for organizations with under US$5M in annual recurring revenue (ARR) and under
-US$5M in total funding. An organization with ARR of US$5M or more, or total funding of US$5M or more, needs a
-commercial license for production use. Each version becomes Apache-2.0 four years after it's published.
-[LICENSING.md](LICENSING.md) explains the terms.
+core-platform is open source under the [Apache License, Version 2.0](LICENSE). [LICENSING.md](LICENSING.md) explains what
+that means in plain language.
 
 Enterprise features, such as enterprise single sign-on and SCIM provisioning, are in a separate commercial edition that
 builds on this package ([docs/editions.md](docs/editions.md)).
@@ -364,7 +361,5 @@ The `@avrik-ai` npm scope is Avrik's. Before the first release, review the publi
 
 Copyright (c) 2026 ModelX AI, Inc. Avrik AI is a brand of ModelX AI, Inc.
 
-[Business Source License 1.1](LICENSE). Non-production use is free for everyone, and production use is free for
-organizations with under US$5M in annual recurring revenue (ARR) and under US$5M in total funding. An organization
-with ARR of US$5M or more, or total funding of US$5M or more, needs a commercial license for production use. Each
-version becomes Apache-2.0 four years after it's published. [LICENSING.md](LICENSING.md) explains the terms. Third-party code is credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Apache License, Version 2.0](LICENSE), explained in [LICENSING.md](LICENSING.md). Third-party
+code is credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

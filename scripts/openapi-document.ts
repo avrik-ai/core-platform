@@ -128,7 +128,7 @@ export function buildDocument(routes: DescribedRoute[], version: string): Docume
       version,
       description:
         "The versioned REST API every core-platform console serves under /api/core-platform/v1. Minor versions only add to it; anything that changes or removes part of it ships in a major version.",
-      license: { name: "Business Source License 1.1", identifier: "BUSL-1.1" },
+      license: { name: "Apache License 2.0", identifier: "Apache-2.0" },
     },
     servers: [{ url: API_PREFIX }],
     tags: [...tags].sort().map((name) => ({ name, description: TAG_DESCRIPTIONS[name] ?? name })),

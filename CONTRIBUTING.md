@@ -13,7 +13,7 @@ Thanks for helping. Bug reports, feature requests and pull requests are all welc
 
 ## What belongs here
 
-core-platform is the source-available edition of the platform. Enterprise features, enterprise SSO and SCIM
+core-platform is the open source edition of the platform. Enterprise features, enterprise SSO and SCIM
 provisioning, live in the commercial edition, core-platform-ee, which builds on this package through its
 public extension points. Pull requests that add EE features here can't be accepted.
 
@@ -64,8 +64,7 @@ maintainers do for work done with Claude Code.
 
 ## License of contributions
 
-core-platform is distributed under the Business Source License 1.1 ([LICENSING.md](LICENSING.md)), and ModelX AI, Inc.,
-whose brand Avrik AI is, is its licensor. Contributions are accepted under the Apache License, Version 2.0, which lets
-ModelX AI, Inc. include them in core-platform under the BSL; each contribution also stays available under Apache-2.0
-from its author. Contributors keep the copyright in their contributions. [CONTRIBUTORS.md](CONTRIBUTORS.md) lists the maintainer and contributors;
+core-platform is distributed under the Apache License, Version 2.0 ([LICENSING.md](LICENSING.md)), and contributions are
+accepted under the same license. Contributors keep the copyright in their contributions; ModelX AI, Inc., whose brand
+Avrik AI is, holds the copyright in the rest. [CONTRIBUTORS.md](CONTRIBUTORS.md) lists the maintainer and contributors;
 add yourself in your first pull request if you'd like to be listed.

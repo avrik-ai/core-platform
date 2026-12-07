@@ -3,7 +3,7 @@ name = "avrik-core-platform"
 version = "0.1.1"
 description = "Avrik core-platform for Python backends: token verification, local authorization with audited decisions, cloud access, licensing."
 readme = "README.md"
-license = "BUSL-1.1"
+license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.14"
 authors = [{ name = "ModelX AI, Inc.", email = "avriktech.ai@gmail.com" }]

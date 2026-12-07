@@ -38,4 +38,4 @@ the area you're working on.
 ## Project
 
 - [Contributing](../CONTRIBUTING.md), [code of conduct](../CODE_OF_CONDUCT.md) and [security policy](../SECURITY.md)
-- [License](../LICENSING.md): the Business Source License 1.1, explained
+- [License](../LICENSING.md): the Apache License, Version 2.0, explained
