@@ -35,15 +35,22 @@ function percentile(values: number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)] ?? 0;
 }
 
-/** Runs `jobs` with at most IN_FLIGHT at once, starting each no sooner than the pace allows. */
-async function paced(jobs: (() => Promise<ScimResult>)[], start: number, offset: number, latencies: number[]) {
+/** When the next request may start. */
+const pace = { next: 0 };
+
+/**
+ * Runs `jobs` with at most IN_FLIGHT at once, each starting at least the pace's interval after the one before. After a
+ * stall it carries on at the same pace: catching up in a burst would go over the limit.
+ */
+async function paced(jobs: (() => Promise<ScimResult>)[], latencies: number[]) {
   const interval = 60_000 / PER_MINUTE;
   let next = 0;
   const failures: string[] = [];
   async function worker() {
     while (next < jobs.length) {
       const index = next++;
-      const due = start + (offset + index) * interval;
+      const due = Math.max(pace.next, performance.now());
+      pace.next = due + interval;
       const wait = due - performance.now();
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       let result: ScimResult;
@@ -82,8 +89,6 @@ describe("SCIM at scale", () => {
           ids[index] = String(result.body.id);
           return result;
         }),
-        start,
-        0,
         userLatencies,
       );
 
@@ -94,8 +99,6 @@ describe("SCIM at scale", () => {
           const first = (group * 97) % (USERS - size);
           return org.client.createGroup(`Group ${group}`, ids.slice(first, first + size));
         }),
-        start,
-        USERS,
         groupLatencies,
       );
       const elapsed = performance.now() - start;
