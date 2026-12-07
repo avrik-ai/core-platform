@@ -54,14 +54,17 @@ async function paced(jobs: (() => Promise<ScimResult>)[], latencies: number[]) {
       const wait = due - performance.now();
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       let result: ScimResult;
-      // The plugin answers 409 when overlapping groups change at once, and asks for the request again.
+      // The plugin answers 409 when overlapping groups change at once, and asks for the request again. Like an identity
+      // provider, the test backs off exponentially with jitter: requests that collided and retried after the same wait
+      // would collide again.
       for (let attempt = 1; ; attempt++) {
         const began = performance.now();
         result = await (jobs[index] as () => Promise<ScimResult>)();
         latencies.push(performance.now() - began);
         if (result.status !== 409 || attempt === MAX_ATTEMPTS) break;
         retries.count++;
-        await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
+        const backoff = 100 * 2 ** attempt;
+        await new Promise((resolve) => setTimeout(resolve, backoff / 2 + Math.random() * backoff));
       }
       if (result.status >= 300) failures.push(`${result.status} ${JSON.stringify(result.body).slice(0, 200)}`);
     }
