@@ -244,7 +244,11 @@ async function main() {
 
     // Single sign-on and SCIM: their plugins are optional peers, so every build above ran without them.
     cpSync(join(root, "tests/consumer/server/extensions.ts"), join(app, "extensions.ts"));
-    run("pnpm", ["add", ...["sso", "scim"].map((name) => `@better-auth/${name}@${DEV_DEPENDENCIES[`@better-auth/${name}`]}`)], app);
+    run(
+      "pnpm",
+      ["add", ...["sso", "scim"].map((name) => `@better-auth/${name}@${DEV_DEPENDENCIES[`@better-auth/${name}`]}`)],
+      app,
+    );
     buildAndCheck(app);
     assertNoServerOnlyInBrowser(app);
     console.log("The console builds and type-checks with single sign-on and SCIM");

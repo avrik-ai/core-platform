@@ -5,7 +5,7 @@
  * the org's verified domains, or in a domain another org requires, is refused; and a token's 1,201st request in a
  * minute is limited. A token from before core-platform's 012 keeps provisioning at the same address once adopted.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { migratedDatabase } from "../helpers.ts";
 import { fixtures } from "./console.ts";
@@ -241,17 +241,20 @@ describe("SCIM provisioning", () => {
   it("limits each token's 1,201st request in a minute, whatever its path", async () => {
     const org = await scimOrg(harness);
     const other = await scimOrg(harness);
-    // Requests near a minute's end would spill into the next minute's count.
-    const intoMinute = Date.now() % 60_000;
-    if (intoMinute > 30_000) await new Promise((resolve) => setTimeout(resolve, 60_000 - intoMinute + 100));
-    const paths = ["/ServiceProviderConfig", "/Users", "/Groups", "/Schemas"];
-    for (let index = 0; index < 1200; index++) {
-      expect((await org.client.call("GET", paths[index % paths.length] as string)).status).toBe(200);
+    // The clock stands still, so a slow machine can't spread the requests over two minutes' counts.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const paths = ["/ServiceProviderConfig", "/Users", "/Groups", "/Schemas"];
+      for (let index = 0; index < 1200; index++) {
+        expect((await org.client.call("GET", paths[index % paths.length] as string)).status).toBe(200);
+      }
+      const limited = await org.client.call("GET", "/ResourceTypes");
+      expect(limited.status).toBe(429);
+      expect(limited.body).toMatchObject({ status: "429" });
+      // Another org's token has its own count.
+      expect((await other.client.call("GET", "/Users")).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
     }
-    const limited = await org.client.call("GET", "/ResourceTypes");
-    expect(limited.status).toBe(429);
-    expect(limited.body).toMatchObject({ status: "429" });
-    // Another org's token has its own count.
-    expect((await other.client.call("GET", "/Users")).status).toBe(200);
   }, 180_000);
 });

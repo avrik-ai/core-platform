@@ -14,7 +14,7 @@ type Settings = {
   /** Origins discovery, the connection test and sign-in may reach over plain http or at private addresses. */
   trustedOrigins: string[];
   /** DNS lookups for domain verification; tests pass a fake. */
-  resolveTxt?: (name: string) => Promise<string[][]>;
+  resolveTxt?: ((name: string) => Promise<string[][]>) | undefined;
   /** Better Auth's address for the console, such as https://console.example.com/api/auth, set when its auth starts. */
   authBaseURL?: string;
 };

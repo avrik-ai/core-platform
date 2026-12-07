@@ -104,7 +104,10 @@ export function IdentityScreen(props: IdentityScreenProps) {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4 pt-4">
-          <ScimTokens apiBase={props.apiBase} canChange={props.canChange} />
+          <ScimTokens
+            {...(props.apiBase === undefined ? {} : { apiBase: props.apiBase })}
+            canChange={props.canChange}
+          />
         </CardContent>
       </Card>
     );
@@ -348,7 +351,10 @@ function SsoScreen(props: IdentityScreenProps) {
           </TabsContent>
           {props.scim ? (
             <TabsContent value="scim" className="flex flex-col gap-4 pt-4">
-              <ScimTokens apiBase={props.apiBase} canChange={props.canChange} />
+              <ScimTokens
+                {...(props.apiBase === undefined ? {} : { apiBase: props.apiBase })}
+                canChange={props.canChange}
+              />
             </TabsContent>
           ) : null}
         </Tabs>
