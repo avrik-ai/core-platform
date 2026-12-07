@@ -23,6 +23,7 @@ const ALLOWED_EXPORTS = [
   "./platform",
   "./server",
   "./extensions",
+  "./identity",
   "./db",
   "./api",
   "./package.json",

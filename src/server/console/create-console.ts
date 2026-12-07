@@ -293,6 +293,7 @@ export function createConsole(options: ConsoleOptions): Console {
     brand: options.brand,
     landing: options.landing,
     modules: options.modules,
+    extensions,
     table,
     auth,
     authz,

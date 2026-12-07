@@ -16,8 +16,8 @@
  * 5. The image for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `X.Y` and `latest`. `X.Y.Z` is never overwritten.
  * 6. `git push` of `main` and the tags. Pushing the go/ tags releases the Go modules.
  * 7. The release workflow (.github/workflows/release.yml), which the `vX.Y.Z` tag starts, publishes npm and PyPI with
- *    Trusted Publishing, so no token is stored anywhere, mirrors the package to GitHub Packages for projects that also
- *    install the enterprise edition, and creates the GitHub release. This command follows its run, then checks each
+ *    Trusted Publishing, so no token is stored anywhere, mirrors the package to GitHub Packages for projects that
+ *    install the @avrik-ai scope from there, and creates the GitHub release. This command follows its run, then checks each
  *    package is there. The workflow runs no tests: step 1 did.
  *
  * `--rehearsal` targets local registries and does every step here instead, the workflow's too: npm, the mirror
@@ -49,7 +49,7 @@ import { join, resolve } from "node:path";
 export const PACKAGE = "@avrik-ai/core-platform";
 export const GO_MODULE = "github.com/avrik-ai/core-platform/go";
 export const PUBLIC_NPM = "https://registry.npmjs.org";
-/** GitHub Packages' npm registry, where the package is mirrored for projects that also install the edition. */
+/** GitHub Packages' npm registry, where the package is mirrored for projects that install the scope from there. */
 export const GITHUB_PACKAGES = "https://npm.pkg.github.com";
 /** Parts of a release `--skip` can leave out. */
 export const SKIPPABLE = ["image", "python"] as const;
@@ -874,7 +874,7 @@ const STEP_ACTIONS: Record<Step, (context: Context) => Promise<void> | void> = {
       `- npm: \`${PACKAGE}@${version}\`${distTag(version) === "latest" ? "" : ` (the \`${distTag(version)}\` tag)`}`,
     ];
     if (!plan.skipped.includes("mirror"))
-      where.push("- GitHub Packages: the same package, for projects that also install the enterprise edition");
+      where.push("- GitHub Packages: the same package, for projects that install the @avrik-ai scope from there");
     if (!plan.skipped.includes("python")) {
       where.push(
         options.rehearsal

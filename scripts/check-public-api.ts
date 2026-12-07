@@ -21,7 +21,7 @@ export type VersionBump = "major" | "minor" | "patch" | "none";
 const root = resolve(import.meta.dirname, "..");
 const API_DIR = join(root, "api");
 const TOKENS_FILE = join(API_DIR, "tokens.json");
-const ENTRY_POINTS = ["ui", "platform", "server", "extensions", "db", "api"];
+const ENTRY_POINTS = ["ui", "platform", "server", "extensions", "identity", "db", "api"];
 
 /** Comments and blank lines don't change the API, and API Extractor's own notes move around. */
 function apiLines(report: string): string[] {
@@ -150,6 +150,7 @@ function generateReports(): Record<string, string> {
           join(root, "src/platform/index.ts"),
           join(root, "src/server/index.ts"),
           join(root, "src/extensions/index.ts"),
+          join(root, "src/identity/index.ts"),
           join(root, "src/db/index.ts"),
           join(root, "src/api/index.ts"),
         ],

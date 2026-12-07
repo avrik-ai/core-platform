@@ -230,7 +230,7 @@ over what it describes.
   installation, are Org Admin's and Org Owner's only. They're `platform:settings:manage` (the org's name, logo and
   settings), `platform:org:manage` (the org tenant), `platform:auth:manage` (sign-in settings) and
   `platform:license:manage` (the license and seats), and an extension's change and remove actions for org-wide
-  settings, such as the enterprise edition's single sign-on. Security Admin and User Admin keep their own areas:
+  settings, such as single sign-on. Security Admin and User Admin keep their own areas:
   roles, permissions, policies and the audit log; and users, teams and their role assignments.
 - **Custom roles** are made of permission sets: rules that Allow or Deny actions on a resource type, everywhere the
   role is assigned, in chosen Apps, or on chosen resources. A rule can only narrow where its role is assigned.

@@ -8,8 +8,17 @@
 import { newId } from "../../../src/db/ids.ts";
 import type { TestDatabase } from "../helpers.ts";
 
-/** `requires` names other tables that must exist, for rows that only a later version accepts. */
-type Insert = { table: string; sql: string; values: () => unknown[]; requires?: string[] };
+/**
+ * `requires` names other tables that must exist, for rows that only a later version accepts. `when` picks between two
+ * versions of a table by whether it has a column.
+ */
+type Insert = {
+  table: string;
+  sql: string;
+  values: () => unknown[];
+  requires?: string[];
+  when?: { column: string; exists: boolean };
+};
 
 function inserts(): Insert[] {
   const suffix = newId().slice(-12);
@@ -81,8 +90,17 @@ function inserts(): Insert[] {
       sql: "insert into core_platform.sign_in_failures (account_key, failures, window_started_at) values ($1, 2, now())",
       values: () => [`hmac-${suffix}`],
     },
+    // Migration 0021 took the single sign-on and SCIM tables out, and 0032 added new ones under the same names.
     {
       table: "core_platform.org_domains",
+      when: { column: "sso_required", exists: false },
+      sql: `insert into core_platform.org_domains (id, org_id, domain, verification_token, verified_at)
+            values ($1, $2, $3, $4, now())`,
+      values: () => [newId(), ids.org, `org-${suffix}.example.com`, `token-${suffix}-0000000000`],
+    },
+    {
+      table: "core_platform.org_domains",
+      when: { column: "sso_required", exists: true },
       sql: `insert into core_platform.org_domains (id, org_id, domain, verification_token, verified_at, sso_required)
             values ($1, $2, $3, $4, now(), true)`,
       values: () => [newId(), ids.org, `org-${suffix}.example.com`, `token-${suffix}-0000000000`],
@@ -450,6 +468,13 @@ function inserts(): Insert[] {
   ];
 }
 
+async function existingColumns(database: TestDatabase): Promise<Set<string>> {
+  const rows = await database.query<{ name: string }>(
+    "select table_schema || '.' || table_name || '.' || column_name as name from information_schema.columns",
+  );
+  return new Set(rows.map((row) => row.name));
+}
+
 async function existingTables(database: TestDatabase): Promise<Set<string>> {
   const rows = await database.query<{ name: string }>(
     "select table_schema || '.' || table_name as name from information_schema.tables",
@@ -460,9 +485,11 @@ async function existingTables(database: TestDatabase): Promise<Set<string>> {
 /** Inserts one set of representative rows into every table that exists. Returns how many rows it inserted. */
 export async function loadRepresentativeData(database: TestDatabase): Promise<number> {
   const tables = await existingTables(database);
+  const columns = await existingColumns(database);
   let count = 0;
   for (const insert of inserts()) {
     if (!tables.has(insert.table) || insert.requires?.some((table) => !tables.has(table))) continue;
+    if (insert.when && columns.has(`${insert.table}.${insert.when.column}`) !== insert.when.exists) continue;
     await database.query(insert.sql, insert.values());
     count++;
   }

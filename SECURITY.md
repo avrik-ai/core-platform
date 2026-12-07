@@ -38,7 +38,7 @@ your report unless we agree otherwise.
 ## Supported versions
 
 Until version 1.0, only the latest minor release receives security fixes. From 1.0 on, the latest minor release of
-each supported major version does. Security fixes are never limited to the commercial edition.
+each supported major version does.
 
 ## Scope
 

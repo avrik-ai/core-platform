@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildDocument, openApiPath } from "../../../scripts/openapi-document.ts";
+import { identityProviders } from "../../../src/identity/index.ts";
 import { describedRoutes } from "../../../src/server/api/describe.ts";
 import { createTestConsole } from "../console/helpers.ts";
 import { migratedDatabase } from "../helpers.ts";
@@ -29,7 +30,7 @@ describe("the API document", () => {
   });
 
   it("lists exactly the routes a console with every feature serves", () => {
-    const { cp } = createTestConsole(database(), undefined, { cloud: true });
+    const { cp } = createTestConsole(database(), undefined, { cloud: true, extensions: identityProviders() });
     const served = describedRoutes(cp.auth)
       .map((route) => `${route.method.toLowerCase()} ${openApiPath(route.path)}`)
       .sort();
@@ -40,7 +41,7 @@ describe("the API document", () => {
   });
 
   it("is what the route descriptions generate", () => {
-    const { cp } = createTestConsole(database(), undefined, { cloud: true });
+    const { cp } = createTestConsole(database(), undefined, { cloud: true, extensions: identityProviders() });
     const { document } = buildDocument(describedRoutes(cp.auth), committed.info.version);
     expect(JSON.parse(JSON.stringify(document))).toEqual(committed);
   });

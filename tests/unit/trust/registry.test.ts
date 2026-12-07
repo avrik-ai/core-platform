@@ -48,6 +48,7 @@ describe("the sealed table registry", () => {
       "0024_sealed-sessions.sql",
       "0027_published-data.sql",
       "0028_sealed-extension-tables.sql",
+      "0032_identity-providers.sql",
     ]
       .map((file) => readFileSync(`src/db/migrations/${file}`, "utf8"))
       .join("\n");
@@ -55,7 +56,15 @@ describe("the sealed table registry", () => {
     expect(migration).toContain(
       trustTriggersSql(
         SEALED_TABLES.filter(
-          (table) => !["sessions", "backend_identities", "sealed_extension_tables"].includes(table.name),
+          (table) =>
+            ![
+              "sessions",
+              "backend_identities",
+              "org_domains",
+              "sso_providers",
+              "scim_tokens",
+              "sealed_extension_tables",
+            ].includes(table.name),
         ),
       ),
     );

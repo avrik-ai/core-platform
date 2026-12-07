@@ -1,5 +1,5 @@
 /**
- * Handing over the enterprise tables (feature 012, task T058, research R11, SC-005): on a database with pre-split
+ * Handing over the first single sign-on and SCIM tables (feature 012, task T058, research R11, SC-005): on a database with pre-split
  * SSO, domain and SCIM data, migration 0021 backfills sign-in requirements and managed marks, then moves all eleven
  * tables into core_platform_handover with every row and id, keeping their foreign keys into core_platform. Password
  * sign-in stays refused for the required domains. On an empty database, the tables are dropped and no handover schema
@@ -13,28 +13,9 @@ import { handoverNotice } from "../../../src/tools/db-cli.ts";
 import { browser, createTestAuth } from "../auth/helpers.ts";
 import { loadRepresentativeData } from "../fixtures/representative-data.ts";
 import { createDatabase, dropDatabase, type TestDatabase } from "../helpers.ts";
+import { migrationsUntil } from "../migrations-until.ts";
 import { migrateSampleProducts } from "../products.ts";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-
-const root = resolve(import.meta.dirname, "../../..");
-const MIGRATIONS = join(root, "src/db/migrations");
-
-/** A migrations folder holding everything up to and including `tag`. */
-function migrationsUntil(tag: string): string {
-  const journal = JSON.parse(readFileSync(join(MIGRATIONS, "meta/_journal.json"), "utf8")) as {
-    entries: { tag: string }[];
-  };
-  const index = journal.entries.findIndex((entry) => entry.tag === tag);
-  const base = join(root, "tests/.tmp");
-  mkdirSync(base, { recursive: true });
-  const folder = mkdtempSync(join(base, "handover-"));
-  mkdirSync(join(folder, "meta"));
-  const entries = journal.entries.slice(0, index + 1);
-  writeFileSync(join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
-  for (const entry of entries) cpSync(join(MIGRATIONS, `${entry.tag}.sql`), join(folder, `${entry.tag}.sql`));
-  return folder;
-}
+import { rmSync } from "node:fs";
 
 const count = async (database: TestDatabase, table: string) =>
   Number((await database.query<{ n: string }>(`select count(*) as n from ${table}`))[0]?.n ?? 0);
@@ -42,7 +23,7 @@ const count = async (database: TestDatabase, table: string) =>
 const exists = async (database: TestDatabase, name: string) =>
   Boolean((await database.query<{ found: boolean }>("select to_regclass($1) is not null as found", [name]))[0]?.found);
 
-describe("migration 0021 hands the enterprise tables over", () => {
+describe("migration 0021 hands the single sign-on and SCIM tables over", () => {
   it("keeps every pre-split row, backfills requirements and managed marks, and keeps refusing passwords", async () => {
     const database = await createDatabase();
     const folder = migrationsUntil("0020_module-events");
@@ -62,14 +43,15 @@ describe("migration 0021 hands the enterprise tables over", () => {
       expect(required).toBeDefined();
 
       await migrateCorePlatform(database.db);
-      // The migrate command says the moved tables are there, since nothing manages them until they're adopted.
+      // The migrate command says the moved tables are there, since nothing uses them.
       const warnings: string[] = [];
       await handoverNotice(database.db as never, { error: (line) => warnings.push(line) });
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain(`core_platform_handover holds ${HANDOVER_TABLES.length} table(s)`);
 
       for (const table of HANDOVER_TABLES) {
-        expect(await exists(database, `core_platform.${table}`), table).toBe(false);
+        // Today's table of the same name (migration 0032) starts empty.
+        expect(await count(database, `core_platform.${table}`), table).toBe(0);
         const after = (
           await database.query<{ row: string }>(
             `select row_to_json(t)::text as row from core_platform_handover.${table} t`,
@@ -106,9 +88,11 @@ describe("migration 0021 hands the enterprise tables over", () => {
 
   it("drops the empty tables and leaves no handover schema on a fresh database", async () => {
     const database = await createDatabase();
+    const folder = migrationsUntil("0021_editions");
     try {
-      await migrateCorePlatform(database.db);
+      await migrateCorePlatform(database.db, { migrationsFolder: folder });
       for (const table of HANDOVER_TABLES) expect(await exists(database, `core_platform.${table}`), table).toBe(false);
+      await migrateCorePlatform(database.db);
       const schemas = await database.query(
         "select 1 from information_schema.schemata where schema_name = 'core_platform_handover'",
       );
@@ -117,6 +101,7 @@ describe("migration 0021 hands the enterprise tables over", () => {
       await handoverNotice(database.db as never, { error: (line) => warnings.push(line) });
       expect(warnings).toEqual([]);
     } finally {
+      rmSync(folder, { recursive: true, force: true });
       await dropDatabase(database);
     }
   });

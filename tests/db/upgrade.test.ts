@@ -93,10 +93,10 @@ function expectRowsKept(before: RowSnapshot, after: RowSnapshot) {
     // role_permission_sets by its role and permission set.
     const key = (row: Record<string, unknown>) =>
       row.id ?? row.account_key ?? row.key ?? (row.role_id ? `${row.role_id}/${row.permission_set_id}` : undefined);
-    // Feature 012 hands the enterprise tables over to core_platform_handover, rows and all (research R11).
+    // Migration 0021 moved the tables of its time to core_platform_handover, rows and all. 0032's have the same names.
     const moved = table.replace(/^core_platform\./, "core_platform_handover.");
-    const afterRows =
-      after[table] ?? (HANDOVER_TABLES.includes(table.replace(/^core_platform\./, "")) ? after[moved] : undefined);
+    const handedOver = HANDOVER_TABLES.includes(table.replace(/^core_platform\./, "")) && after[moved];
+    const afterRows = handedOver || after[table];
     const afterById = new Map((afterRows ?? []).map((row) => [key(row), row]));
     for (const row of rows) {
       const now = afterById.get(key(row));
@@ -138,7 +138,7 @@ describe("upgrading the platform", () => {
           await expectOldDefinitionsWork(baseline.schemaRef, database);
         }
         const written = await loadRepresentativeData(database);
-        // The tables feature 012 handed over aren't written to in core_platform any more.
+        // The tables migration 0021 handed over count only where 0032 has added its own.
         const stillHere = Object.keys(before).filter(
           (table) => !HANDOVER_TABLES.includes(table.replace(/^core_platform\./, "")),
         );

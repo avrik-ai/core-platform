@@ -10,7 +10,8 @@ import { check, index, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { corePlatform, id, maxLengthCheck, seal } from "./columns";
 import { orgs, users } from "./identity";
 
-const DOMAIN_PATTERN = "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$";
+/** A lower-case domain name, such as `example.com`. */
+export const DOMAIN_PATTERN = "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$";
 
 export const signInRequirements = corePlatform.table(
   "sign_in_requirements",

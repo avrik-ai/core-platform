@@ -112,9 +112,9 @@ test.describe("a console from a brand, a landing page and modules @notes", () =>
       expect(response?.status(), item.path).toBe(200);
       await expect(page.getByRole("navigation", { name: "breadcrumb" })).toContainText(item.label);
     }
-    // The standalone console isn't given cloud accounts, so it doesn't serve their items.
+    // The standalone console isn't given cloud accounts, or single sign-on and SCIM, so it doesn't serve their items.
     const served = (entry: (typeof ADMIN_MENU)[number]) =>
-      entry.provided && !(process.env.CONSOLE === "standalone" && entry.requires === "cloud");
+      entry.provided && !(process.env.CONSOLE === "standalone" && entry.requires);
     for (const item of ADMIN_MENU.filter(served)) {
       const response = await page.goto(`/demo/admin/${item.path}`);
       expect(response?.status(), item.path).toBe(200);

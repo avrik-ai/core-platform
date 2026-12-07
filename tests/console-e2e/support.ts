@@ -1,6 +1,6 @@
 /** Helpers for the console end-to-end tests (feature 007, task T019). */
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect, type Page } from "@playwright/test";
+import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
 import type { JWK } from "jose";
 import pg from "pg";
 import { v5 } from "uuid";
@@ -8,7 +8,7 @@ import { v5 } from "uuid";
 import { DEV_EMAIL, DEV_PASSWORD, FIXTURE_PEOPLE } from "../../examples/console/fixtures";
 import { datedClaims, type LicenseClaims, signerFromJwk } from "../support/license-signer";
 import { isWrite, runSealedSql } from "../support/run-sealed-sql";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 /** Each test is its own source, so Better Auth's per-source sign-in limits don't carry over between tests. */
 export const test = base.extend({
@@ -75,7 +75,14 @@ export async function sql<T = Record<string, unknown>>(text: string, values: unk
 type RouteFile = {
   routes: { kind: string; address: string; module: string | null; action: string | null; at: "org" | "app" | null }[];
   settings: { label: string; path: string }[];
-  admin: { group: string; label: string; path: string; action: string; provided: boolean; requires?: "cloud" }[];
+  admin: {
+    group: string;
+    label: string;
+    path: string;
+    action: string;
+    provided: boolean;
+    requires?: "cloud" | "identity";
+  }[];
   modules: {
     id: string;
     label: string;
@@ -152,4 +159,86 @@ export async function clearDemoLicensing() {
   await sql("delete from core_platform.entitlements where org_id = $1", [orgId]);
   await sql("delete from core_platform.module_seats where org_id = $1", [orgId]);
   await sql("delete from core_platform.license_notices where org_id = $1", [orgId]);
+}
+
+/** Calls a versioned API route with the cookies of `request` (a page's or a context's), as the console's screens do. */
+export async function api(request: APIRequestContext, method: string, path: string, data?: unknown) {
+  return request.fetch(`/api/core-platform/v1${path}`, {
+    method,
+    ...(data === undefined ? {} : { data }),
+    headers: { origin: BASE_URL },
+  });
+}
+
+/** Publishes a TXT record where the console's domain verification reads them (examples/console/testing/dns-file.ts). */
+export function publishTxt(name: string, value: string) {
+  const file = process.env.CONSOLE_E2E_DNS_FILE ?? "";
+  let records: Record<string, string[]> = {};
+  try {
+    records = JSON.parse(readFileSync(file, "utf8")) as Record<string, string[]>;
+  } catch {
+    // None yet.
+  }
+  records[name] = [...new Set([...(records[name] ?? []), value])];
+  writeFileSync(file, JSON.stringify(records));
+}
+
+/** The test identity providers playwright.config.ts starts (tests/support/identity-providers). */
+export const identityProviders = () => ({
+  oidc: process.env.CONSOLE_E2E_OIDC ?? "",
+  saml: process.env.CONSOLE_E2E_SAML ?? "",
+});
+
+/** Adds `domain` to the org of `request`'s admin, publishes its TXT record and verifies it. */
+export async function verifyDomain(request: APIRequestContext, domain: string) {
+  const added = await api(request, "POST", "/org/domains", { domain });
+  expect(added.status(), await added.text()).toBe(201);
+  const { record } = (await added.json()) as { record: { name: string; value: string } };
+  publishTxt(record.name, record.value);
+  expect((await api(request, "POST", `/org/domains/${domain}/verify`)).status()).toBe(200);
+}
+
+/** Verifies `domain` and connects it to a test identity provider. Keeps a connection that's already there. */
+export async function connectDomain(
+  request: APIRequestContext,
+  input: { domain: string; providerId: string; protocol: "oidc" | "saml" },
+) {
+  await verifyDomain(request, input.domain);
+  const existing = (await (await api(request, "GET", "/org/sso/providers")).json()) as { items: { id: string }[] };
+  if (existing.items.some((item) => item.id === input.providerId)) return;
+  const { oidc, saml } = identityProviders();
+  const body =
+    input.protocol === "oidc"
+      ? { kind: "oidc", config: { issuer: oidc, clientId: "console-e2e", clientSecret: "e2e-client-secret" } }
+      : { kind: "saml", config: { metadata: await (await request.get(`${saml}/metadata`)).text() } };
+  const connected = await api(request, "POST", "/org/sso/providers", {
+    id: input.providerId,
+    domains: [input.domain],
+    ...body,
+  });
+  expect(connected.status(), await connected.text()).toBe(201);
+}
+
+/** Starts single sign-on for `email` from the sign-in screen. */
+export async function startSingleSignOn(page: Page, email: string) {
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: "Sign in with single sign-on" }).click();
+  await page.getByLabel("Work email").fill(email);
+  await page.getByRole("button", { name: "Continue" }).click();
+}
+
+/** Signs `email` in through the test OIDC provider, and waits to be back in the console. */
+export async function oidcSignIn(page: Page, email: string) {
+  await startSingleSignOn(page, email);
+  await page.waitForURL((url) => url.origin === BASE_URL && !url.pathname.startsWith("/sign-in"));
+}
+
+/** Gives `email` a built-in role in the demo org, as a fixture. */
+export async function grantDemoRole(email: string, role: string) {
+  await sql(
+    `insert into core_platform.role_assignments (id, org_id, role_id, principal_type, user_id)
+     select gen_random_uuid(), o.id, r.id, 'user', u.id from core_platform.orgs o, core_platform.roles r, core_platform.users u
+     where o.slug = 'demo' and r.builtin_key = $1 and r.org_id is null and u.email = $2`,
+    [role, email],
+  );
 }

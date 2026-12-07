@@ -8,6 +8,7 @@ import type { CorePlatformAuthz } from "../authz/create-authz";
 import type { ModuleAuthorization } from "../authz/declarations";
 import type { CorePlatformDirectory } from "../directory/create-directory";
 import type { OrgMode } from "../directory/org-mode";
+import type { Extension } from "../extensions/types";
 import type { TrustOptions, TrustRuntime } from "../trust/runtime";
 import type { ContentSecurityPolicySources } from "./proxy";
 import type { RouteTable } from "./routes";
@@ -17,6 +18,7 @@ export type ConsoleInternals = {
   brand: Brand;
   landing: Loader<LandingPageProps>;
   modules: readonly Module[];
+  extensions: readonly Extension[];
   table: RouteTable;
   auth: CorePlatformAuth;
   authz: CorePlatformAuthz;

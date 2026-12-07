@@ -7,19 +7,24 @@
 import { describe, expect, it } from "vitest";
 
 import { exampleModules } from "../../../examples/console/modules";
-import { ADMIN_MENU, buildRouteTable, SETTINGS_MENU } from "../../../src/server/console/routes";
+import { identityProviders } from "../../../src/identity";
+import { ADMIN_MENU, buildRouteTable, extensionAdminItems, SETTINGS_MENU } from "../../../src/server/console/routes";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const FILE = new URL("../../console-e2e/routes.json", import.meta.url);
 
 describe("tests/console-e2e/routes.json", () => {
   it("matches the reference console's route table", () => {
-    // The reference console is given feature 006's cloud accounts (examples/console/console.ts).
-    const table = buildRouteTable(exampleModules, { cloud: true });
+    // The reference console has cloud accounts, single sign-on and SCIM (examples/console/console.ts).
+    const extensions = identityProviders();
+    const table = buildRouteTable(exampleModules, { cloud: true, extensions });
     const current = {
       routes: table.routes,
       settings: SETTINGS_MENU,
-      admin: ADMIN_MENU.map((item) => ({ ...item, provided: table.admin.includes(item) })),
+      admin: [
+        ...ADMIN_MENU.map((item) => ({ ...item, provided: table.admin.includes(item) })),
+        ...extensionAdminItems(extensions).map(({ extension, ...item }) => ({ ...item, requires: extension?.id })),
+      ],
       modules: exampleModules.map((module) => ({
         id: module.id,
         label: module.label,

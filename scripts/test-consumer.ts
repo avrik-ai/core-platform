@@ -242,6 +242,13 @@ async function main() {
     assertNoServerOnlyInBrowser(app);
     console.log("A product console with createConsole, defineModule and every brand field builds and type-checks");
 
+    // Single sign-on and SCIM: their plugins are optional peers, so every build above ran without them.
+    cpSync(join(root, "tests/consumer/server/extensions.ts"), join(app, "extensions.ts"));
+    run("pnpm", ["add", ...["sso", "scim"].map((name) => `@better-auth/${name}@${DEV_DEPENDENCIES[`@better-auth/${name}`]}`)], app);
+    buildAndCheck(app);
+    assertNoServerOnlyInBrowser(app);
+    console.log("The console builds and type-checks with single sign-on and SCIM");
+
     console.log("\ntest-consumer: passed");
   } finally {
     registry.stop();

@@ -22,9 +22,6 @@ SDKs.
 core-platform is open source under the [Apache License, Version 2.0](LICENSE). [LICENSING.md](LICENSING.md) explains what
 that means in plain language.
 
-Enterprise features, such as enterprise single sign-on and SCIM provisioning, are in a separate commercial edition that
-builds on this package ([docs/editions.md](docs/editions.md)).
-
 ## Contributing
 
 Bug reports and requests are welcome through [issues](https://github.com/avrik-ai/core-platform/issues), and pull
@@ -173,7 +170,6 @@ and Python.
 | `UPDATE_LICENSE_FIXTURES=1 pnpm test tests/unit/license/fixtures.test.ts` | Regenerate the shared license fixtures |
 | `pnpm core-platform authz …` | The authorization operator CLI (docs/authz.md) |
 | `pnpm core-platform signin requirements list\|remove` | List and lift sign-in requirements (docs/auth.md) |
-| `pnpm check:editions` | Fails when anything names, imports or depends on the enterprise edition (docs/editions.md) |
 | `pnpm core-platform org …`, `pnpm core-platform apps enable-module …` | The org and App operator CLI: create and restore orgs, housekeeping, turn modules on in Apps (docs/directory.md) |
 | `pnpm core-platform license …`, `pnpm core-platform entitlements …` | The licensing operator CLI: the installation's license key, and billing grants (docs/licensing.md) |
 | `pnpm console` | The reference console on port 3200, against `DATABASE_URL` (docs/console.md) |
@@ -325,7 +321,7 @@ runs no tests, only publishes, and needs no stored token:
 | Part | Where it goes | How |
 | --- | --- | --- |
 | The npm package | npmjs.com, `@avrik-ai/core-platform` | npm Trusted Publishing |
-| Its mirror | GitHub Packages, the same package, for projects that also install the enterprise edition | the run's own token |
+| Its mirror | GitHub Packages, the same package, for projects that install the `@avrik-ai` scope from there | the run's own token |
 | The Python package | PyPI, `avrik-core-platform` | PyPI Trusted Publishing |
 | The GitHub release | the changelog's notes and `openapi.json` | the run's own token |
 

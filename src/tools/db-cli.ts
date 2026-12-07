@@ -98,8 +98,8 @@ async function migrateCommand(db: ReturnType<typeof drizzle>, command: DbCommand
 
 /**
  * An upgrade from before single sign-on and provisioning left core-platform moves their tables, when they hold records,
- * to the `core_platform_handover` schema for the extension that adopts them. Until it does, or the schema is dropped,
- * connection secrets and provisioning token hashes stay there, in tables nothing manages.
+ * to the `core_platform_handover` schema. Nothing reads them there: today's single sign-on and SCIM have tables of their
+ * own. Until the schema is dropped, connection secrets and provisioning token hashes stay in it.
  */
 export async function handoverNotice(
   db: { execute: ReturnType<typeof drizzle>["execute"] },
@@ -111,7 +111,7 @@ export async function handoverNotice(
   const tables = Number((rows[0] as { tables?: number } | undefined)?.tables ?? 0);
   if (tables === 0) return;
   context.error(
-    `Warning: the schema core_platform_handover holds ${tables} table(s) of single sign-on and provisioning records from an earlier version, with connection secrets and token hashes. Run the migrate command of the extension that adopts them, or, if you no longer use them, back the schema up and drop it (docs/database.md, section 3).`,
+    `Warning: the schema core_platform_handover holds ${tables} table(s) of single sign-on and provisioning records from an earlier version, with connection secrets and token hashes. Nothing uses them. Back the schema up and drop it (docs/database.md, section 3).`,
   );
 }
 

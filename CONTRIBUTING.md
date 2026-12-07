@@ -13,13 +13,9 @@ Thanks for helping. Bug reports, feature requests and pull requests are all welc
 
 ## What belongs here
 
-core-platform is the open source edition of the platform. Enterprise features, enterprise SSO and SCIM
-provisioning, live in the commercial edition, core-platform-ee, which builds on this package through its
-public extension points. Pull requests that add EE features here can't be accepted.
-
-The security baseline is always here and never EE-only: server-side authorization with Cedar, explicit deny, failing
-closed, full audit, password sign-in and sessions, orgs, users, teams, Apps, built-in roles, API keys, service accounts,
-the Go and Python SDKs, and every security fix. [docs/editions.md](docs/editions.md) lists the split.
+core-platform holds what every product needs: sign-in, single sign-on and SCIM, orgs, users, teams and Apps,
+authorization, API keys, audit, licensing for products, the console and the Go and Python SDKs. A feature that only one
+product needs belongs in that product's own module, or in an extension ([docs/extensions.md](docs/extensions.md)).
 
 ## Setting up
 

@@ -5,6 +5,7 @@
 import "server-only";
 
 import { corePlatformPoolOptions, watchPool } from "@avrik-ai/core-platform/db";
+import { identityProviders, identityProvidersFromEnvironment } from "@avrik-ai/core-platform/identity";
 import {
   consoleMailer,
   createConsole,
@@ -19,6 +20,7 @@ import { exampleBrand } from "./brand";
 import { secondBrand } from "./brand/second";
 import { exampleModules } from "./modules";
 import { setting } from "./settings";
+import { dnsFileResolver } from "./testing/dns-file";
 
 /**
  * Cloud accounts (feature 006) with the simulated provider, which needs no AWS account. It refuses production builds
@@ -47,6 +49,14 @@ export const cp = createConsole({
     ...ipAddressFromEnvironment(),
   },
   directory: { orgs: { allowCreation: process.env.ALLOW_ORG_CREATION === "1" } },
+  // Single sign-on and SCIM (docs/identity-providers.md). CORE_PLATFORM_SSO=off and CORE_PLATFORM_SCIM=off turn each off.
+  extensions: identityProviders({
+    ...identityProvidersFromEnvironment(),
+    // The end-to-end tests have no real DNS to publish domain verification records in. A product leaves this out.
+    ...(process.env.CONSOLE_E2E === "1" && process.env.CONSOLE_E2E_DNS_FILE
+      ? { resolveTxt: dnsFileResolver(process.env.CONSOLE_E2E_DNS_FILE) }
+      : {}),
+  }),
   cloud: { providers: simulatedCloud ? [simulatedAwsProvider()] : [] },
   reservedPaths: ["brand"],
 });

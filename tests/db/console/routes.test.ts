@@ -1,6 +1,6 @@
 /**
- * The security screens' route in feature 007's contracts/http.md (task T082), after feature 012 moved domains, single
- * sign-on and SCIM to the enterprise edition: a caller without the action gets 404, the same as for a missing record,
+ * The security screens' route in feature 007's contracts/http.md (task T082), in a console without single sign-on
+ * and SCIM: a caller without the action gets 404, the same as for a missing record,
  * and responses aren't cached. The org-changed answer has its own test (org-guard.test.ts). Calls go through apiCall,
  * which checks each answer against the route's description (feature 008, research R8).
  */
@@ -41,7 +41,7 @@ describe("console routes (contracts/http.md)", () => {
   const call = async (token: string, path: string) =>
     (await apiCall(setup.directory.auth, "GET", path, { token })).response;
 
-  it("serves the org tenant, and none of the routes the enterprise edition took (feature 012)", () => {
+  it("serves the org tenant, and none of the single sign-on and SCIM routes without identityProviders()", () => {
     const registered = new Set(directoryInternalsOf(setup.directory).routes.map((r) => `${r.method} ${r.path}`));
     expect(registered.has("GET /org/tenant")).toBe(true);
     for (const route of registered) expect(route).not.toMatch(/\/org\/(domains|sso|scim)/);

@@ -46,7 +46,7 @@ export type SignInOption = { label: string; asks: "email"; path: string };
 
 /** A way to sign in (research R4). Hooks can only refuse; core's own sign-in requirement check always runs first. */
 export type SignInProvider = {
-  /** `^[a-z0-9-]{1,63}$`, unique across extensions. The enterprise SSO provider is "sso" (FR-025). */
+  /** `^[a-z0-9-]{1,63}$`, unique across extensions. Single sign-on's is "sso" (docs/identity-providers.md). */
   id: string;
   option?: SignInOption;
   /** Better Auth plugins. A plugin that adds fields to user, session, account or verification is refused. */

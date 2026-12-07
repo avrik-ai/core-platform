@@ -225,6 +225,13 @@
       "when": 1795927606035,
       "tag": "0031_audit-record-mac",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796615754716,
+      "tag": "0032_identity-providers",
+      "breakpoints": true
     }
   ]
 }

@@ -116,7 +116,7 @@ Two files are left out on purpose:
 | `reservedPaths` | Top-level segments that org slugs can't use, such as folders in `public/` |
 | `cloud` | The cloud accounts options, without `paths`, which the console provides ([cloud.md](cloud.md)). Without it, Admin › Cloud Settings is hidden |
 | `licensing` | License options ([licensing.md](licensing.md)). `{ keys: false }` hides the license key controls and refuses key changes, for hosted installs |
-| `extensions` | `defineExtension(...)` results, composed when the console is built ([editions.md](editions.md)) |
+| `extensions` | `defineExtension(...)` results, composed when the console is built ([extensions.md](extensions.md)) |
 
 What `createConsole` returns also holds the platform objects, for the product's own server code:
 
@@ -536,7 +536,7 @@ Every member sees it. These screens come from the directory ([directory.md](dire
 - **Extension Admin items** join the General Settings, Organization and Security groups at their own addresses, such as
   `/{org}/admin/security/{path}`, and are checked like the platform's items. Without a license for the extension's
   feature, an item opens read-only with a notice, or shows the upgrade screen, as the extension declares
-  ([editions.md](editions.md)).
+  ([extensions.md](extensions.md)).
 - **Reserved**: Security › Authentication (`/{org}/admin/security/authentication`) is reserved for a screen the platform
   doesn't provide yet. It's neither listed nor served, so its address is not found.
 

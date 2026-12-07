@@ -14,6 +14,7 @@ import openapiTS, { astToString } from "openapi-typescript";
 import pg from "pg";
 
 import type { CorePlatformDatabase } from "../src/db/migrate.ts";
+import { identityProviders } from "../src/identity/index.ts";
 import { defineModule } from "../src/platform/module/define-module.ts";
 import { describedRoutes } from "../src/server/api/describe.ts";
 import { consoleMailer } from "../src/server/auth/mailer.ts";
@@ -61,6 +62,7 @@ export function documentRoutes() {
       mailer: consoleMailer(),
     },
     cloud: { providers: [simulatedAwsProvider()] },
+    extensions: identityProviders(),
   });
   return describedRoutes(cp.auth);
 }
