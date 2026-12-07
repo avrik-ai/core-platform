@@ -3,7 +3,7 @@ import { PgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
 import * as schema from "../../../src/db/schema";
-import { SEALED_TABLES, UNSEALED_TABLES } from "../../../src/server/trust/registry";
+import { joinedLater, SEALED_TABLES, UNSEALED_TABLES } from "../../../src/server/trust/registry";
 import { CREDENTIAL_GROUP_INDEXES, TOUCH_FUNCTION_SQL, trustTriggersSql } from "../../../src/server/trust/triggers";
 import { readFileSync } from "node:fs";
 
@@ -19,6 +19,17 @@ describe("the sealed table registry", () => {
       (name) => !sealed.has(name) && !(name in UNSEALED_TABLES) && !TRUST_OWN.includes(name),
     );
     expect(undecided).toEqual([]);
+  });
+
+  it("keys SCIM's directory by group and by connection, so syncing one group reads only its records", () => {
+    const keyOf = (name: string) => SEALED_TABLES.find((table) => table.name === name)?.stateKey;
+    expect(keyOf("scim_groups")).toEqual({ prefix: "scim-group", property: "id" });
+    expect(keyOf("scim_group_members")).toEqual({ prefix: "scim-group", property: "groupId" });
+    expect(keyOf("team_scim_links")).toEqual({ prefix: "scim-group", property: "scimGroupId" });
+    expect(keyOf("scim_users")).toEqual({ prefix: "scim-user", property: "id" });
+    for (const name of ["scim_users", "scim_groups", "scim_group_members", "team_scim_links", "scim_subjects"]) {
+      expect(joinedLater(name), name).toBe(true);
+    }
   });
 
   it("puts every column of a sealed table in the seal or in the excluded list, with a reason", () => {
@@ -49,6 +60,7 @@ describe("the sealed table registry", () => {
       "0027_published-data.sql",
       "0028_sealed-extension-tables.sql",
       "0032_identity-providers.sql",
+      "0033_sealed-scim-directory.sql",
     ]
       .map((file) => readFileSync(`src/db/migrations/${file}`, "utf8"))
       .join("\n");
@@ -64,7 +76,7 @@ describe("the sealed table registry", () => {
               "sso_providers",
               "scim_tokens",
               "sealed_extension_tables",
-            ].includes(table.name),
+            ].includes(table.name) && !joinedLater(table.name),
         ),
       ),
     );

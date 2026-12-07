@@ -21,6 +21,7 @@ export type {
   ExtensionAuthorization,
   ExtensionDeclaration,
   ExtensionServices,
+  VerifiedRecords,
 } from "../server/extensions/types";
 export type { JsonWebKeySet } from "../server/license/keys";
 export {

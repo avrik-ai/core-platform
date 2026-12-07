@@ -23,6 +23,7 @@ import {
 
 import { type SealedTableRecord, sealedExtensionTables } from "../../db/schema/trust";
 import {
+  keyedPrefixAllowed,
   presentTables,
   registerRecordedTable,
   type SealedTable,
@@ -48,6 +49,7 @@ const SCOPES: SealScope[] = [
   "install",
   "cred-user",
   "cred-owner",
+  "keyed",
   "none",
 ];
 
@@ -87,6 +89,7 @@ export function recordOf(table: SealedTable): SealedTableRecord {
     scope: table.scope,
     restricts: table.restricts,
     ...(table.orgProperty ? { orgProperty: table.orgProperty } : {}),
+    ...(table.stateKey ? { stateKey: { ...table.stateKey } } : {}),
   };
 }
 
@@ -106,12 +109,27 @@ export function tableFromRecord(row: RecordedTable): SealedTable | null {
   const properties = Object.keys(columns);
   if (!record.primaryKey?.length || !record.primaryKey.every((property) => properties.includes(property))) return null;
   if (!columns.seal) return null;
+  const stateKey = record.stateKey;
+  if (
+    record.scope === "keyed" &&
+    !(
+      typeof stateKey?.prefix === "string" &&
+      keyedPrefixAllowed(stateKey.prefix) &&
+      typeof stateKey.property === "string" &&
+      properties.includes(stateKey.property)
+    )
+  ) {
+    return null;
+  }
   return {
     table,
     excluded,
     scope: record.scope as SealScope,
     restricts: record.restricts === true,
     ...(record.orgProperty ? { orgProperty: record.orgProperty } : {}),
+    ...(record.scope === "keyed" && stateKey
+      ? { stateKey: { prefix: stateKey.prefix, property: stateKey.property } }
+      : {}),
     name: row.name,
     schema: row.schema,
     primaryKey: [...record.primaryKey],

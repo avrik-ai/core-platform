@@ -30,7 +30,7 @@ export const rolePermissionSets = corePlatform.table(
 export const authzVersions = corePlatform.table(
   "authz_versions",
   {
-    /** "org:<org id>" or "builtins". */
+    /** A state key (src/server/trust/registry.ts): "org:<org id>", "builtins", "install", "cred:<2 hex>" or a keyed table's. */
     key: text("key").primaryKey(),
     version: bigint("version", { mode: "number" }).notNull().default(1),
     /** Counts the platform's own changes under this key; only the platform increments it (src/server/trust). */
@@ -44,7 +44,7 @@ export const authzVersions = corePlatform.table(
   (t) => [
     check(
       "authz_versions_key_valid",
-      sql`${t.key} in ('builtins', 'install') or ${t.key} ~ '^org:[0-9a-f-]{36}$' or ${t.key} ~ '^cred:[0-9a-f]{2}$'`,
+      sql`${t.key} in ('builtins', 'install') or ${t.key} ~ '^org:[0-9a-f-]{36}$' or ${t.key} ~ '^cred:[0-9a-f]{2}$' or ${t.key} ~ '^[a-z][a-z0-9-]{1,30}:[A-Za-z0-9_-]{1,64}$'`,
     ),
     check("authz_versions_version_positive", sql`${t.version} >= 1`),
   ],

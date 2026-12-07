@@ -121,7 +121,16 @@ export type ExtensionServices = {
    * Checks a full row of a sealed table, the extension's own or the platform's, before the extension relies on it
    * (docs/security.md). A row that doesn't verify raises a tamper alert. The extension never sees key material.
    */
-  trust: { verifies(table: unknown, row: Record<string, unknown> | null | undefined): Promise<boolean> };
+  trust: {
+    verifies(table: unknown, row: Record<string, unknown> | null | undefined): Promise<boolean>;
+    /**
+     * Every record under a state key, such as a `keyed` table's `<prefix>:<value>`, checked against their seals and
+     * together against the key's signed statement, so a record added, removed or put back with SQL shows too
+     * (docs/security.md). `locked` is true when they don't add up: then nothing under the key can be relied on to
+     * grant anything. Failures raise tamper alerts.
+     */
+    state(key: string): Promise<VerifiedRecords>;
+  };
   /** The console's database. Extensions write only their own schema; core-platform's data changes through these services. */
   db: CorePlatformDatabase;
   /** For `authorizeRequest` in routes. Null in one-off commands, which have no console. */
@@ -205,6 +214,13 @@ export type ExtensionDeclaration = {
    * extension's own migrations, and the extension's migrate command calls `sealExtensionTables` after them.
    */
   sealedTables?: SealedTableDefinition[];
+};
+
+/** The records under a state key that verified (ExtensionServices `trust.state`). */
+export type VerifiedRecords = {
+  locked: boolean;
+  /** The records of one sealed table under the key that verified, as whole rows. */
+  rows<Row extends Record<string, unknown> = Record<string, unknown>>(table: unknown): Row[];
 };
 
 /** A checked extension, as `defineExtension` returns it. */

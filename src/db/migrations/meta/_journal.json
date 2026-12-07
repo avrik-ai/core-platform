@@ -232,6 +232,13 @@
       "when": 1796615754716,
       "tag": "0032_identity-providers",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796651914775,
+      "tag": "0033_sealed-scim-directory",
+      "breakpoints": true
     }
   ]
 }

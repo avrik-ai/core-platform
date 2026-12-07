@@ -12,7 +12,7 @@
  */
 import "server-only";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { scimGroupMembers, scimGroups, scimTokens, scimUsers, teamScimLinks } from "../../../db/schema/scim";
 import { services, verifiedRows } from "../services";
@@ -49,21 +49,43 @@ async function memberships(orgId: string, userIds: string[]): Promise<Map<string
   return new Map(rows.rows.map((row) => [row.user_id, row.managed_by]));
 }
 
-/** What one SCIM user needs, or, without `scimUserId`'s row, what the connection's deleted users need. */
+/** The state key of a SCIM group: its record, its members' and the team it became (trust/registry.ts). */
+const groupKey = (scimGroupId: string) => `scim-group:${scimGroupId}`;
+
+/** The state key of a SCIM user. */
+const userKey = (scimUserId: string) => `scim-user:${scimUserId}`;
+
+type ScimUserRow = typeof scimUsers.$inferSelect;
+type LinkRow = typeof teamScimLinks.$inferSelect;
+
+/**
+ * What one SCIM user needs, or, without `scimUserId`'s record, what the connection's deleted users need. The record is
+ * checked against its seal and its key's statement, so one changed, added or put back from before with SQL shows: then
+ * the person's membership ends, as if the directory had removed them, until an operator repairs it.
+ */
 export async function userChanges(connection: ScimConnection, scimUserId: string): Promise<ProjectionChange[]> {
-  const [row] = await db()
-    .select({ userId: scimUsers.userId, active: scimUsers.active })
-    .from(scimUsers)
-    .where(and(eq(scimUsers.id, scimUserId), eq(scimUsers.connectionId, connection.id)));
+  const state = await services().trust.state(userKey(scimUserId));
+  const row = state.rows<ScimUserRow>(scimUsers).find((user) => user.connectionId === connection.id);
+  if (state.locked) {
+    if (!row) return [];
+    const managedBy = (await memberships(connection.orgId, [row.userId])).get(row.userId);
+    return managedBy === connectionOf(connection.id)
+      ? [{ kind: "end-member", userId: row.userId, reason: "deleted" }]
+      : [];
+  }
   if (!row) return deletedUserChanges(connection);
+  return changesOfUser(connection, row);
+}
+
+async function changesOfUser(connection: ScimConnection, row: ScimUserRow): Promise<ProjectionChange[]> {
   const managedBy = (await memberships(connection.orgId, [row.userId])).get(row.userId);
   const ours = connectionOf(connection.id);
   if (row.active) {
     if (managedBy === ours) return [];
     // A person (re)joining gets back the teams of the groups they're in.
     return [
-      { kind: "add-member", userId: row.userId, scimUserId },
-      ...(await groupChangesOfUser(connection, scimUserId)),
+      { kind: "add-member", userId: row.userId, scimUserId: row.id },
+      ...(await groupChangesOfUser(connection, row.id)),
     ];
   }
   // Only a member this connection manages: a directory that sends someone as inactive who never joined through it,
@@ -71,61 +93,90 @@ export async function userChanges(connection: ScimConnection, scimUserId: string
   return managedBy === ours ? [{ kind: "end-member", userId: row.userId, reason: "inactive" }] : [];
 }
 
-/** Members the connection manages whose SCIM user is gone or inactive. */
+/**
+ * Members the connection manages whose SCIM user is gone or inactive. A SCIM user written in with SQL doesn't keep
+ * anyone: only records whose seals fit count.
+ */
 export async function deletedUserChanges(connection: ScimConnection): Promise<ProjectionChange[]> {
-  const rows = await db().execute<{ user_id: string }>(
-    sql`select m.user_id from core_platform.org_members m
-        where m.org_id = ${connection.orgId} and m.managed_by = ${connectionOf(connection.id)}
-          and not exists (select 1 from ${scimUsers} u
-                          where u.connection_id = ${connection.id} and u.user_id = m.user_id and u.active)`,
+  const managed = (
+    await db().execute<{ user_id: string }>(
+      sql`select user_id from core_platform.org_members
+          where org_id = ${connection.orgId} and managed_by = ${connectionOf(connection.id)}`,
+    )
+  ).rows.map((row) => row.user_id);
+  if (managed.length === 0) return [];
+  const kept = await verifiedRows(
+    scimUsers,
+    await db()
+      .select()
+      .from(scimUsers)
+      .where(
+        and(eq(scimUsers.connectionId, connection.id), eq(scimUsers.active, true), inArray(scimUsers.userId, managed)),
+      ),
   );
-  return rows.rows.map((row) => ({ kind: "end-member", userId: row.user_id, reason: "deleted" }) as const);
+  const active = new Set(kept.map((user) => user.userId));
+  return managed
+    .filter((userId) => !active.has(userId))
+    .map((userId) => ({ kind: "end-member", userId, reason: "deleted" }) as const);
 }
 
 async function groupChangesOfUser(connection: ScimConnection, scimUserId: string): Promise<ProjectionChange[]> {
+  // Only which groups to look at: each group's own records are checked when it's synced.
   const groups = await db()
     .select({ groupId: scimGroupMembers.groupId })
     .from(scimGroupMembers)
-    .where(eq(scimGroupMembers.scimUserId, scimUserId));
+    .where(and(eq(scimGroupMembers.scimUserId, scimUserId), eq(scimGroupMembers.connectionId, connection.id)));
   const changes: ProjectionChange[] = [];
   for (const group of groups) changes.push(...(await groupChanges(connection, group.groupId, { force: true })));
   return changes;
 }
 
-/** The team a group became, if any. */
-async function linkOf(connection: ScimConnection, scimGroupId: string) {
-  const [link] = await db()
-    .select({ teamId: teamScimLinks.teamId })
-    .from(teamScimLinks)
-    .where(and(eq(teamScimLinks.scimTokenId, connection.id), eq(teamScimLinks.scimGroupId, scimGroupId)));
-  return link?.teamId ?? null;
-}
-
 /**
- * What one SCIM group needs, or, without the group's row, what the connection's deleted groups need. `force` syncs
- * the team even when it looks right, for a person about to rejoin: their team memberships come back with them.
+ * What one SCIM group needs. Its record, its members' and its team's link are checked together: when they don't add
+ * up, because one was changed, added, removed or put back with SQL, the group's team keeps its roles but loses its
+ * members until an operator repairs the group's records. A group that's gone takes its team with it.
+ *
+ * `force` syncs the team even when it looks right, for a person about to rejoin: their team memberships come back with
+ * them.
  */
 export async function groupChanges(
   connection: ScimConnection,
   scimGroupId: string,
   options: { force?: boolean } = {},
 ): Promise<ProjectionChange[]> {
-  const [group] = await db()
-    .select({ displayName: scimGroups.displayName })
-    .from(scimGroups)
-    .where(and(eq(scimGroups.id, scimGroupId), eq(scimGroups.connectionId, connection.id)));
-  if (!group) return deletedGroupChanges(connection);
-  const memberIds = (
-    await db()
-      .select({ userId: scimUsers.userId })
-      .from(scimGroupMembers)
-      .innerJoin(scimUsers, eq(scimUsers.id, scimGroupMembers.scimUserId))
-      .where(and(eq(scimGroupMembers.groupId, scimGroupId), eq(scimUsers.active, true)))
-  )
+  const state = await services().trust.state(groupKey(scimGroupId));
+  const link = state.rows<LinkRow>(teamScimLinks).find((row) => row.scimTokenId === connection.id);
+  if (state.locked) {
+    if (!link) return [];
+    const [team] = (
+      await db().execute<{ name: string }>(sql`select name from core_platform.teams where id = ${link.teamId}`)
+    ).rows;
+    return [{ kind: "sync-team", scimGroupId, teamId: link.teamId, name: team?.name ?? "SCIM group", memberIds: [] }];
+  }
+  const group = state
+    .rows<typeof scimGroups.$inferSelect>(scimGroups)
+    .find((row) => row.id === scimGroupId && row.connectionId === connection.id);
+  if (!group) return link ? [{ kind: "remove-team", scimGroupId, teamId: link.teamId }] : [];
+  const scimUserIds = state
+    .rows<typeof scimGroupMembers.$inferSelect>(scimGroupMembers)
+    .filter((row) => row.connectionId === connection.id)
+    .map((row) => row.scimUserId);
+  const members =
+    scimUserIds.length === 0
+      ? []
+      : await verifiedRows(
+          scimUsers,
+          await db()
+            .select()
+            .from(scimUsers)
+            .where(and(inArray(scimUsers.id, scimUserIds), eq(scimUsers.connectionId, connection.id))),
+        );
+  const memberIds = members
+    .filter((row) => row.active)
     .map((row) => row.userId)
     .sort();
   const name = group.displayName.trim().slice(0, 200) || "SCIM group";
-  const teamId = await linkOf(connection, scimGroupId);
+  const teamId = link?.teamId ?? null;
   const change: ProjectionChange = { kind: "sync-team", scimGroupId, teamId, name, memberIds };
   if (!teamId || options.force) return [change];
   const team = await db().execute<{ name: string; managed_by: string | null; removed: boolean }>(
@@ -134,26 +185,29 @@ export async function groupChanges(
   const current = team.rows[0];
   if (!current || current.removed || current.managed_by !== connectionOf(connection.id)) return [change];
   if (current.name !== name && !current.name.startsWith(`${name} (`)) return [change];
-  const members = (
+  const teamMembers = (
     await db().execute<{ user_id: string }>(
       sql`select user_id from core_platform.team_members where team_id = ${teamId} order by user_id`,
     )
   ).rows.map((row) => row.user_id);
   // Only people who are members of the org can be on its teams.
   const wanted = [...(await memberships(connection.orgId, memberIds)).keys()].sort();
-  return members.join(",") === wanted.join(",") ? [] : [change];
+  return teamMembers.join(",") === wanted.join(",") ? [] : [change];
 }
 
-/** Teams whose group the connection no longer has. */
+/** Teams whose group the connection no longer has, each group checked on its own. */
 export async function deletedGroupChanges(connection: ScimConnection): Promise<ProjectionChange[]> {
-  const rows = await db().execute<{ team_id: string; scim_group_id: string }>(
-    sql`select l.team_id, l.scim_group_id from ${teamScimLinks} l
-        where l.scim_token_id = ${connection.id}
-          and not exists (select 1 from ${scimGroups} g where g.id = l.scim_group_id and g.connection_id = ${connection.id})`,
-  );
-  return rows.rows.map(
-    (row) => ({ kind: "remove-team", scimGroupId: row.scim_group_id, teamId: row.team_id }) as const,
-  );
+  const links = await db()
+    .select({ scimGroupId: teamScimLinks.scimGroupId })
+    .from(teamScimLinks)
+    .where(eq(teamScimLinks.scimTokenId, connection.id));
+  const changes: ProjectionChange[] = [];
+  for (const { scimGroupId } of links) {
+    for (const change of await groupChanges(connection, scimGroupId)) {
+      if (change.kind === "remove-team") changes.push(change);
+    }
+  }
+  return changes;
 }
 
 /** Applies changes through the provisioning API, in order. */
@@ -211,18 +265,26 @@ export async function orgChanges(
   const result: { connection: ScimConnection; changes: ProjectionChange[] }[] = [];
   for (const connection of tokens) {
     const changes: ProjectionChange[] = [];
+    // Each user's record is checked with its key when it's projected.
     const users = await db()
       .select({ id: scimUsers.id })
       .from(scimUsers)
       .where(eq(scimUsers.connectionId, connection.id));
     for (const user of users) changes.push(...(await userChanges(connection, user.id)));
     changes.push(...(await deletedUserChanges(connection)));
-    const groups = await db()
-      .select({ id: scimGroups.id })
-      .from(scimGroups)
-      .where(eq(scimGroups.connectionId, connection.id));
-    for (const group of groups) changes.push(...(await groupChanges(connection, group.id)));
-    changes.push(...(await deletedGroupChanges(connection)));
+    // Every group the connection has, or had a team for: each one's records are checked when it's synced.
+    const groups = new Set([
+      ...(
+        await db().select({ id: scimGroups.id }).from(scimGroups).where(eq(scimGroups.connectionId, connection.id))
+      ).map((row) => row.id),
+      ...(
+        await db()
+          .select({ id: teamScimLinks.scimGroupId })
+          .from(teamScimLinks)
+          .where(eq(teamScimLinks.scimTokenId, connection.id))
+      ).map((row) => row.id),
+    ]);
+    for (const group of groups) changes.push(...(await groupChanges(connection, group)));
     result.push({ connection, changes: dedupe(changes) });
   }
   return result;

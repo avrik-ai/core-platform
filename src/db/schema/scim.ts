@@ -1,8 +1,9 @@
 /**
  * SCIM provisioning (docs/identity-providers.md): the platform's `scim_tokens`, `scim_request_counts` and
- * `team_scim_links`, and `@better-auth/scim`'s own tables, which only the plugin writes. Plugin tables keep the
- * plugin's field names as property names, with text ids. In them, `connection_id` is `scim_tokens.id` as text and
- * `provisioning_domain_id` the org id as text.
+ * `team_scim_links`, and `@better-auth/scim`'s own tables, which only the plugin writes. The tables that say who an
+ * identity provider's people and groups are, and which teams they became, are sealed (src/server/trust/registry.ts).
+ * Plugin tables keep the plugin's field names as property names, with text ids. In them, `connection_id` is
+ * `scim_tokens.id` as text and `provisioning_domain_id` the org id as text.
  */
 import { sql } from "drizzle-orm";
 import { boolean, check, foreignKey, integer, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
@@ -65,6 +66,8 @@ export const teamScimLinks = corePlatform.table(
     scimTokenId: uuid("scim_token_id").notNull(),
     /** The plugin's group id. */
     scimGroupId: text("scim_group_id").notNull(),
+    /** The record's seal (src/server/trust/seal.ts). */
+    seal: seal(),
   },
   (t) => [
     foreignKey({
@@ -112,6 +115,8 @@ export const scimSubjects = corePlatform.table("scim_subjects", {
   revision: integer("revision").notNull(),
   createdAt: at("created_at").notNull(),
   updatedAt: at("updated_at").notNull(),
+  /** The record's seal (src/server/trust/seal.ts). */
+  seal: seal(),
 });
 
 export const scimUsers = corePlatform.table("scim_users", {
@@ -139,6 +144,8 @@ export const scimUsers = corePlatform.table("scim_users", {
   orderKey: text("order_key").notNull().unique("scim_users_order_key_unique"),
   createdAt: at("created_at").notNull(),
   updatedAt: at("updated_at").notNull(),
+  /** The record's seal (src/server/trust/seal.ts). */
+  seal: seal(),
 });
 
 export const scimGroups = corePlatform.table("scim_groups", {
@@ -153,6 +160,8 @@ export const scimGroups = corePlatform.table("scim_groups", {
   orderKey: text("order_key").notNull().unique("scim_groups_order_key_unique"),
   createdAt: at("created_at").notNull(),
   updatedAt: at("updated_at").notNull(),
+  /** The record's seal (src/server/trust/seal.ts). */
+  seal: seal(),
 });
 
 export const scimGroupMembers = corePlatform.table("scim_group_members", {
@@ -166,6 +175,8 @@ export const scimGroupMembers = corePlatform.table("scim_group_members", {
     .references(() => scimUsers.id),
   membershipKey: text("membership_key").notNull().unique("scim_group_members_membership_key_unique"),
   createdAt: at("created_at").notNull(),
+  /** The record's seal (src/server/trust/seal.ts). */
+  seal: seal(),
 });
 
 export const scimProjectionGrants = corePlatform.table("scim_projection_grants", {
@@ -198,4 +209,6 @@ export const scimIdentityTombstones = corePlatform.table("scim_identity_tombston
     .references(() => users.id),
   profile: text("profile").notNull(),
   deletedAt: at("deleted_at").notNull(),
+  /** The record's seal (src/server/trust/seal.ts). */
+  seal: seal(),
 });

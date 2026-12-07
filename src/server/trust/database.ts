@@ -14,6 +14,7 @@
 import "server-only";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 
 import type { CorePlatformDatabase } from "../../db/migrate";
 import { authzVersions } from "../../db/schema/authz";
@@ -22,6 +23,7 @@ import { installationProtected } from "./protection";
 import { loadRecordedTables } from "./recorded-tables";
 import {
   declaredExtensionTables,
+  joinedLater,
   keyCondition,
   presentTables,
   primaryKeyOf,
@@ -310,7 +312,7 @@ async function assertUnderSeal(tx: Transaction, keys: KeyCache, touched: Touched
       "not-under-seal",
       null,
       missing.name,
-      `${tableName(missing)} isn't under seal yet, so nothing was saved. Run the migrate command of the extension it belongs to.`,
+      `${tableName(missing)} isn't under seal yet, so nothing was saved. ${joinedLater(missing.name) ? "Run `core-platform trust upgrade`." : "Run the migrate command of the extension it belongs to."}`,
     );
   }
 }
@@ -381,9 +383,29 @@ async function readRows(tx: Queryable, table: SealedTable, primaryKeys: unknown[
   return rows;
 }
 
+/** Primary key types a batch of seals can match on as text cast back to the column's type. */
+const BATCHED_KEY_TYPES = new Set(["uuid", "text", "integer", "bigint"]);
+
 async function writeSeals(tx: Queryable, table: SealedTable, updates: { primaryKey: unknown[]; seal: string }[]) {
   const seal = table.columns.seal;
   if (!seal) throw new Error(`${table.name} has no seal column`);
+  const [property, ...rest] = table.primaryKey;
+  const column = property === undefined ? undefined : (table.columns[property] as PgColumn | undefined);
+  if (column && rest.length === 0 && BATCHED_KEY_TYPES.has(column.getSQLType())) {
+    // One statement a batch: a large write, such as a group of a thousand members, seals in a few round trips.
+    const target = sql`${sql.identifier(table.schema)}.${sql.identifier(table.name)}`;
+    for (let start = 0; start < updates.length; start += 1000) {
+      const values = sql.join(
+        updates.slice(start, start + 1000).map((update) => sql`(${String(update.primaryKey[0])}, ${update.seal})`),
+        sql`, `,
+      );
+      await tx.execute(
+        sql`update ${target} as t set ${sql.identifier(seal.name)} = v.seal from (values ${values}) as v(pk, seal)
+             where t.${sql.identifier(column.name)} = v.pk::${sql.raw(column.getSQLType())}`,
+      );
+    }
+    return;
+  }
   for (const update of updates) {
     await tx
       .update(table.table as never)
