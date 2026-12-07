@@ -1,6 +1,6 @@
 [project]
 name = "avrik-core-platform"
-version = "0.2.0"
+version = "0.3.0"
 description = "Avrik core-platform for Python backends: token verification, local authorization with audited decisions, cloud access, licensing."
 readme = "README.md"
 license = "Apache-2.0"

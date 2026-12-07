@@ -1,6 +1,6 @@
 {
   "name": "@avrik-ai/core-platform",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The open source platform layer for products: sign-in, server-side authorization with Cedar, orgs and teams, audit, licensing and a brandable admin console, with Go and Python SDKs.",
   "license": "Apache-2.0",
   "author": "ModelX AI, Inc. <avriktech.ai@gmail.com>",
