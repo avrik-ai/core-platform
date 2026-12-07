@@ -88,9 +88,10 @@ Sessions, password hashes and every access record cross this connection. A produ
 `corePlatformPoolOptions` warns once at start when the address is a full host name with no `sslmode`. On the server,
 refuse plain connections too (`hostssl` lines in `pg_hba.conf`, or your provider's "require SSL" setting).
 
-After an upgrade from a version that had single sign-on and provisioning built in, `migrate` warns while the schema
-`core_platform_handover` exists. It holds those features' tables, with connection secrets and provisioning token
-hashes, for the enterprise edition to adopt. If you don't install it, back the schema up and drop it.
+After an upgrade from a version before 0.1.0 that had single sign-on and provisioning connected, `migrate` warns while the
+schema `core_platform_handover` exists. It holds those versions' tables, with connection secrets and provisioning token
+hashes, and nothing uses it. Connect the orgs again ([identity-providers.md](identity-providers.md)), then back the schema
+up and drop it.
 
 The command takes these options:
 

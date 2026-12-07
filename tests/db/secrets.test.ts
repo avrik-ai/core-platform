@@ -45,6 +45,7 @@ describe("secrets in storage", () => {
       "jwks.private_key", // encrypted with the auth secret (FR-026)
       "jwks.public_key", // public
       "licenses.key", // a license key: signed and meant to be shown to its holder, never written to the audit log (009)
+      "org_domains.verification_token", // public: the org puts it in a DNS record to prove it owns the domain
       "permission_sets.builtin_key", // a built-in permission set's name, such as "insights:viewer"
       "policies.system_key", // the name of a system policy, such as "org-boundary"
       "published_bundles.key_version", // which installation key version encrypted and signed it
@@ -52,8 +53,24 @@ describe("secrets in storage", () => {
       "published_manifest.key_version", // which installation key version signed it
       "rate_limits.key", // a source and path, not a secret
       "roles.builtin_key", // a built-in role's name, such as "platform:org-owner"
+      // The SCIM plugin's *_key columns are SHA-256 lookup keys over ids and names, except order_key.
+      "scim_connection_bindings.connection_key",
+      "scim_group_members.membership_key",
+      "scim_groups.display_name_key",
+      "scim_groups.external_id_key",
+      "scim_groups.order_key", // a creation time and a random id, for paging
+      "scim_identity_tombstones.external_id_key",
+      "scim_projection_grants.grant_key",
+      "scim_request_counts.token_id", // a scim_tokens id
+      "scim_tokens.token_hash", // a SHA-256
+      "scim_tokens.token_prefix", // the non-secret part
+      "scim_users.connection_user_key",
+      "scim_users.external_id_key",
+      "scim_users.order_key", // as for scim_groups
+      "scim_users.user_name_key",
       "sessions.token", // Better Auth's session token; the browser holds it in a signed cookie
       "sign_in_failures.account_key", // an HMAC of an email
+      "team_scim_links.scim_token_id", // a scim_tokens id
       "trust_meta.password_deadline", // a time
     ]);
   });

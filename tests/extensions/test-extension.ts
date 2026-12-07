@@ -1,6 +1,6 @@
 /**
  * The test extension (feature 012, research R14): a generic extension that core's
- * tests use to exercise every extension point. It's never published, and it isn't the enterprise implementation: its
+ * tests use to exercise every extension point. It's never published, and it isn't single sign-on or SCIM: its
  * condition kinds are small stand-ins with their own names.
  *
  * - **Rule kinds**: `match` (an attribute is one of several values), `label` (a tag is one of several values) and

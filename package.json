@@ -29,6 +29,7 @@
     "./platform": "./src/platform/index.ts",
     "./server": "./src/server/index.ts",
     "./extensions": "./src/extensions/index.ts",
+    "./identity": "./src/identity/index.ts",
     "./db": "./src/db/index.ts",
     "./api": "./src/api/index.ts",
     "./package.json": "./package.json"
@@ -45,11 +46,10 @@
     "console:start": "next start examples/console -p 3000",
     "build": "node scripts/check-tokens.ts && next build",
     "start": "next start",
-    "check": "biome check . && tsc --noEmit && node scripts/check-licenses.ts && node scripts/sync-python-version.ts --check && tsx --conditions=react-server scripts/generate-openapi.ts --check && node scripts/check-tokens.ts && node scripts/check-playground.ts && node scripts/check-editions.ts && node scripts/check-catalog.ts && node scripts/generate-components-doc.ts --check && node scripts/generate-ui-barrel.ts --check && node scripts/check-public-api.ts && node scripts/check-migrations.ts",
+    "check": "biome check . && tsc --noEmit && node scripts/check-licenses.ts && node scripts/sync-python-version.ts --check && tsx --conditions=react-server scripts/generate-openapi.ts --check && node scripts/check-tokens.ts && node scripts/check-playground.ts && node scripts/check-catalog.ts && node scripts/generate-components-doc.ts --check && node scripts/generate-ui-barrel.ts --check && node scripts/check-public-api.ts && node scripts/check-migrations.ts",
     "check:tokens": "node scripts/check-tokens.ts",
     "check:catalog": "node scripts/check-catalog.ts",
     "check:playground": "node scripts/check-playground.ts",
-    "check:editions": "node scripts/check-editions.ts",
     "check:package": "node scripts/check-package.ts",
     "check:licenses": "node scripts/check-licenses.ts",
     "check:api": "node scripts/check-public-api.ts",
@@ -84,6 +84,8 @@
     "@aws-sdk/client-sts": "^3.1157.0",
     "@azure/identity": "^4.14.1",
     "@azure/keyvault-keys": "^4.10.2",
+    "@better-auth/scim": "~1.7.25",
+    "@better-auth/sso": "~1.7.25",
     "@cedar-policy/cedar-wasm": "4.14.0",
     "@google-cloud/kms": "^6.3.0",
     "better-auth": "^1.7.18",
@@ -131,6 +133,8 @@
     "@axe-core/playwright": "^4.14.0",
     "@azure/identity": "4.14.1",
     "@azure/keyvault-keys": "4.10.2",
+    "@better-auth/scim": "1.7.25",
+    "@better-auth/sso": "1.7.25",
     "@biomejs/biome": "^2.6.5",
     "@cedar-policy/cedar-wasm": "4.14.0",
     "@changesets/cli": "^3.0.3",
@@ -164,6 +168,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.91.0",
+    "samlify": "^2.15.1",
     "simple-icons": "^16.36.0",
     "spdx-satisfies": "6.0.0",
     "tailwindcss": "^4.1.5",
@@ -194,6 +199,12 @@
       "optional": true
     },
     "@azure/keyvault-keys": {
+      "optional": true
+    },
+    "@better-auth/scim": {
+      "optional": true
+    },
+    "@better-auth/sso": {
       "optional": true
     },
     "@cedar-policy/cedar-wasm": {

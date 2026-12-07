@@ -28,6 +28,8 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   "service-accounts": "Service accounts and their API keys.",
   audit: "The audit log, its export and retention.",
   license: "License keys, paid modules and their seats.",
+  identity: "Verified domains, single sign-on and SCIM tokens, in consoles that include identityProviders().",
+  scim: "SCIM 2.0, which identity providers call with a SCIM token, while SCIM is on.",
   api: "This document.",
 };
 

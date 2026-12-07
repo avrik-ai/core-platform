@@ -70,7 +70,7 @@ With email off, don't mount `/sign-up`, `/forgot-password` or `/reset-password`.
 
 Every screen also takes `authBasePath` (where you mount `auth.handler`, default `/api/auth`) and `afterSignInPath`
 (default `/`). `SignInScreen` takes `signInOptions={getSignInOptions(auth)}` for ways to sign in that extensions add
-([editions.md](editions.md)).
+([extensions.md](extensions.md)).
 
 The screens use the package's components and your product's theme tokens ([theme-tokens.md](theme-tokens.md)). The
 package stylesheet already scans `./platform`, so their classes are generated.
@@ -195,8 +195,9 @@ can't sign up through Microsoft.
 ## 3. Sign-in requirements
 
 A sign-in requirement says that people with a given email domain must sign in through a provider, such as single
-sign-on, rather than with a password. core-platform keeps and enforces requirements itself. Extensions set them and
-provide the ways to sign in that meet them ([editions.md](editions.md)).
+sign-on, rather than with a password. core-platform keeps and enforces requirements itself. Single sign-on
+([identity-providers.md](identity-providers.md)) and other extensions set them, and provide the ways to sign in that meet
+them ([extensions.md](extensions.md)).
 
 - **Refused for the domain**: password sign-in and password reset (answered with `SSO_REQUIRED` and, where a provider
   can say, an `ssoUrl`), social sign-in, the sign-in after email verification, and changing an email into or out of
@@ -205,7 +206,7 @@ provide the ways to sign in that meet them ([editions.md](editions.md)).
 - **Personal tokens** in such an org follow the rule in section 4.
 - **One org per domain**: a domain can be required by one org only.
 
-Without an extension that provides its provider, a requirement keeps refusing passwords for its domain, so nobody gets
+While the console doesn't offer its provider, such as with single sign-on turned off, a requirement keeps refusing passwords for its domain, so nobody gets
 in by a password the org ruled out. An installation operator can list and lift requirements. The CLI needs direct
 database access, like `core-platform migrate`:
 

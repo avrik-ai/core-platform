@@ -18,6 +18,7 @@ const PERFORMANCE = [
   "tests/db/directory/performance.test.ts",
   "tests/db/cloud/performance.test.ts",
   "tests/db/audit/performance.test.ts",
+  "tests/db/identity/performance.test.ts",
 ];
 const performanceRun = process.env.CORE_PLATFORM_PERFORMANCE === "1";
 

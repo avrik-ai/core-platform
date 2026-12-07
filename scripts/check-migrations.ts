@@ -6,7 +6,7 @@
  * 3. A new migration removes, renames or tightens something, unless the pending changeset is major. A statement that
  *    only looks destructive, such as replacing a check constraint to allow a new value, can be marked with a
  *    `-- additive: <reason>` comment line directly above it.
- *    Feature 012's hand-over of the enterprise tables is marked `-- handover: <reason>` instead, and accepted only
+ *    Migration 0021's hand-over of eleven tables is marked `-- handover: <reason>` instead, and accepted only
  *    when it touches those eleven tables and their guards (specs/012-editions-extension-points/research.md, R11).
  * 4. The first migration lost its `CREATE SCHEMA IF NOT EXISTS` (research R6).
  * 5. A new migration builds an index on a table an earlier migration created. Migrations run in one transaction, so
@@ -42,7 +42,7 @@ const DESTRUCTIVE: { pattern: RegExp; reason: string }[] = [
   { pattern: /\bCREATE\s+UNIQUE\s+INDEX\b/i, reason: "adds a uniqueness requirement to an existing table" },
 ];
 
-/** The tables feature 012 hands over to the enterprise edition (research R11). */
+/** The tables migration 0021 moved to core_platform_handover. */
 export const HANDOVER_TABLES = [
   "org_domains",
   "sso_providers",

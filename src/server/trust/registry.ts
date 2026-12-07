@@ -35,7 +35,9 @@ import { invitations } from "../../db/schema/directory";
 import { orgMembers, orgs, users } from "../../db/schema/identity";
 import { installationSettings } from "../../db/schema/keys";
 import { installation, licenses, moduleSeats } from "../../db/schema/license";
+import { scimTokens } from "../../db/schema/scim";
 import { signInRequirements } from "../../db/schema/sign-in-requirements";
+import { orgDomains, ssoProviders } from "../../db/schema/sso";
 import { teamMembers, teams } from "../../db/schema/teams";
 import { backendIdentities, sealedExtensionTables } from "../../db/schema/trust";
 
@@ -233,6 +235,16 @@ const DEFINITIONS: SealedTableDefinition[] = [
     scope: "install",
     restricts: false,
   },
+  // Identity providers: which domains an org owns, the connections people sign in through, and SCIM tokens.
+  { table: orgDomains, excluded: { updatedAt: UPDATED }, scope: "org", restricts: false },
+  {
+    table: ssoProviders,
+    excluded: { updatedAt: UPDATED },
+    scope: "org",
+    restricts: false,
+    orgProperty: "organizationId",
+  },
+  { table: scimTokens, excluded: { updatedAt: UPDATED, lastUsedAt: LAST_USED }, scope: "org", restricts: false },
   // Which tables outside the platform's own are under seal: one that fails could hide that a table is.
   { table: sealedExtensionTables, excluded: {}, scope: "install", restricts: true },
 ];
@@ -273,7 +285,7 @@ export function declaredExtensionTables(): SealedTable[] {
 }
 
 /**
- * Adds an extension's own tables (docs/editions.md, `sealedTables`): sealed and verified like the platform's, under
+ * Adds an extension's own tables (docs/extensions.md, `sealedTables`): sealed and verified like the platform's, under
  * the state keys their scope names. Called once, when the console is built. A table registered twice keeps its first
  * description; one whose name the platform already uses is refused.
  */
@@ -396,6 +408,8 @@ export function primaryKeyOf(table: SealedTable, row: Row): unknown[] {
   return table.primaryKey.map((property) => row[property]);
 }
 
+const SCIM_COPY = "the directory as its identity provider sent it; access comes from the sealed members and teams";
+
 /** Tables that aren't sealed, so the registry test can tell a forgotten table from a deliberate one. */
 export const UNSEALED_TABLES: Record<string, string> = {
   audit_log: "protected by its own chain (audit/segments.ts)",
@@ -414,6 +428,15 @@ export const UNSEALED_TABLES: Record<string, string> = {
   published_manifest: "signed with the publishing key, which backends check (trust/publish.ts)",
   audit_inbox: "each batch signed by its backend, and checked when collected (trust/inbox.ts)",
   inbox_streams: "the inbox's progress; resetting it lets a batch already collected in again, whose records count once",
+  scim_request_counts: "counters; resetting one only lifts a limit",
+  team_scim_links: "names the team a SCIM group became; the team and its members are sealed",
+  scim_connection_bindings: SCIM_COPY,
+  scim_subjects: SCIM_COPY,
+  scim_users: SCIM_COPY,
+  scim_groups: SCIM_COPY,
+  scim_group_members: SCIM_COPY,
+  scim_projection_grants: SCIM_COPY,
+  scim_identity_tombstones: SCIM_COPY,
 };
 
 export { authzVersions };

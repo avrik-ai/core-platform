@@ -9,8 +9,8 @@ owner's role. It covers the installation key, protecting an installation, and wh
 Every record that grants, shapes or restricts access is **sealed**: it carries a keyed hash over its fields and its
 identity, which only someone holding the installation key can make. That covers orgs, members, teams, Apps and their
 modules, roles, permission sets, policies, role assignments, guardrails, service accounts, API keys, invitations,
-sign-in requirements, licenses and billing grants, cloud accounts, users, sign-in accounts, password resets and email
-verifications, and the token-signing keys.
+sign-in requirements, verified domains, single sign-on connections, SCIM tokens, licenses and billing grants, cloud
+accounts, users, sign-in accounts, password resets and email verifications, and the token-signing keys.
 
 - **A record changed with SQL doesn't verify.** A seal covers a record's table, its primary key and every field that
   decides access, so changing a field, copying a record's seal to another record, or inserting a record with a made-up
@@ -45,6 +45,11 @@ verifications, and the token-signing keys.
 
 The limit: these protections hold against **database access alone**. Someone who holds the installation key as well as
 the database can do anything the platform can. Keep the key and the database apart (section 4).
+
+One exception, only for orgs that use SCIM: the console's copy of the identity provider's directory isn't sealed. Someone
+who can write to the database could add a person to a group in that copy, and the group's next sync would add them to its
+team, with the team's roles. Members and teams changed with SQL are still caught. An org that gives roles to SCIM teams
+relies on who can write to the database until the copy is sealed too.
 
 ### What a copy of the database shows
 
@@ -211,7 +216,7 @@ configured, and `core-platform trust public` prints the root public value again.
 
 ### An extension's tables
 
-An extension can declare tables of its own as sealed ([editions.md](editions.md)). Before protection,
+An extension can declare tables of its own as sealed ([extensions.md](extensions.md)). Before protection,
 `core-platform trust upgrade` seals them with everything else when it runs where the extension is loaded. On an
 installation that's already protected, the extension's migrate command brings them under seal: it seals the records
 each table holds then, counts them in their groups' statements, and records the table and its columns in

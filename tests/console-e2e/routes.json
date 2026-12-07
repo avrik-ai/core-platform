@@ -190,6 +190,20 @@
       "at": "org"
     },
     {
+      "kind": "admin",
+      "address": "/{org}/admin/security/sso",
+      "module": null,
+      "action": "platform:sso:read",
+      "at": "org"
+    },
+    {
+      "kind": "admin",
+      "address": "/{org}/admin/org/domains",
+      "module": null,
+      "action": "platform:sso:read",
+      "at": "org"
+    },
+    {
       "kind": "app-home",
       "address": "/{org}/{app}/home",
       "module": null,
@@ -415,6 +429,22 @@
       "action": "platform:cloudaccount:manage",
       "provided": true,
       "requires": "cloud"
+    },
+    {
+      "group": "Security",
+      "label": "Single sign-on and SCIM",
+      "path": "security/sso",
+      "action": "platform:sso:read",
+      "provided": true,
+      "requires": "identity"
+    },
+    {
+      "group": "Organization",
+      "label": "Domains",
+      "path": "org/domains",
+      "action": "platform:sso:read",
+      "provided": true,
+      "requires": "identity"
     }
   ],
   "modules": [

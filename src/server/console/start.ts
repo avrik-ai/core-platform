@@ -20,6 +20,7 @@ import { compareSemver } from "../authz/builtins";
 import { authzInternalsOf } from "../authz/internals";
 import { directoryInternalsOf } from "../directory/internals";
 import { InstallationModeError, orgCreationWarning } from "../directory/org-mode";
+import { unservedWarnings } from "../extensions/unserved";
 import { describeError } from "../shared/log-error";
 import { recordTamper } from "../trust/alerts";
 import { publishHeads, seedFromAnchor } from "../trust/anchor";
@@ -102,6 +103,13 @@ export async function startConsole(internals: ConsoleInternals, log: StartLog = 
       .onConflictDoUpdate({ target: installationSettings.id, set: { orgMode: mode, orgModeRecordedAt: now } });
   } catch (error) {
     log.error("[core-platform] couldn't record the installation's mode at startup.", describeError(error));
+  }
+  try {
+    for (const warning of await unservedWarnings(authz.db, internals.extensions)) {
+      log.warn(`[core-platform] ${warning}`);
+    }
+  } catch (error) {
+    log.error("[core-platform] couldn't check sign-in requirements and provisioning at startup.", describeError(error));
   }
   try {
     const registered = await authz.db.select().from(moduleRegistry);

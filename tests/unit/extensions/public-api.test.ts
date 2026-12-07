@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
- * The test extension uses only core-platform's public entry points (feature 012, contracts/extensions.md), as the
- * enterprise edition must (its constitution, EE-I). If it needs an internal module, the extension API is missing an
+ * The test extension uses only core-platform's public entry points (feature 012, contracts/extensions.md), as an
+ * extension from another package must. If it needs an internal module, the extension API is missing an
  * export, and this test says which file asked for it.
  */
 

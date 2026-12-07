@@ -16,6 +16,7 @@ export default defineConfig({
       "@avrik-ai/core-platform/platform": src("platform/index.ts"),
       "@avrik-ai/core-platform/server": src("server/index.ts"),
       "@avrik-ai/core-platform/extensions": src("extensions/index.ts"),
+      "@avrik-ai/core-platform/identity": src("identity/index.ts"),
       "@avrik-ai/core-platform/db": src("db/index.ts"),
       // `./server` modules import "server-only", which throws outside React Server Components. Tests run on the server.
       "server-only": fileURLToPath(new URL("./node_modules/server-only/empty.js", import.meta.url)),

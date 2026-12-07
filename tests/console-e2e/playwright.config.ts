@@ -12,11 +12,17 @@ import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../..");
 const port = Number(process.env.CONSOLE_E2E_PORT ?? 3200);
-/** Where security.spec.ts runs its mock OIDC identity provider. */
-export const IDP_PORT = 3299;
+/**
+ * The identity providers the single sign-on specs use (tests/support/identity-providers). By address: in the Playwright
+ * container, "localhost" listens on IPv6 only, and the console connects over IPv4.
+ */
+const oidc = `http://127.0.0.1:${Number(process.env.CONSOLE_E2E_OIDC_PORT ?? 3298)}`;
+const saml = `http://127.0.0.1:${Number(process.env.CONSOLE_E2E_SAML_PORT ?? 3299)}`;
 const server = new URL(process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/postgres");
 server.pathname = "/core_platform_console_e2e";
 const mailFile = join(root, "tests/.tmp/console-e2e-mail.jsonl");
+/** Where the specs publish the TXT records the console's domain verification reads. */
+const dnsFile = join(root, "tests/.tmp/console-e2e-dns.json");
 const app = process.env.CONSOLE === "standalone" ? "examples/standalone" : "examples/console";
 
 /**
@@ -34,6 +40,19 @@ const licenseTestKeys = JSON.stringify({
 
 process.env.CORE_PLATFORM_MAIL_FILE = mailFile;
 process.env.CONSOLE_E2E_DATABASE_URL = server.toString();
+process.env.CONSOLE_E2E_DNS_FILE = dnsFile;
+process.env.CONSOLE_E2E_OIDC = oidc;
+process.env.CONSOLE_E2E_SAML = saml;
+
+/** One of the test identity providers, listening at `origin`. */
+const identityProvider = (kind: "oidc" | "saml", origin: string, ready: string) => ({
+  command: `node tests/support/identity-providers/${kind}.ts`,
+  cwd: root,
+  url: `${origin}${ready}`,
+  reuseExistingServer: !process.env.CI,
+  timeout: 60_000,
+  env: { PORT: new URL(origin).port, HOST: "127.0.0.1", ISSUER: origin, PUBLIC_URL: origin },
+});
 
 const viewport = { width: 1920, height: 947 };
 
@@ -61,9 +80,12 @@ export default defineConfig({
   webServer: [
     // Seals what the specs write with SQL, as the console expects (tests/support/sealed-sql.ts).
     { ...sealedSqlServer, cwd: root, reuseExistingServer: !process.env.CI, timeout: 60_000 },
+    identityProvider("oidc", oidc, "/.well-known/openid-configuration"),
+    identityProvider("saml", saml, "/healthz"),
     {
       command: [
         "mkdir -p tests/.tmp",
+        `rm -f ${dnsFile}`,
         "./node_modules/.bin/tsx --conditions=react-server tests/console-e2e/prepare-db.ts",
         process.env.CONSOLE_E2E_DEV
           ? `./node_modules/.bin/next dev ${app} -p ${port}`
@@ -82,7 +104,8 @@ export default defineConfig({
         CORE_PLATFORM_AUTH_SECRET: "console-e2e-secret-that-is-at-least-32-characters",
         // The fixed test installation key; prepare-db.ts protects the database with it (docs/security.md).
         CORE_PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
-        CORE_PLATFORM_TRUSTED_ORIGINS: `http://127.0.0.1:${IDP_PORT}`,
+        CORE_PLATFORM_SSO_TRUSTED_ORIGINS: `${oidc},${saml}`,
+        CONSOLE_E2E_DNS_FILE: dnsFile,
         CORE_PLATFORM_ALLOW_SEED: "true",
         // The reference console's cloud accounts use the simulated provider (feature 006), which a production build needs this for.
         CORE_PLATFORM_ALLOW_SIMULATED_CLOUD: "1",

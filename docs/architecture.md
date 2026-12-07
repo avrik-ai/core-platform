@@ -48,7 +48,8 @@ The npm package has separate entry points, so a page only loads what it uses:
 | `@avrik-ai/core-platform/server` | Server-side code: `createConsole()`, `defineModule()`, authentication, `authorize()`, licensing, audit |
 | `@avrik-ai/core-platform/db` | The Drizzle schema for the `core_platform` Postgres schema, and `migrateCorePlatform()` |
 | `@avrik-ai/core-platform/api` | A typed client for the REST API, generated from its OpenAPI description |
-| `@avrik-ai/core-platform/extensions` | The extension points that add-on packages use ([editions.md](editions.md)) |
+| `@avrik-ai/core-platform/identity` | Single sign-on and SCIM, for consoles that include them ([identity-providers.md](identity-providers.md)) |
+| `@avrik-ai/core-platform/extensions` | The extension points that add-on packages use ([extensions.md](extensions.md)) |
 
 ## How a request is served
 
@@ -209,13 +210,14 @@ billing grant.
 Details are in [licensing.md](licensing.md). This is separate from the license of core-platform's own source code,
 which is in [LICENSING.md](../LICENSING.md).
 
-## Editions and extension points
+## Single sign-on, SCIM and extensions
 
-core-platform is complete and secure on its own. A commercial enterprise edition adds enterprise single sign-on and
-SCIM provisioning as a separate package, through public extension points: sign-in providers, directory provisioning,
-Admin screens and API routes. The security baseline is never enterprise-only: server-side authorization with explicit
-deny and conditions, the audit log, password sign-in, sessions, API keys and service accounts, the backend SDKs, tamper
-protection and every security fix. See [editions.md](editions.md).
+A console can let orgs connect their own identity provider: single sign-on with OIDC or SAML, and SCIM provisioning of
+people and teams. They're in an entry point of their own, so a product chooses to include them, and whoever runs the
+console can turn either off ([identity-providers.md](identity-providers.md)).
+
+They use the same public extension points that anyone can build on: sign-in providers, directory provisioning, Admin
+screens and API routes ([extensions.md](extensions.md)).
 
 ## Deployment
 

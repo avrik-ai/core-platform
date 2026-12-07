@@ -1,10 +1,10 @@
 /**
  * Requests to addresses an org admin types in, such as an OIDC identity provider's discovery document and key set.
  * They go only to public https addresses, so a tenant can't make the console reach its own network or the cloud
- * metadata service (code review 2026-11-11, P1 #10). The name is resolved and every address checked just before the
- * request. A name whose DNS answers change between the two (DNS rebinding) isn't stopped, so production installs
- * should also block the metadata service and internal ranges at their egress. An installation with an internal
- * identity provider lists its origin in the auth options' `trustedOrigins`, as Better Auth already requires.
+ * metadata service. The name is resolved and every address checked just before the request. A name whose DNS answers
+ * change between the two (DNS rebinding) isn't stopped, so production installs should also block the metadata service
+ * and internal ranges at their egress. An installation with an internal identity provider lists its origin in
+ * `identityProviders()`'s `trustedOrigins` (docs/identity-providers.md).
  */
 import "server-only";
 
@@ -120,6 +120,25 @@ export function outboundUrlProblem(value: string, trustedOrigins: readonly strin
   if (isIP(host) && !isPublicAddress(host)) return `${url.host} isn't a public address.`;
   if (host === "localhost" || host.endsWith(".localhost")) return `${url.host} isn't a public address.`;
   return null;
+}
+
+/**
+ * Why an address a person's browser is sent to can't be used, or null: an identity provider's sign-in page. It may be
+ * on a private network, since the browser calls it and the console doesn't, but it must be https, or http on a trusted
+ * origin or the person's own machine (local development). Anything else, such as a `javascript:` address, would run on
+ * the console's own site when followed.
+ */
+export function browserAddressProblem(value: string, trustedOrigins: readonly string[] = []): string | null {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return `${value} isn't a URL.`;
+  }
+  if (url.protocol === "https:") return null;
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol === "http:" && (local || trusted(url, trustedOrigins))) return null;
+  return `${value.slice(0, 80)} must be an https address.`;
 }
 
 type Resolve = (host: string) => Promise<string[]>;

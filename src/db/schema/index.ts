@@ -10,7 +10,20 @@ import { orgMembers, orgs, users } from "./identity";
 import { apiKeyRate, apiKeyRefusals, installationSettings } from "./keys";
 import { installation, licenseNotices, licenses, moduleSeats } from "./license";
 import { moduleRegistry } from "./modules";
+import {
+  scimConnectionBindings,
+  scimGroupMembers,
+  scimGroups,
+  scimIdentityTombstones,
+  scimProjectionGrants,
+  scimRequestCounts,
+  scimSubjects,
+  scimTokens,
+  scimUsers,
+  teamScimLinks,
+} from "./scim";
 import { signInRequirements } from "./sign-in-requirements";
+import { orgDomains, ssoProviders } from "./sso";
 import { teamMembers, teams } from "./teams";
 import {
   auditInbox,
@@ -53,6 +66,7 @@ export {
   licenses,
   moduleRegistry,
   moduleSeats,
+  orgDomains,
   orgMembers,
   orgs,
   permissionSets,
@@ -65,12 +79,23 @@ export {
   roleAssignments,
   rolePermissionSets,
   roles,
+  scimConnectionBindings,
+  scimGroupMembers,
+  scimGroups,
+  scimIdentityTombstones,
+  scimProjectionGrants,
+  scimRequestCounts,
+  scimSubjects,
+  scimTokens,
+  scimUsers,
   sealedExtensionTables,
   serviceAccounts,
   sessions,
   signInFailures,
   signInRequirements,
+  ssoProviders,
   teamMembers,
+  teamScimLinks,
   teams,
   trustKeys,
   trustMeta,

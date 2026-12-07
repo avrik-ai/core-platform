@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
 import { consumerBrand } from "./brand";
+import { extensions } from "./extensions";
 import { reportsModule } from "./reports/module";
 
 export const cp = createConsole({
@@ -20,4 +21,5 @@ export const cp = createConsole({
   },
   // Feature 009: keys stay on; a hosted install would pass { keys: false }.
   licensing: { keys: true },
+  extensions,
 });

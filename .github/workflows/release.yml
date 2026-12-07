@@ -126,7 +126,7 @@ jobs:
           ## Packages
 
           - npm: \`${PACKAGE}@${VERSION}\`${tag}
-          - GitHub Packages: the same package, for projects that also install the enterprise edition
+          - GitHub Packages: the same package, for projects that install the @avrik-ai scope from there
           - Python: [${PYTHON_PACKAGE} ${PYTHON_VERSION}](https://pypi.org/project/${PYTHON_PACKAGE}/${PYTHON_VERSION}/)
           - Go: \`github.com/avrik-ai/core-platform/go@v${VERSION}\``);
           ' > "$notes"
